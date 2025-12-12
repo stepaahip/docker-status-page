@@ -1,0 +1,10 @@
+version: "3.9"
+services:
+  sqlite:
+    image: alpine/sqlite:3.49.2
+    container_name: sqlite
+    restart: unless-stopped
+    volumes:
+      - ./db/data:/db
+    entrypoint: ["sh", "-c"]
+    command: ["tail -f /dev/null"]
