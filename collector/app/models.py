@@ -1,0 +1,25 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Any, Dict, List, Optional
+
+
+@dataclass(frozen=True)
+class ContainerSnapshot:
+    id: str
+    name: str
+    image: Optional[str]
+    status: Optional[str]
+    created_at: Optional[str]
+    started_at: Optional[str]
+    labels: Dict[str, str]
+    networks: List[str]
+
+    # Compose-related (опціонально, але дуже корисно для твого UI)
+    is_compose: bool
+    compose_project: Optional[str]
+    compose_service: Optional[str]
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to a plain dict (useful for JSON / DB)."""
+        return asdict(self)
