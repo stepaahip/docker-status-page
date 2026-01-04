@@ -14,7 +14,10 @@ class ContainerSnapshot:
     started_at: Optional[str]
     labels: Dict[str, str]
     networks: List[str]
-
+    cpu_percent: Optional[float]
+    mem_usage_bytes: Optional[int]
+    mem_limit_bytes: Optional[int]
+    mem_percent: Optional[float]
     # Compose-related (опціонально, але дуже корисно для твого UI)
     is_compose: bool
     compose_project: Optional[str]

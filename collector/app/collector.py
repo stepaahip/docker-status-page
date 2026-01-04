@@ -56,10 +56,24 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
     # Ensure attrs are up-to-date (important for fields like networks)
     container.reload()
     attrs = container.attrs
+    cpu_percent = None
+    mem_usage = None
+    mem_limit = None
+    mem_percent = None
 
     labels: Dict[str, str] = _safe_get(attrs, "Config", "Labels") or {}
     is_compose, compose_project, compose_service = _compose_info(labels)
-
+    
+    # stats are available only for running containers
+    if container.status == "running":
+        try:
+            stats = _get_container_stats(container)
+            cpu_percent = _calculate_cpu_percent(stats)
+            mem_usage, mem_limit, mem_percent = _extract_memory(stats)
+        except Exception:
+            # For now: be resilient. Later we'll add proper logging.
+            pass
+            
     return ContainerSnapshot(
         id=_safe_get(attrs, "Id") or container.id,
         name=container.name,
@@ -72,4 +86,59 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         is_compose=is_compose,
         compose_project=compose_project,
         compose_service=compose_service,
+        cpu_percent=cpu_percent,
+        mem_usage_bytes=mem_usage,
+        mem_limit_bytes=mem_limit,
+        mem_percent=mem_percent,
     )
+
+def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
+    """
+    Calculate CPU % roughly the same way as docker CLI.
+    """
+    cpu_stats = stats.get("cpu_stats") or {}
+    precpu_stats = stats.get("precpu_stats") or {}
+
+    cpu_usage = (cpu_stats.get("cpu_usage") or {}).get("total_usage")
+    precpu_usage = (precpu_stats.get("cpu_usage") or {}).get("total_usage")
+    system_cpu = cpu_stats.get("system_cpu_usage")
+    presystem_cpu = precpu_stats.get("system_cpu_usage")
+
+    if None in (cpu_usage, precpu_usage, system_cpu, presystem_cpu):
+        return None
+
+    cpu_delta = cpu_usage - precpu_usage
+    system_delta = system_cpu - presystem_cpu
+    if system_delta <= 0:
+        return None
+
+    online_cpus = cpu_stats.get("online_cpus")
+    if not isinstance(online_cpus, int) or online_cpus <= 0:
+        # fallback for older engines
+        per_cpu = (cpu_stats.get("cpu_usage") or {}).get("percpu_usage") or []
+        online_cpus = len(per_cpu) if isinstance(per_cpu, list) else 1
+
+    return (cpu_delta / system_delta) * online_cpus * 100.0
+
+
+def _extract_memory(stats: Dict[str, Any]) -> tuple[Optional[int], Optional[int], Optional[float]]:
+    """
+    Return (usage_bytes, limit_bytes, percent).
+    """
+    mem_stats = stats.get("memory_stats") or {}
+    usage = mem_stats.get("usage")
+    limit = mem_stats.get("limit")
+
+    if not isinstance(usage, int) or not isinstance(limit, int) or limit <= 0:
+        return None, None, None
+
+    percent = (usage / limit) * 100.0
+    return usage, limit, percent
+
+
+def _get_container_stats(container: Container) -> Dict[str, Any]:
+    """
+    Fetch a single stats snapshot (non-streaming).
+    """
+    return container.stats(stream=False)
+
