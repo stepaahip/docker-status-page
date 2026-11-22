@@ -1,0 +1,72 @@
+# CLAUDE.md — Docker Status Page
+
+Project overview, roadmap and current progress live in the README (imported below).
+Keep this file for working rules; update progress in README.md, not here.
+
+@README.md
+
+## What this project is
+
+Read-only, single-host Docker container monitoring dashboard.
+Data path: Docker Engine API → Python collector → SQLite file → FastAPI + Jinja2 → browser.
+It is a DevOps pet/portfolio project and a Python learning exercise: prefer clear,
+idiomatic, well-explained code over clever or heavily abstracted solutions.
+
+## Commands
+
+```bash
+# Collector (runs on the host during development)
+cd collector
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python3 -m app.main
+
+# Tests
+cd collector && python3 -m pytest tests/
+```
+
+- Python 3.10+. Run modules from the service directory (`python3 -m app.<module>`).
+- Default DB path: `db/data/docker_status.db`, override with `COLLECTOR_DB_PATH`.
+
+## Architecture rules
+
+- Two services: `collector` (only writer, only one with Docker socket access) and
+  `frontend` (read-only DB access). SQLite has no container, no port, no network exposure.
+- Collector modules have one responsibility each: `docker_client.py` (client init),
+  `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
+  `config.py` (settings/env), `db.py` (all SQLite access). Keep SQL inside `db.py`.
+- Storage model: one latest snapshot per container ID, written with
+  `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
+  No time-series history unless explicitly requested.
+- Use the `sqlite3` standard library with parameterized queries only — never build SQL
+  with string formatting.
+- Use the Docker SDK for Python (`docker`), not shelling out to the `docker` CLI.
+- Frontend: server-rendered Jinja2 + plain CSS. No JavaScript frameworks.
+
+## Security rules (non-negotiable)
+
+- The dashboard is read-only: never add endpoints or code that start, stop, remove,
+  exec into, or modify containers, images, networks or volumes.
+- Never mount `/var/run/docker.sock` into the frontend. `:ro` does not make the
+  Docker API read-only — do not describe it as a safeguard.
+- No `privileged: true`, no unnecessary capabilities, run as non-root where possible.
+- Treat labels, env-derived metadata and mount paths as potentially sensitive:
+  do not log or render secrets.
+- Pin dependency and image versions; do not add new dependencies without saying why.
+
+## Data accuracy notes
+
+- CPU/memory are point-in-time values. CPU % may be unavailable (missing deltas) —
+  handle as `None`, never as `0`.
+- Memory uses raw `memory_stats.usage`; it can differ from `docker stats` (cache).
+- Stopped containers have no live stats; handle missing keys defensively.
+
+## Workflow
+
+- Feature branches (`feature/<name>`), merged into `main` after local testing.
+- Work in small, verifiable steps matching the README roadmap phases; do not jump ahead
+  to later phases (CI, SonarQube, containerization) unless asked.
+- When changing behavior, add or update tests in `collector/tests/`.
+- After finishing a roadmap item, update the checkboxes in README.md
+  ("Current progress" and "Roadmap") so they reflect reality — mark only verified items.
+- Code, comments, commit messages and docs are in English.

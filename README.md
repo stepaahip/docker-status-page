@@ -1,2 +1,276 @@
-# docker-status-page
-Lightweight Docker container status dashboard.
+# Docker Status Page
+
+A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
+
+> **Project status:** Work in progress. Docker metadata collection and CPU/memory reporting have been tested locally. SQLite persistence has been tested independently. Database integration and the web interface are the next milestones.
+
+## Overview
+
+Docker Status Page is a DevOps pet project designed to provide a simple, read-only view of Docker containers running on a single Linux host. It collects container metadata and resource statistics through the Docker Engine API, stores the latest state in SQLite, and will display it in a minimal web dashboard.
+
+The project also serves as a practical Python learning exercise and a portfolio example covering Docker, APIs, persistence, testing, security, and CI/CD.
+
+### Goals
+
+- Show running and stopped containers in a clean HTML table.
+- Collect container identity, image, lifecycle timestamps, status, networks, mounts, labels, and Docker Compose metadata.
+- Report CPU and memory utilization, with storage information planned for a later milestone.
+- Persist the latest container snapshot across application restarts.
+- Provide detail views and filtering by network and labels.
+- Keep the stack small, understandable, and easy to run using Docker Compose.
+- Practice Python development, automated tests, static analysis, and dependency vulnerability scanning.
+
+### Non-goals for the initial release
+
+- Replacing Portainer or providing full container management.
+- Starting, stopping, deleting, or modifying containers through the dashboard.
+- Supporting multiple Docker hosts or Kubernetes clusters.
+- Building a complex JavaScript single-page application.
+- Retaining long-term, high-resolution metrics history.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Engine[Docker Engine] -->|Docker API via socket| Collector[Python Collector]
+    Collector -->|Read / write snapshots| DB[(SQLite file)]
+    DB -->|Read-only queries| Web[FastAPI + Jinja2]
+    User[Browser] -->|HTTP| Web
+```
+
+The target deployment uses **two application containers**, `collector` and `frontend`, managed by Docker Compose, plus a persistent SQLite database file. SQLite is embedded, not a network database server, so it does not need its own long-running container or exposed port.
+
+The initial SQLite experiment used `alpine/sqlite:3.49.2` as a CLI utility container to validate bind-mounted persistence. That container is not required for the final application architecture.
+
+## Technology stack
+
+| Area | Technology | Rationale |
+| --- | --- | --- |
+| Collector | Python 3 | Practical scripting and automation language for DevOps |
+| Docker integration | Docker SDK for Python (`docker`) | Supported high-level access to Docker Engine API |
+| Storage | SQLite (`sqlite3`) | Lightweight, file-based storage suitable for one host |
+| Web/API | FastAPI | Python-based HTTP endpoints with a small application footprint |
+| Templates | Jinja2 | Server-rendered HTML without a JavaScript framework |
+| Styling | HTML + CSS | Minimal, readable table-oriented UI |
+| Deployment | Docker Compose | Reproducible local deployment with bind mounts and service configuration |
+| Quality (planned) | Tests, SonarQube, dependency scanning | Code quality and security checks |
+
+## Repository layout
+
+The repository is being developed incrementally. Some files and directories below are planned or may still be placeholders.
+
+```text
+docker-status-page/
+├── docker-compose.yml
+├── README.md
+├── LICENSE
+├── .gitignore
+├── db/
+│   └── data/                  # Persistent SQLite database (ignored by Git)
+├── collector/
+│   ├── Dockerfile             # Planned containerization
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py             # Collector entry point
+│   │   ├── docker_client.py    # Docker SDK client initialization
+│   │   ├── collector.py        # Metadata and stats collection
+│   │   ├── models.py           # ContainerSnapshot dataclass
+│   │   ├── config.py           # Configuration and DB path
+│   │   └── db.py               # SQLite access (integration milestone)
+│   └── tests/
+│       └── test_collector.py
+├── frontend/                  # Planned FastAPI/Jinja2 application
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── app/
+│       ├── main.py
+│       ├── routes/
+│       ├── templates/
+│       └── static/css/
+└── docs/                      # Optional future documentation
+```
+
+The frontend and database access files are shown as the intended layout, not as a claim that all their implementations are complete. CI workflow and SonarQube configuration will be added in a later phase.
+
+## Current progress
+
+### Completed and verified
+
+- [x] Created the GitHub repository and initial directory structure.
+- [x] Established a feature-branch workflow (`feature/db`, `feature/collector`).
+- [x] Selected SQLite for single-host persistence.
+- [x] Tested `alpine/sqlite:3.49.2` with a bind mount at `./db/data:/db`.
+- [x] Created test data in SQLite and confirmed it survived container recreation.
+- [x] Set up a local Python environment and Docker SDK.
+- [x] Connected to Docker Engine and listed running and stopped containers.
+- [x] Extracted container ID, name, image, status, creation/start times, and labels.
+- [x] Extracted network names, with a `HostConfig.NetworkMode` fallback when the network map is empty.
+- [x] Identified Compose-managed containers using standard Compose labels.
+- [x] Added a `ContainerSnapshot` dataclass and JSON serialization.
+- [x] Collected CPU percentage and memory usage/limit/percentage for running containers.
+- [x] Added a human-readable console summary and JSON debug output.
+
+### In progress / not yet verified
+
+- [ ] Integrate the collector with SQLite (`config.py`, `db.py`, schema creation, upsert).
+- [ ] Verify repeated runs update existing rows rather than duplicating them.
+- [ ] Handle containers removed from Docker so the dashboard does not show stale entries indefinitely.
+- [ ] Add robust error handling, logging, and tests.
+
+## Collected data
+
+| Field | Description | Status |
+| --- | --- | --- |
+| `id`, `name`, `image` | Container identity and image | Implemented |
+| `status` | Running, exited, paused, etc. | Implemented |
+| `created_at`, `started_at` | Lifecycle timestamps from Docker | Implemented |
+| `labels` | Docker labels, including custom labels | Implemented |
+| `networks` | Attached network names or network mode fallback | Implemented |
+| `is_compose` | Whether Compose labels are present | Implemented |
+| `compose_project`, `compose_service` | Compose project and service names | Implemented |
+| `cpu_percent` | CPU usage calculated from Docker stats deltas | Implemented |
+| `mem_usage_bytes`, `mem_limit_bytes`, `mem_percent` | Memory metrics | Implemented |
+| `mounts` | Bind mounts and Docker volumes | Planned |
+| `storage` | Container writable-layer/storage usage | Planned |
+| `last_seen_at` | Last successful collector observation | DB integration planned |
+
+CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
+
+## Local development
+
+### Prerequisites
+
+- Linux host with a working Docker Engine.
+- Python 3.10 or newer.
+- Access to the Docker socket.
+- Docker Compose plugin for Compose-based testing and later deployment.
+
+### Run the collector on the host
+
+```bash
+cd collector
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python3 -m app.main
+```
+
+The collector currently runs directly on the host for easier Python development and debugging. Its output includes Docker Engine version, container summaries, and JSON snapshots.
+
+### Test SQLite persistence independently
+
+The initial Compose setup used the `alpine/sqlite:3.49.2` image as a CLI utility, with `./db/data` mounted to `/db`. Because the image starts `sqlite3` by default, its entrypoint was overridden for the persistence test. **SQLite has no TCP listener; no database port is needed.**
+
+Example verification against the existing test Compose service:
+
+```bash
+docker compose up -d
+docker exec -it sqlite sqlite3 /db/test.db
+```
+
+Inside SQLite:
+
+```sql
+CREATE TABLE IF NOT EXISTS test (id INTEGER PRIMARY KEY, name TEXT);
+INSERT INTO test (name) VALUES ('docker-status-page');
+SELECT * FROM test;
+```
+
+Exit SQLite, recreate the container, and query the same file again:
+
+```bash
+docker compose down
+docker compose up -d
+docker exec -it sqlite sqlite3 /db/test.db 'SELECT * FROM test;'
+```
+
+The test demonstrated persistence through the host bind mount. Once collector database access is implemented, the dedicated SQLite utility container can be removed from the normal Compose deployment.
+
+### Planned database integration
+
+The intended default database path is `db/data/docker_status.db`, with a configurable override using `COLLECTOR_DB_PATH`. The proposed schema stores one latest snapshot per container ID. Labels and networks are serialized as JSON text, and an SQLite `INSERT ... ON CONFLICT(id) DO UPDATE` statement refreshes existing rows. Schema initialization and end-to-end writes still need testing.
+
+## Security considerations
+
+**Docker socket access is highly privileged.** Mounting `/var/run/docker.sock` into a container can effectively provide host-level control, even if the mount is declared `:ro`. A read-only bind mount does **not** make the Docker API read-only.
+
+Planned safeguards:
+
+- Keep the dashboard read-only: no container management endpoints.
+- Restrict socket access to the collector; never mount it into the frontend.
+- Do not expose SQLite over the network.
+- Run application processes without unnecessary privileges and avoid `privileged: true`.
+- Limit web access to trusted users/networks and add authentication before exposing the service beyond a trusted environment.
+- Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive; avoid exposing secrets in the UI or logs.
+- Pin and regularly review dependencies and container image versions.
+- Use dependency and static security scanning in CI.
+
+For stronger isolation in a future version, evaluate a tightly restricted Docker API proxy or a host-side collector with a narrower trust boundary. This is a security improvement, not a claim that mounting `docker.sock:ro` is sufficient.
+
+## Roadmap
+
+### Phase 1 - Foundation and local collector
+
+- [x] Repository structure and basic Git workflow.
+- [x] SQLite persistence proof of concept.
+- [x] Docker SDK connectivity and container enumeration.
+- [x] Container metadata, networks, labels, and Compose detection.
+- [x] CPU and RAM snapshots.
+- [x] Console and JSON output.
+
+### Phase 2 - SQLite integration
+
+- [ ] Define and initialize the database schema.
+- [ ] Persist container snapshots using upsert.
+- [ ] Track `last_seen_at` and define behavior for deleted containers.
+- [ ] Add unit tests for serialization and database operations.
+
+### Phase 3 - Complete collector
+
+- [ ] Collect bind mounts and named volumes.
+- [ ] Collect storage-related information with clearly defined metrics.
+- [ ] Add configurable polling interval and graceful shutdown.
+- [ ] Add structured logging, error handling, and retry behavior.
+- [ ] Test stopped containers, unavailable stats, and Docker API failures.
+
+### Phase 4 - Web dashboard
+
+- [ ] Build FastAPI endpoints and Jinja2 templates.
+- [ ] Display a responsive, minimal container table.
+- [ ] Add container details, network pages, and label-based filtering.
+- [ ] Display last update time and stale-data indicators.
+- [ ] Add basic UI tests.
+
+### Phase 5 - Containerization and deployment
+
+- [ ] Build collector and frontend images.
+- [ ] Run the full stack with Docker Compose.
+- [ ] Share SQLite storage safely between the writer and reader.
+- [ ] Configure health checks, restart policies, and environment variables.
+- [ ] Document installation, configuration, and upgrade procedures.
+
+### Phase 6 - Quality, security, and CI/CD
+
+- [ ] Add Python linting and formatting checks.
+- [ ] Expand automated unit and integration tests.
+- [ ] Integrate SonarQube and dependency vulnerability scanning.
+- [ ] Add GitHub Actions CI (or adapt to another CI platform if required).
+- [ ] Scan container images and document security limitations.
+- [ ] Publish a tagged release and usage examples.
+
+## Design decisions
+
+**SQLite instead of PostgreSQL:** The initial target is one Docker host with modest metadata volume. SQLite avoids running and maintaining a database server. PostgreSQL can be reconsidered if concurrent writes, multi-host collection, or larger historical datasets become requirements.
+
+**Python collector:** Python is widely used for infrastructure automation and offers an accessible Docker SDK. Local host execution is intentional during development; containerization follows after the core collector is stable.
+
+**FastAPI + Jinja2 instead of React/Vue:** A server-rendered table is sufficient for the initial user experience. This reduces frontend complexity and keeps the project primarily Python-based while still allowing HTTP API endpoints.
+
+**Latest-state snapshots first:** An upsert-based table is easier to build and operate than a time-series store. Historical metrics can be introduced later if there is a clear use case.
+
+**Incremental delivery:** Each feature is developed and tested separately before being merged into `main`. CI and more advanced operational features are deferred until the basic data path works end to end.
+
+## License
+
+See [LICENSE](LICENSE) for the repository's license terms.
