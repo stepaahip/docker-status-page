@@ -70,3 +70,4 @@ cd collector && python3 -m pytest tests/
 - After finishing a roadmap item, update the checkboxes in README.md
   ("Current progress" and "Roadmap") so they reflect reality — mark only verified items.
 - Code, comments, commit messages and docs are in English.
+- Communicate with the developer in Ukrainian.
