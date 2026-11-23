@@ -175,15 +175,16 @@ docker compose ps        # both services should become "healthy"
 
 Open http://127.0.0.1:8000.
 
-| Service | Image | Access |
+| Service (container name) | Image | Access |
 | --- | --- | --- |
-| `collector` | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
-| `frontend` | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
+| `collector` (`docker-status-collector`) | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
 | `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
 
 Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
 
 - **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
+- **Collector network:** `network_mode: none` gives the collector no network interfaces except loopback; it reaches Docker only through the mounted unix socket. The dashboard therefore lists its network as `none`.
 - **Docker socket group:** the collector runs as a non-root user and gets socket access through `group_add: DOCKER_GID`. The socket's group ID differs between hosts, hence the `.env` setting.
 - **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it (it is rebuilt on the next pass anyway).
 
