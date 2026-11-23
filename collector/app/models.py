@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import Any, Dict, List, Optional
 
 
@@ -22,6 +22,14 @@ class ContainerSnapshot:
     is_compose: bool
     compose_project: Optional[str]
     compose_service: Optional[str]
+    # Mounts: [{"type", "name", "source", "destination", "read_only"}]
+    mounts: List[Dict[str, Any]] = field(default_factory=list)
+    # Disk usage from Docker (None = not collected or unavailable):
+    # size_rw_bytes      - files written by the container (its writable layer)
+    # size_root_fs_bytes - total size of the container filesystem, including
+    #                      image layers that may be shared with other containers
+    size_rw_bytes: Optional[int] = None
+    size_root_fs_bytes: Optional[int] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to a plain dict (useful for JSON / DB)."""

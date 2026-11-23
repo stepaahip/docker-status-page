@@ -23,7 +23,7 @@ from typing import Optional
 from docker import DockerClient
 
 from app import config, db, trigger
-from app.collector import collect_snapshots
+from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
 from app.models import ContainerSnapshot
 
@@ -72,6 +72,7 @@ def run_once(
     conn: sqlite3.Connection,
     max_workers: int,
     print_json: bool = False,
+    collect_size: bool = False,
 ) -> PassStats:
     """
     Run one collection pass: read all containers from Docker and update the DB.
@@ -89,17 +90,19 @@ def run_once(
     # Slow part (Docker API calls) runs in parallel threads, outside the
     # DB transaction. SQLite writes stay in this thread.
     results = collect_snapshots(containers, max_workers)
+    sizes = fetch_container_sizes(client) if collect_size else {}
 
     saved = failed = 0
     # `with conn` = one transaction: commit on success, rollback on error
     with conn:
         for r in results:
             if r.snapshot is not None:
-                db.upsert_snapshot(conn, r.snapshot, run_started_at)
+                snapshot = apply_sizes(r.snapshot, sizes)
+                db.upsert_snapshot(conn, snapshot, run_started_at)
                 saved += 1
-                logger.debug(_summary_line(r.snapshot))
+                logger.debug(_summary_line(snapshot))
                 if print_json:
-                    print(json.dumps(r.snapshot.to_dict(), indent=2, ensure_ascii=False))
+                    print(json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False))
             elif not r.gone:
                 # Container still exists; keep its previous row instead of deleting it
                 db.mark_seen(conn, r.container_id, run_started_at)
@@ -133,6 +136,7 @@ def _safe_pass(
     conn: sqlite3.Connection,
     max_workers: int,
     print_json: bool,
+    collect_size: bool,
 ) -> tuple[Optional[DockerClient], bool]:
     """
     Run one pass without letting errors stop the service.
@@ -142,7 +146,7 @@ def _safe_pass(
     try:
         if client is None:
             client = _connect_docker(max_workers)
-        stats = run_once(client, conn, max_workers, print_json)
+        stats = run_once(client, conn, max_workers, print_json, collect_size)
     except Exception:
         logger.exception("Collection pass failed; will retry on the next pass")
         if client is not None:
@@ -202,6 +206,7 @@ def main() -> int:
 
     interval = config.get_interval_seconds()
     max_workers = config.get_max_workers()
+    collect_size = config.get_collect_size()
     db_path = config.get_db_path()
 
     conn = db.connect(db_path)
@@ -211,7 +216,7 @@ def main() -> int:
     client: Optional[DockerClient] = None
 
     if args.once:
-        client, ok = _safe_pass(client, conn, max_workers, args.json)
+        client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
         conn.close()
         return 0 if ok else 1
 
@@ -234,7 +239,7 @@ def main() -> int:
         # started. A request made during the pass stays for the next pass, so
         # the user always gets data collected after the click.
         manual = trigger.is_requested(trigger_dir)
-        client, ok = _safe_pass(client, conn, max_workers, args.json)
+        client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
         if ok and heartbeat_file is not None:
             heartbeat_file.touch()
         if manual:

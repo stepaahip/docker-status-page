@@ -45,11 +45,22 @@ class FakeContainer:
         }
 
 
+class FakeApi:
+    """Low-level API part used for container sizes."""
+
+    def __init__(self, size_rows):
+        self._size_rows = size_rows
+
+    def containers(self, all=False, size=False):
+        return self._size_rows
+
+
 class FakeClient:
-    def __init__(self, containers=None, list_error=None):
+    def __init__(self, containers=None, list_error=None, size_rows=None):
         self._containers = containers or []
         self._list_error = list_error
         self.containers = self  # so client.containers.list() works
+        self.api = FakeApi(size_rows or [])
 
     def list(self, all=False):
         if self._list_error:
@@ -156,3 +167,23 @@ def test_unavailable_stats_saved_as_null(conn):
     assert row["status"] == "running"
     assert row["cpu_percent"] is None  # None, never 0
     assert row["mem_usage_bytes"] is None
+
+
+def test_sizes_saved_when_enabled(conn):
+    client = FakeClient([FakeContainer("a1", "web")],
+                        size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}])
+
+    run_once(client, conn, max_workers=2, collect_size=True)
+
+    [row] = db.fetch_containers(conn)
+    assert (row["size_rw_bytes"], row["size_root_fs_bytes"]) == (42, 4200)
+
+
+def test_sizes_not_requested_when_disabled(conn):
+    client = FakeClient([FakeContainer("a1", "web")],
+                        size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}])
+
+    run_once(client, conn, max_workers=2, collect_size=False)
+
+    [row] = db.fetch_containers(conn)
+    assert row["size_rw_bytes"] is None
