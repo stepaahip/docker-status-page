@@ -26,7 +26,8 @@ COLUMNS = """
     id, name, image, status, created_at, started_at,
     labels, networks, mounts, is_compose, compose_project, compose_service,
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent,
-    size_rw_bytes, size_root_fs_bytes, last_seen_at
+    size_rw_bytes, size_root_fs_bytes, last_seen_at,
+    health, exit_code, finished_at, restart_count, oom_killed, ports
 """
 SELECT_ALL = "SELECT" + COLUMNS + "FROM containers ORDER BY name"
 
@@ -37,6 +38,8 @@ def _decode(row: sqlite3.Row) -> Dict[str, Any]:
     item["labels"] = json.loads(item["labels"])
     item["networks"] = json.loads(item["networks"])
     item["mounts"] = json.loads(item["mounts"])
+    item["ports"] = json.loads(item["ports"])
+    item["oom_killed"] = bool(item["oom_killed"])
     item["is_compose"] = bool(item["is_compose"])
     return item
 

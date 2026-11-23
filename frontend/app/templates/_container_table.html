@@ -1,4 +1,5 @@
 {# Reusable container table. Expects `containers` (list). #}
+{% from "_macros.html" import status_badges, port_list with context %}
 <div class="table-wrap">
   <table>
     <thead>
@@ -9,21 +10,22 @@
         <th class="num">CPU</th>
         <th class="num">Memory</th>
         <th class="num" title="Writable layer: files created or changed by the container">Disk</th>
+        <th>Ports</th>
         <th>Networks</th>
         <th>Started</th>
       </tr>
     </thead>
     <tbody>
       {% for c in containers %}
-      <tr>
+      <tr{% if attention_reasons(c) %} class="row-problem" title="{{ attention_reasons(c) | join('; ') }}"{% endif %}>
         <td>
           <a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a>
           {% if c.is_compose %}
           <span class="sub">{{ c.compose_project }} / {{ c.compose_service }}</span>
           {% endif %}
         </td>
-        <td><span class="status status-{{ c.status }}">{{ c.status }}</span></td>
-        <td class="mono image">{{ c.image or "—" }}</td>
+        <td>{{ status_badges(c) }}</td>
+        <td class="mono image">{{ c.image | breakable }}</td>
         <td class="num">{{ c.cpu_percent | percent }}</td>
         <td class="num">
           {% if c.mem_usage_bytes is none %}—{% else %}
@@ -32,6 +34,7 @@
           {% endif %}
         </td>
         <td class="num">{{ c.size_rw_bytes | bytes }}</td>
+        <td class="ports">{{ port_list(c) }}</td>
         <td>
           {% for net in c.networks %}<a href="/networks/{{ net | urlencode }}">{{ net }}</a>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}
         </td>

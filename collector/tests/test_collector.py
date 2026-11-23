@@ -5,6 +5,7 @@ from app.collector import (
     _compose_info,
     _extract_memory,
     _extract_mounts,
+    _extract_ports,
     _extract_networks,
     _normalize_docker_time,
     apply_sizes,
@@ -186,3 +187,25 @@ def test_apply_sizes():
     assert apply_sizes(snap, {"a": (10, 100)}).size_rw_bytes == 10
     unknown = apply_sizes(snap, {})
     assert (unknown.size_rw_bytes, unknown.size_root_fs_bytes) == (None, None)
+
+
+# --- Ports and state -------------------------------------------------------
+
+
+def test_ports_published_and_unpublished():
+    attrs = {"NetworkSettings": {"Ports": {
+        "5000/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5000"},
+                     {"HostIp": "::", "HostPort": "5000"}],
+        "80/tcp": None,                                    # exposed, not published
+        "53/udp": [{"HostIp": "127.0.0.1", "HostPort": "5353"}],
+    }}}
+    assert _extract_ports(attrs) == [
+        {"container_port": 5000, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 5000},
+        {"container_port": 5000, "protocol": "tcp", "host_ip": "::", "host_port": 5000},
+        {"container_port": 53, "protocol": "udp", "host_ip": "127.0.0.1", "host_port": 5353},
+    ]
+
+
+def test_ports_missing():
+    assert _extract_ports({}) == []
+    assert _extract_ports({"NetworkSettings": {"Ports": None}}) == []

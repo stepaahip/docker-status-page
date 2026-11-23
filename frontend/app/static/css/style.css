@@ -111,7 +111,7 @@ tbody tr:last-child td { border-bottom: none; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Long image names wrap instead of widening the table */
-td.image { white-space: normal; overflow-wrap: anywhere; min-width: 160px; }
+td.image { white-space: normal; min-width: 160px; }
 
 .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
 
@@ -189,3 +189,31 @@ dd { margin: 0; min-width: 0; }
   text-decoration: none;
   font-size: 12px;
 }
+
+/* --- Container state --- */
+
+.health-healthy { background: var(--ok-bg); color: var(--ok); }
+.health-unhealthy { background: var(--bad-bg); color: var(--bad); }
+.health-starting { background: var(--warn-bg); color: var(--warn); }
+
+tr.row-problem td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+
+td.ports a, p.ports a { white-space: nowrap; }
+
+.notice-problem { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+
+.attention {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.attention h2 { font-size: 14px; margin: 0 0 6px; }
+.attention .count {
+  display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px;
+  background: var(--bad); color: var(--bg); text-align: center; font-size: 12px;
+}
+.attention ul { margin: 0; padding-left: 18px; }
+.attention a { color: inherit; }

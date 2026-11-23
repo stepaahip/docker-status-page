@@ -1,0 +1,12 @@
+{# Status badge + health badge + exit code for stopped containers #}
+{% macro status_badges(c) -%}
+<span class="status status-{{ c.status }}">{{ c.status }}{% if c.status in ("exited", "dead") and c.exit_code is not none %} ({{ c.exit_code }}){% endif %}</span>
+{%- if c.health %} <span class="status health-{{ c.health }}" title="Healthcheck">{{ c.health }}</span>{% endif %}
+{%- endmacro %}
+
+{# Published ports as links (TCP) or plain text (UDP) #}
+{% macro port_list(c) -%}
+{% for p in display_ports(c.ports, request.url.hostname) -%}
+  {% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.bind }}">{{ p.label }}</a>{% else %}<span title="{{ p.bind }}">{{ p.label }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}
+{%- else %}—{% endfor %}
+{%- endmacro %}

@@ -187,3 +187,23 @@ def test_sizes_not_requested_when_disabled(conn):
 
     [row] = db.fetch_containers(conn)
     assert row["size_rw_bytes"] is None
+
+
+def test_state_fields_saved(conn):
+    c = FakeContainer("x1", "crashy", status="exited")
+    c.attrs["State"].update({"ExitCode": 137, "OOMKilled": True,
+                             "FinishedAt": "2026-11-23T11:00:00Z",
+                             "Health": {"Status": "unhealthy"}})
+    c.attrs["RestartCount"] = 4
+    c.attrs["NetworkSettings"]["Ports"] = {"80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "8080"}]}
+
+    run_once(FakeClient([c]), conn, max_workers=1)
+
+    [row] = db.fetch_containers(conn)
+    assert row["exit_code"] == 137
+    assert row["oom_killed"] is True
+    assert row["health"] == "unhealthy"
+    assert row["restart_count"] == 4
+    assert row["finished_at"] == "2026-11-23T11:00:00Z"
+    assert row["ports"] == [{"container_port": 80, "protocol": "tcp",
+                             "host_ip": "0.0.0.0", "host_port": 8080}]
