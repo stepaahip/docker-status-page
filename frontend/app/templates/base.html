@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if refresh_seconds %}
+  <!-- Auto-refresh without JavaScript -->
+  <meta http-equiv="refresh" content="{{ refresh_seconds }}">
+  {% endif %}
+  <title>{% block title %}Docker Status Page{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Docker Status Page</h1>
+    {% block summary %}{% endblock %}
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
