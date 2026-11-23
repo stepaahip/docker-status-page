@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
-> **Project status:** Work in progress. Docker metadata collection and CPU/memory reporting have been tested locally. SQLite persistence has been tested independently. Database integration and the web interface are the next milestones.
+> **Project status:** Work in progress. The collector gathers container metadata and CPU/memory metrics and stores the latest snapshot per container in SQLite. The web interface is the next milestone.
 
 ## Overview
 
@@ -77,9 +77,10 @@ docker-status-page/
 │   │   ├── collector.py        # Metadata and stats collection
 │   │   ├── models.py           # ContainerSnapshot dataclass
 │   │   ├── config.py           # Configuration and DB path
-│   │   └── db.py               # SQLite access (integration milestone)
+│   │   └── db.py               # All SQLite access (schema, upsert, cleanup)
 │   └── tests/
-│       └── test_collector.py
+│       ├── test_collector.py
+│       └── test_db.py
 ├── frontend/                  # Planned FastAPI/Jinja2 application
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -112,13 +113,15 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Added a human-readable console summary and JSON debug output (`--json`, off by default).
 - [x] Replaced silent stats errors with logged warnings; normalized Docker's zero `StartedAt` to `None`.
 - [x] Added unit tests for collector helper functions (pytest).
+- [x] Integrated the collector with SQLite (`config.py`, `db.py`, schema creation, upsert).
+- [x] Verified repeated runs update existing rows rather than duplicating them.
+- [x] Removed rows of containers deleted from Docker (after a successful full listing).
+- [x] Added unit tests for database operations.
 
 ### In progress / not yet verified
 
-- [ ] Integrate the collector with SQLite (`config.py`, `db.py`, schema creation, upsert).
-- [ ] Verify repeated runs update existing rows rather than duplicating them.
-- [ ] Handle containers removed from Docker so the dashboard does not show stale entries indefinitely.
-- [ ] Add robust error handling, logging, and tests.
+- [ ] Run the collector in a loop with a configurable interval (currently one pass per run).
+- [ ] Add retry behavior and structured logging.
 
 ## Collected data
 
@@ -135,7 +138,7 @@ The frontend and database access files are shown as the intended layout, not as 
 | `mem_usage_bytes`, `mem_limit_bytes`, `mem_percent` | Memory metrics | Implemented |
 | `mounts` | Bind mounts and Docker volumes | Planned |
 | `storage` | Container writable-layer/storage usage | Planned |
-| `last_seen_at` | Last successful collector observation | DB integration planned |
+| `last_seen_at` | Last successful collector observation | Implemented (DB only) |
 
 CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
 
@@ -169,7 +172,7 @@ pip install -r requirements-dev.txt
 python3 -m pytest tests/
 ```
 
-Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization) and do not need a Docker Engine.
+Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization) and database operations on a temporary SQLite file. They do not need a Docker Engine.
 
 ### Test SQLite persistence independently
 
@@ -200,9 +203,21 @@ docker exec -it sqlite sqlite3 /db/test.db 'SELECT * FROM test;'
 
 The test demonstrated persistence through the host bind mount. Once collector database access is implemented, the dedicated SQLite utility container can be removed from the normal Compose deployment.
 
-### Planned database integration
+### Database
 
-The intended default database path is `db/data/docker_status.db`, with a configurable override using `COLLECTOR_DB_PATH`. The proposed schema stores one latest snapshot per container ID. Labels and networks are serialized as JSON text, and an SQLite `INSERT ... ON CONFLICT(id) DO UPDATE` statement refreshes existing rows. Schema initialization and end-to-end writes still need testing.
+Each collector run writes to `db/data/docker_status.db` by default; override it with `COLLECTOR_DB_PATH`. The schema is created automatically on start.
+
+- One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`.
+- Labels and networks are stored as JSON text; unavailable metrics are stored as `NULL`, never `0`.
+- All containers seen in a run get the same `last_seen_at`. After a successful listing, rows with an older `last_seen_at` (containers removed from Docker) are deleted.
+- If the Docker listing fails, nothing is deleted. If one container's snapshot fails, its previous row is kept.
+- A run is a single transaction: either all changes are committed or none.
+
+Inspect the data:
+
+```bash
+sqlite3 db/data/docker_status.db 'SELECT name, status, cpu_percent, last_seen_at FROM containers;'
+```
 
 ## Security considerations
 
@@ -234,10 +249,10 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 ### Phase 2 - SQLite integration
 
-- [ ] Define and initialize the database schema.
-- [ ] Persist container snapshots using upsert.
-- [ ] Track `last_seen_at` and define behavior for deleted containers.
-- [ ] Add unit tests for serialization and database operations.
+- [x] Define and initialize the database schema.
+- [x] Persist container snapshots using upsert.
+- [x] Track `last_seen_at` and define behavior for deleted containers.
+- [x] Add unit tests for serialization and database operations.
 
 ### Phase 3 - Complete collector
 

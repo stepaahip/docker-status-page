@@ -1,0 +1,102 @@
+"""Tests for app.db using a temporary SQLite file (no Docker needed)."""
+
+from dataclasses import replace
+
+import pytest
+
+from app import db
+from app.models import ContainerSnapshot
+
+T1 = "2026-11-23T10:00:00.000000+00:00"
+T2 = "2026-11-23T10:01:00.000000+00:00"
+
+
+def make_snapshot(**overrides) -> ContainerSnapshot:
+    base = ContainerSnapshot(
+        id="abc123",
+        name="web",
+        image="nginx:1.27",
+        status="running",
+        created_at="2026-11-01T00:00:00Z",
+        started_at="2026-11-01T00:00:01Z",
+        labels={"com.docker.compose.project": "shop"},
+        networks=["shop_default"],
+        cpu_percent=1.5,
+        mem_usage_bytes=1024,
+        mem_limit_bytes=4096,
+        mem_percent=25.0,
+        is_compose=True,
+        compose_project="shop",
+        compose_service="web",
+    )
+    return replace(base, **overrides)
+
+
+@pytest.fixture
+def conn(tmp_path):
+    # Nested path checks that connect() creates missing directories
+    connection = db.connect(tmp_path / "data" / "test.db")
+    db.init_schema(connection)
+    yield connection
+    connection.close()
+
+
+def test_init_schema_is_idempotent(conn):
+    db.init_schema(conn)  # second call must not fail
+    assert db.fetch_containers(conn) == []
+
+
+def test_upsert_inserts_and_decodes_json(conn):
+    db.upsert_snapshot(conn, make_snapshot(), T1)
+
+    [row] = db.fetch_containers(conn)
+    assert row["id"] == "abc123"
+    assert row["labels"] == {"com.docker.compose.project": "shop"}
+    assert row["networks"] == ["shop_default"]
+    assert row["is_compose"] is True
+    assert row["last_seen_at"] == T1
+
+
+def test_upsert_twice_updates_instead_of_duplicating(conn):
+    db.upsert_snapshot(conn, make_snapshot(), T1)
+    db.upsert_snapshot(conn, make_snapshot(status="exited", cpu_percent=None), T2)
+
+    rows = db.fetch_containers(conn)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "exited"
+    assert rows[0]["last_seen_at"] == T2
+
+
+def test_missing_metrics_stored_as_null_not_zero(conn):
+    db.upsert_snapshot(
+        conn,
+        make_snapshot(cpu_percent=None, mem_usage_bytes=None,
+                      mem_limit_bytes=None, mem_percent=None),
+        T1,
+    )
+    [row] = db.fetch_containers(conn)
+    assert row["cpu_percent"] is None
+    assert row["mem_usage_bytes"] is None
+    assert row["mem_percent"] is None
+
+
+def test_delete_missing_removes_only_stale_rows(conn):
+    db.upsert_snapshot(conn, make_snapshot(id="old", name="old"), T1)
+    db.upsert_snapshot(conn, make_snapshot(id="new", name="new"), T2)
+
+    removed = db.delete_missing(conn, run_started_at=T2)
+
+    assert removed == 1
+    assert [r["id"] for r in db.fetch_containers(conn)] == ["new"]
+
+
+def test_mark_seen_protects_row_from_deletion(conn):
+    db.upsert_snapshot(conn, make_snapshot(), T1)
+
+    db.mark_seen(conn, "abc123", T2)
+    removed = db.delete_missing(conn, run_started_at=T2)
+
+    assert removed == 0
+    [row] = db.fetch_containers(conn)
+    assert row["last_seen_at"] == T2
+    assert row["status"] == "running"  # old data kept
