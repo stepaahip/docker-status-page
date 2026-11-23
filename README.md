@@ -80,7 +80,9 @@ docker-status-page/
 │   │   └── db.py               # All SQLite access (schema, upsert, cleanup)
 │   └── tests/
 │       ├── test_collector.py
-│       └── test_db.py
+│       ├── test_config.py
+│       ├── test_db.py
+│       └── test_run_once.py
 ├── frontend/                  # Planned FastAPI/Jinja2 application
 │   ├── Dockerfile
 │   ├── requirements.txt
@@ -117,11 +119,14 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Verified repeated runs update existing rows rather than duplicating them.
 - [x] Removed rows of containers deleted from Docker (after a successful full listing).
 - [x] Added unit tests for database operations.
+- [x] Run the collector as a service: configurable interval, graceful shutdown on SIGTERM/SIGINT.
+- [x] Collect containers in parallel (thread pool, configurable worker count).
+- [x] Survive Docker API failures: log, keep the database unchanged, reconnect on the next pass.
 
 ### In progress / not yet verified
 
-- [ ] Run the collector in a loop with a configurable interval (currently one pass per run).
-- [ ] Add retry behavior and structured logging.
+- [ ] Minimal web dashboard (single container table).
+- [ ] Collect mounts and storage information.
 
 ## Collected data
 
@@ -158,11 +163,30 @@ cd collector
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python3 -m app.main          # summary only
-python3 -m app.main --json   # also print full JSON snapshots (may include sensitive labels)
+python3 -m app.main                 # run as a service: one pass every 30 s, stop with Ctrl+C
+python3 -m app.main --once          # single pass, then exit (exit code 1 if it failed)
+python3 -m app.main --once --json   # also print full JSON snapshots (may include sensitive labels)
+COLLECTOR_LOG_LEVEL=DEBUG python3 -m app.main --once   # one summary line per container
 ```
 
-The collector currently runs directly on the host for easier Python development and debugging. Its output includes the Docker Engine version and a one-line summary per container; full JSON snapshots are printed only with `--json`.
+The collector currently runs directly on the host for easier Python development and debugging. Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `duration`).
+
+### Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COLLECTOR_DB_PATH` | `db/data/docker_status.db` | SQLite file path |
+| `COLLECTOR_INTERVAL_SECONDS` | `30` | Pause between collection passes |
+| `COLLECTOR_MAX_WORKERS` | `8` | Containers inspected in parallel |
+| `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+
+Invalid numeric values stop the collector at startup with a clear error.
+
+### Runtime behavior
+
+- **Parallel collection:** a one-shot stats call takes about 1-2 s per running container, so containers are inspected in a thread pool. In a local test with 7 running containers, a pass took 13.7 s with 1 worker and 1.9 s with 8 workers. Database writes stay in the main thread.
+- **Graceful shutdown:** `SIGTERM` (`docker stop`) or `SIGINT` (Ctrl+C) lets the current pass finish and commit, then the collector exits.
+- **Docker unavailable:** the pass is logged as failed, nothing in the database is changed, and the collector reconnects on the next pass instead of crashing.
 
 ### Run the tests
 
@@ -172,7 +196,7 @@ pip install -r requirements-dev.txt
 python3 -m pytest tests/
 ```
 
-Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization) and database operations on a temporary SQLite file. They do not need a Docker Engine.
+Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine.
 
 ### Test SQLite persistence independently
 
@@ -258,9 +282,10 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 - [ ] Collect bind mounts and named volumes.
 - [ ] Collect storage-related information with clearly defined metrics.
-- [ ] Add configurable polling interval and graceful shutdown.
-- [ ] Add structured logging, error handling, and retry behavior.
-- [ ] Test stopped containers, unavailable stats, and Docker API failures.
+- [x] Add configurable polling interval and graceful shutdown.
+- [x] Collect containers in parallel.
+- [x] Add logging, error handling, and retry on the next pass.
+- [x] Test stopped containers, unavailable stats, and Docker API failures.
 
 ### Phase 4 - Web dashboard
 

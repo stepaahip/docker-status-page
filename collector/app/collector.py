@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Dict, Any, List, Optional
 
+from docker.errors import NotFound
 from docker.models.containers import Container
 
 from app.models import ContainerSnapshot
@@ -159,3 +162,44 @@ def _get_container_stats(container: Container) -> Dict[str, Any]:
     """
     return container.stats(stream=False)
 
+
+@dataclass(frozen=True)
+class CollectResult:
+    """
+    Outcome of collecting one container. Exactly one of these is true:
+    - snapshot is set: success;
+    - gone is True: the container was removed while we were collecting;
+    - neither: an unexpected error (the container still exists).
+    """
+    container_id: str
+    name: str
+    snapshot: Optional[ContainerSnapshot] = None
+    gone: bool = False
+
+
+def _collect_one(container: Container) -> CollectResult:
+    """Build a snapshot for one container without letting exceptions escape."""
+    try:
+        snapshot = build_container_snapshot(container)
+    except NotFound:
+        logger.info("Container %s disappeared during collection", container.name)
+        return CollectResult(container.id, container.name, gone=True)
+    except Exception:
+        logger.exception("Could not build snapshot for container %s", container.name)
+        return CollectResult(container.id, container.name)
+    return CollectResult(container.id, container.name, snapshot=snapshot)
+
+
+def collect_snapshots(containers: List[Container], max_workers: int) -> List[CollectResult]:
+    """
+    Collect snapshots for many containers in parallel.
+
+    Most of the time is spent waiting for Docker (a one-shot stats call takes
+    about 1-2 seconds per running container), so threads speed this up well.
+    Results are returned in the same order as `containers`.
+    """
+    if not containers:
+        return []
+    workers = min(max_workers, len(containers))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="collect") as pool:
+        return list(pool.map(_collect_one, containers))

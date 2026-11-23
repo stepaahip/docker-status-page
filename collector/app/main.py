@@ -1,18 +1,42 @@
+"""
+Collector entry point.
+
+By default it runs forever: one collection pass every N seconds, until it
+receives SIGTERM (e.g. `docker stop`) or SIGINT (Ctrl+C). Use --once for a
+single pass during development.
+"""
+
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import signal
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Optional
 
-from docker.errors import NotFound
+from docker import DockerClient
 
-from app import db
-from app.collector import build_container_snapshot
-from app.config import get_db_path
+from app import config, db
+from app.collector import collect_snapshots
 from app.docker_client import get_client
+from app.models import ContainerSnapshot
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PassStats:
+    """Summary of one collection pass."""
+    found: int
+    saved: int
+    failed: int
+    removed: int
+    duration_seconds: float
 
 
 def _bytes_to_mb(x: int | None) -> str:
@@ -27,8 +51,114 @@ def _fmt_percent(x: float | None) -> str:
     return f"{x:.2f}%"
 
 
+def _summary_line(s: ContainerSnapshot) -> str:
+    """One human-friendly line per container (no labels: they may contain secrets)."""
+    return (
+        f"{s.name} status={s.status} "
+        f"cpu={_fmt_percent(s.cpu_percent)} "
+        f"mem={_bytes_to_mb(s.mem_usage_bytes)} / {_bytes_to_mb(s.mem_limit_bytes)} "
+        f"({_fmt_percent(s.mem_percent)}) "
+        f"networks={','.join(s.networks) or 'n/a'} "
+        f"compose={'yes' if s.is_compose else 'no'}"
+    )
+
+
+def run_once(
+    client: DockerClient,
+    conn: sqlite3.Connection,
+    max_workers: int,
+    print_json: bool = False,
+) -> PassStats:
+    """
+    Run one collection pass: read all containers from Docker and update the DB.
+
+    Raises if Docker cannot be listed; in that case the DB is not touched.
+    """
+    started = time.monotonic()
+
+    # One timestamp for the whole pass: every container seen now gets it,
+    # so rows with an older timestamp belong to removed containers.
+    run_started_at = datetime.now(timezone.utc).isoformat()
+
+    containers = client.containers.list(all=True)
+
+    # Slow part (Docker API calls) runs in parallel threads, outside the
+    # DB transaction. SQLite writes stay in this thread.
+    results = collect_snapshots(containers, max_workers)
+
+    saved = failed = 0
+    # `with conn` = one transaction: commit on success, rollback on error
+    with conn:
+        for r in results:
+            if r.snapshot is not None:
+                db.upsert_snapshot(conn, r.snapshot, run_started_at)
+                saved += 1
+                logger.debug(_summary_line(r.snapshot))
+                if print_json:
+                    print(json.dumps(r.snapshot.to_dict(), indent=2, ensure_ascii=False))
+            elif not r.gone:
+                # Container still exists; keep its previous row instead of deleting it
+                db.mark_seen(conn, r.container_id, run_started_at)
+                failed += 1
+            # gone: nothing to do, delete_missing() drops its row
+
+        removed = db.delete_missing(conn, run_started_at)
+
+    return PassStats(
+        found=len(containers),
+        saved=saved,
+        failed=failed,
+        removed=removed,
+        duration_seconds=time.monotonic() - started,
+    )
+
+
+def _connect_docker(max_workers: int) -> DockerClient:
+    """Create a client and check the connection (raises if Docker is unavailable)."""
+    client = get_client(max_workers)
+    version = client.version()
+    logger.info(
+        "Connected to Docker Engine %s (API %s)",
+        version.get("Version"), version.get("ApiVersion"),
+    )
+    return client
+
+
+def _safe_pass(
+    client: Optional[DockerClient],
+    conn: sqlite3.Connection,
+    max_workers: int,
+    print_json: bool,
+) -> tuple[Optional[DockerClient], bool]:
+    """
+    Run one pass without letting errors stop the service.
+    Returns the (possibly new) client and whether the pass succeeded.
+    A failed pass drops the client so the next pass reconnects.
+    """
+    try:
+        if client is None:
+            client = _connect_docker(max_workers)
+        stats = run_once(client, conn, max_workers, print_json)
+    except Exception:
+        logger.exception("Collection pass failed; will retry on the next pass")
+        if client is not None:
+            client.close()
+        return None, False
+
+    logger.info(
+        "Pass done: found=%d saved=%d failed=%d removed=%d duration=%.1fs",
+        stats.found, stats.saved, stats.failed, stats.removed, stats.duration_seconds,
+    )
+    return client, True
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Collect Docker container snapshots.")
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Run a single collection pass and exit.",
+    )
     parser.add_argument(
         "--json",
         action="store_true",
@@ -40,67 +170,44 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
     logging.basicConfig(
-        level=logging.INFO,
+        level=config.get_log_level(),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    db_path = get_db_path()
+    interval = config.get_interval_seconds()
+    max_workers = config.get_max_workers()
+    db_path = config.get_db_path()
+
     conn = db.connect(db_path)
     db.init_schema(conn)
+    logger.info("Using database %s", db_path)
 
-    client = get_client()
+    client: Optional[DockerClient] = None
 
-    # Simple connectivity check
-    version = client.version()
-    print(f"Docker Engine: {version.get('Version')} (API: {version.get('ApiVersion')})")
+    if args.once:
+        client, ok = _safe_pass(client, conn, max_workers, args.json)
+        conn.close()
+        return 0 if ok else 1
 
-    # One timestamp for the whole run: every container seen now gets it,
-    # so rows with an older timestamp belong to removed containers.
-    run_started_at = datetime.now(timezone.utc).isoformat()
+    # Graceful shutdown: the signal only sets a flag. The current pass
+    # finishes (and commits) before the loop exits.
+    stop = threading.Event()
 
-    # If listing fails, the exception stops the run before anything is deleted.
-    containers = client.containers.list(all=True)
-    print(f"Found {len(containers)} containers:\n")
+    def _request_stop(signum: int, _frame: object) -> None:
+        logger.info("Received %s, stopping after the current pass", signal.Signals(signum).name)
+        stop.set()
 
-    saved = 0
-    # `with conn` = one transaction: commit on success, rollback on error
-    with conn:
-        for c in containers:
-            print(f"- {c.name:30} status={c.status:10} id={c.short_id}")
+    signal.signal(signal.SIGTERM, _request_stop)
+    signal.signal(signal.SIGINT, _request_stop)
 
-            try:
-                snapshot = build_container_snapshot(c)
-            except NotFound:
-                # Removed between list() and reload(): let delete_missing() drop it
-                logger.info("Container %s disappeared during collection", c.name)
-                continue
-            except Exception:
-                # Container still exists; keep its previous row instead of deleting it
-                logger.exception("Could not build snapshot for container %s", c.name)
-                db.mark_seen(conn, c.id, run_started_at)
-                continue
-
-            db.upsert_snapshot(conn, snapshot, run_started_at)
-            saved += 1
-
-            # Human-friendly summary line (no labels: they may contain secrets)
-            print(
-                "  "
-                f"cpu={_fmt_percent(snapshot.cpu_percent)} "
-                f"mem={_bytes_to_mb(snapshot.mem_usage_bytes)} / {_bytes_to_mb(snapshot.mem_limit_bytes)} "
-                f"({_fmt_percent(snapshot.mem_percent)}) "
-                f"networks={','.join(snapshot.networks) or 'n/a'} "
-                f"compose={'yes' if snapshot.is_compose else 'no'}"
-            )
-
-            # Full debug JSON only on explicit request
-            if args.json:
-                print(json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False))
-
-        removed = db.delete_missing(conn, run_started_at)
+    logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
+    while not stop.is_set():
+        client, _ = _safe_pass(client, conn, max_workers, args.json)
+        # wait() returns early as soon as a stop signal arrives
+        stop.wait(interval)
 
     conn.close()
-    print(f"\nSaved {saved} containers to {db_path}, removed {removed} stale rows.")
+    logger.info("Collector stopped")
     return 0
 
 
