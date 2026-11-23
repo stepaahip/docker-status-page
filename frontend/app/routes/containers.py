@@ -1,45 +1,43 @@
-"""Container table page (read-only)."""
+"""Container list (with optional label filter) and container detail pages."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import config, trigger
-from app.db import fetch_containers
-from app.templating import parse_time, templates
+from app.routes.common import filter_by_label, load_containers, page_context, parse_label_filter
+from app.templating import templates
 
 router = APIRouter()
 
 
 @router.get("/", response_class=HTMLResponse)
-def container_list(request: Request) -> HTMLResponse:
-    containers = fetch_containers(config.get_db_path())
+def container_list(request: Request, label: Optional[str] = None) -> HTMLResponse:
+    containers = load_containers()
+    label_filter = parse_label_filter(label)
 
-    # All rows of one collector pass share last_seen_at; the newest one is
-    # the time of the last successful pass.
-    last_update = None
-    is_stale = True
-    if containers:
-        last_update = max(c["last_seen_at"] for c in containers)
-        moment = parse_time(last_update)
-        if moment is not None:
-            age = (datetime.now(timezone.utc) - moment).total_seconds()
-            is_stale = age > config.get_stale_after_seconds()
-
-    running = sum(1 for c in containers or [] if c["status"] == "running")
+    shown = containers or []
+    if label_filter is not None:
+        shown = filter_by_label(shown, label_filter)
 
     return templates.TemplateResponse(
         request,
         "containers.html",
-        {
-            "containers": containers,
-            "running": running,
-            "last_update": last_update,
-            "is_stale": is_stale,
-            "refresh_seconds": config.get_refresh_seconds(),
-            "refresh_pending": trigger.is_pending(config.get_trigger_dir()),
-        },
+        {**page_context(containers), "containers": shown, "label_filter": label_filter},
+    )
+
+
+@router.get("/containers/{container_id}", response_class=HTMLResponse)
+def container_detail(request: Request, container_id: str) -> HTMLResponse:
+    containers = load_containers()
+    container = next((c for c in containers or [] if c["id"] == container_id), None)
+
+    return templates.TemplateResponse(
+        request,
+        "container_detail.html",
+        {**page_context(containers), "container": container, "container_id": container_id},
+        # Removed containers disappear from the DB: answer 404, not an error
+        status_code=200 if container or containers is None else 404,
     )

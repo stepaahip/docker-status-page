@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% set active = "containers" %}
+
+{% block title %}{{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/">Containers</a> /</p>
+
+{% if not container %}
+  <p class="notice">
+    Container <code>{{ container_id }}</code> was not found. It may have been removed.
+  </p>
+{% else %}
+{% set c = container %}
+<h2 class="detail-title">
+  {{ c.name }} <span class="status status-{{ c.status }}">{{ c.status }}</span>
+</h2>
+
+<div class="cards">
+  <section class="card">
+    <h3>Overview</h3>
+    <dl>
+      <dt>ID</dt><dd class="mono wrap">{{ c.id }}</dd>
+      <dt>Image</dt><dd class="mono wrap">{{ c.image or "—" }}</dd>
+      <dt>Created</dt><dd title="{{ c.created_at or '' }}">{{ c.created_at | age }}</dd>
+      <dt>Started</dt><dd title="{{ c.started_at or '' }}">{{ c.started_at | age }}</dd>
+      {% if c.is_compose %}
+      <dt>Compose</dt>
+      <dd>
+        project <a href="/?label={{ ('com.docker.compose.project=' ~ c.compose_project) | urlencode }}">{{ c.compose_project }}</a>,
+        service {{ c.compose_service }}
+      </dd>
+      {% endif %}
+      <dt>Last seen</dt><dd title="{{ c.last_seen_at }}">{{ c.last_seen_at | age }}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h3>Resources</h3>
+    <dl>
+      <dt>CPU</dt><dd>{{ c.cpu_percent | percent }}</dd>
+      <dt>Memory</dt>
+      <dd>
+        {% if c.mem_usage_bytes is none %}—{% else %}
+        {{ c.mem_usage_bytes | bytes }} of {{ c.mem_limit_bytes | bytes }} ({{ c.mem_percent | percent }})
+        {% endif %}
+      </dd>
+      <dt>Disk (writable layer)</dt><dd>{{ c.size_rw_bytes | bytes }}</dd>
+      <dt>Disk (total incl. image)</dt><dd>{{ c.size_root_fs_bytes | bytes }}</dd>
+    </dl>
+    <p class="hint">Point-in-time values from the last collector pass.</p>
+  </section>
+</div>
+
+<section>
+  <h3>Networks</h3>
+  {% if c.networks %}
+  <ul class="inline-list">
+    {% for net in c.networks %}<li><a href="/networks/{{ net | urlencode }}">{{ net }}</a></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">No networks.</p>{% endif %}
+</section>
+
+<section>
+  <h3>Mounts</h3>
+  {% if c.mounts %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Type</th><th>Source</th><th>Destination</th><th>Mode</th></tr></thead>
+      <tbody>
+        {% for m in c.mounts %}
+        <tr>
+          <td>{{ m.type or "—" }}</td>
+          <td class="mono">
+            {% if m.type == "volume" %}{{ m.name }}
+            {% elif m.type == "bind" %}{{ m.source }}
+            {% else %}—{% endif %}
+          </td>
+          <td class="mono">{{ m.destination or "—" }}</td>
+          <td>{{ "read-only" if m.read_only else "read-write" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No mounts.</p>{% endif %}
+</section>
+
+<section>
+  <h3>Labels</h3>
+  {% if c.labels %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Key</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for key, value in c.labels | dictsort %}
+        <tr>
+          <td class="mono"><a href="/?label={{ key | urlencode }}">{{ key }}</a></td>
+          <td class="mono wrap">
+            {% if value == "" %}<span class="muted">(empty)</span>
+            {% else %}<a href="/?label={{ (key ~ '=' ~ value) | urlencode }}">{{ value }}</a>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No labels.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

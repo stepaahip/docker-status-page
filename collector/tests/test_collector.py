@@ -169,8 +169,11 @@ class _FakeClient:
 
 def test_fetch_sizes():
     api = _FakeApi([{"Id": "a", "SizeRw": 10, "SizeRootFs": 100},
-                    {"Id": "b"}])  # sizes missing
-    assert fetch_container_sizes(_FakeClient(api)) == {"a": (10, 100), "b": (None, None)}
+                    {"Id": "b"},                      # sizes missing
+                    {"Id": "c", "SizeRootFs": 300}])  # SizeRw omitted = 0
+    assert fetch_container_sizes(_FakeClient(api)) == {
+        "a": (10, 100), "b": (None, None), "c": (0, 300),
+    }
 
 
 def test_fetch_sizes_error_returns_empty():

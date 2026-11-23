@@ -17,7 +17,8 @@ CREATE TABLE containers (
     created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL,
     is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT,
     cpu_percent REAL, mem_usage_bytes INTEGER, mem_limit_bytes INTEGER,
-    mem_percent REAL, last_seen_at TEXT NOT NULL
+    mem_percent REAL, last_seen_at TEXT NOT NULL,
+    mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER
 )
 """
 
@@ -36,6 +37,13 @@ def add_row(db_path, **overrides):
         "cpu_percent": 12.345, "mem_usage_bytes": 50 * 1024 * 1024,
         "mem_limit_bytes": 1024 * 1024 * 1024, "mem_percent": 4.88,
         "last_seen_at": iso(5),
+        "mounts": json.dumps([
+            {"type": "bind", "name": None, "source": "/srv/shop/nginx.conf",
+             "destination": "/etc/nginx/nginx.conf", "read_only": True},
+            {"type": "volume", "name": "shop_static", "source": None,
+             "destination": "/usr/share/nginx/html", "read_only": False},
+        ]),
+        "size_rw_bytes": 2048, "size_root_fs_bytes": 200 * 1024 * 1024,
     }
     row.update(overrides)
     with sqlite3.connect(db_path) as conn:
@@ -90,11 +98,86 @@ def test_old_data_is_marked_stale(db_path, client):
     assert "Data is stale" in client.get("/").text
 
 
-def test_labels_are_not_rendered(db_path, client):
+def test_labels_not_in_main_table(db_path, client):
     add_row(db_path)
     html = client.get("/").text
     assert "SECRET_TOKEN" not in html
     assert "s3cr3t-value" not in html
+
+
+def test_old_schema_without_new_columns_shows_notice(db_path, client):
+    """Collector not upgraded yet: no crash, just 'No data yet'."""
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE containers (id TEXT PRIMARY KEY, name TEXT)")
+    assert "No data yet" in client.get("/").text
+
+
+def test_container_detail_page(db_path, client):
+    add_row(db_path)
+    response = client.get("/containers/abc")
+    html = response.text
+
+    assert response.status_code == 200
+    assert "nginx:1.27" in html
+    assert "/srv/shop/nginx.conf" in html           # bind mount host path
+    assert "shop_static" in html                    # volume name
+    assert "read-only" in html
+    assert "2.0 KiB" in html and "200.0 MiB" in html
+    # Labels are shown in full on the detail page (owner's decision)
+    assert "SECRET_TOKEN" in html and "s3cr3t-value" in html
+    assert 'href="/networks/shop_default"' in html
+
+
+def test_unknown_container_is_404(db_path, client):
+    add_row(db_path)
+    response = client.get("/containers/does-not-exist")
+    assert response.status_code == 404
+    assert "was not found" in response.text
+
+
+def test_label_filter(db_path, client):
+    add_row(db_path, id="a", name="web", labels=json.dumps({"tier": "front"}))
+    add_row(db_path, id="b", name="db", labels=json.dumps({"tier": "back"}))
+    add_row(db_path, id="c", name="tool", labels=json.dumps({}))
+
+    by_value = client.get("/", params={"label": "tier=back"}).text
+    assert ">db<" in by_value and ">web<" not in by_value
+    assert "1 match" in by_value and "1 matches" not in by_value
+
+    by_key = client.get("/", params={"label": "tier"}).text
+    assert ">db<" in by_key and ">web<" in by_key and ">tool<" not in by_key
+
+    none = client.get("/", params={"label": "missing"}).text
+    assert "No containers have this label" in none
+
+
+def test_networks_pages(db_path, client):
+    add_row(db_path, id="a", name="web", networks=json.dumps(["front", "back"]))
+    add_row(db_path, id="b", name="db", networks=json.dumps(["back"]), status="exited")
+
+    index = client.get("/networks").text
+    assert 'href="/networks/back"' in index and 'href="/networks/front"' in index
+
+    back = client.get("/networks/back").text
+    assert ">web<" in back and ">db<" in back
+    front = client.get("/networks/front").text
+    assert ">web<" in front and ">db<" not in front
+
+    assert client.get("/networks/nope").status_code == 404
+
+
+def test_labels_page_links_to_filter(db_path, client):
+    add_row(db_path, labels=json.dumps({"tier": "front end"}))
+    html = client.get("/labels").text
+    assert 'href="/?label=tier"' in html
+    assert 'href="/?label=tier%3Dfront%20end"' in html  # URL-encoded key=value
+
+
+def test_label_values_are_escaped(db_path, client):
+    add_row(db_path, labels=json.dumps({"note": "<b>bold</b>"}))
+    html = client.get("/containers/abc").text
+    assert "<b>bold</b>" not in html
+    assert "&lt;b&gt;bold&lt;/b&gt;" in html
 
 
 def test_container_name_is_html_escaped(db_path, client):
