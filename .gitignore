@@ -208,3 +208,6 @@ __marimo__/
 
 ### Sqlite database files
 db/data/*.db
+
+### Manual refresh request files (runtime only)
+db/trigger/

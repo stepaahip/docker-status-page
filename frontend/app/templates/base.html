@@ -12,11 +12,17 @@
 </head>
 <body>
   <header class="page-header">
-    <h1>Docker Status Page</h1>
-    {% block summary %}{% endblock %}
+    <div>
+      <h1>Docker Status Page</h1>
+      {% block summary %}{% endblock %}
+    </div>
+    <div class="header-actions">
+      {% block actions %}{% endblock %}
+    </div>
   </header>
   <main>
     {% block content %}{% endblock %}
   </main>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

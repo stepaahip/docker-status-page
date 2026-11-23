@@ -130,6 +130,7 @@ The frontend and database access files are shown as the intended layout, not as 
 
 - [x] Minimal read-only dashboard: container table, last update time, stale-data warning, auto-refresh.
 - [x] Dashboard tests (rendering, escaping, read-only DB access, hidden labels).
+- [x] Manual Refresh button that triggers a collector pass; disabled until the pass completes.
 
 ### In progress / not yet verified
 
@@ -186,6 +187,7 @@ The collector currently runs directly on the host for easier Python development 
 | `COLLECTOR_INTERVAL_SECONDS` | `30` | Pause between collection passes |
 | `COLLECTOR_MAX_WORKERS` | `8` | Containers inspected in parallel |
 | `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `COLLECTOR_TRIGGER_DIR` | `db/trigger` | Shared directory for manual refresh requests from the dashboard |
 
 Invalid numeric values stop the collector at startup with a clear error.
 
@@ -222,8 +224,38 @@ Open http://127.0.0.1:8000. The page is a single server-rendered table (no JavaS
 | `DASHBOARD_DB_PATH` | `db/data/docker_status.db` | SQLite file written by the collector |
 | `DASHBOARD_REFRESH_SECONDS` | `30` | Browser auto-refresh period |
 | `DASHBOARD_STALE_AFTER_SECONDS` | `90` | Show a "data is stale" warning after this age |
+| `DASHBOARD_TRIGGER_DIR` | `db/trigger` | Shared directory for manual refresh requests |
+
+#### How manual refresh works
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as Frontend
+    participant T as db/trigger/refresh.request
+    participant C as Collector
+    B->>F: POST /refresh (X-Requested-By header)
+    F->>T: create file (only if no pending request)
+    loop every 1 s
+        C->>T: exists?
+    end
+    C->>C: collection pass, write SQLite
+    C->>T: delete file
+    loop every 1 s
+        B->>F: GET /refresh/status
+    end
+    F-->>B: pending=false
+    B->>F: reload page
+```
+
+- A plain file keeps the services decoupled: the frontend still has no Docker access and read-only database access.
+- Repeated clicks do not queue extra passes: while a request is pending, new ones are ignored.
+- `POST /refresh` requires the `X-Requested-By: dashboard` header, so other websites cannot trigger it from a user's browser.
+- A request older than 120 s is treated as abandoned (collector down), so the button never stays disabled forever.
 
 Dashboard behavior:
+
+- **Refresh button** (top-right): asks the collector to run a pass right away. The button stays disabled ("Collecting…") until the pass is done, then the page reloads with fresh data. It needs both services running; if the collector does not answer within 60 s, the button becomes active again with a hint.
 
 - Opens the database with SQLite `mode=ro`: it cannot modify data even by mistake.
 - Only `GET` pages; FastAPI's auto-generated API docs (`/docs`, `/openapi.json`) are disabled.

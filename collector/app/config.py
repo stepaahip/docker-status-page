@@ -9,6 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_DB_PATH = PROJECT_ROOT / "db" / "data" / "docker_status.db"
+DEFAULT_TRIGGER_DIR = PROJECT_ROOT / "db" / "trigger"
 DEFAULT_INTERVAL_SECONDS = 30
 DEFAULT_MAX_WORKERS = 8
 DEFAULT_LOG_LEVEL = "INFO"
@@ -47,3 +48,9 @@ def get_max_workers() -> int:
 def get_log_level() -> str:
     """Logging level name, e.g. DEBUG or INFO (COLLECTOR_LOG_LEVEL)."""
     return os.environ.get("COLLECTOR_LOG_LEVEL", DEFAULT_LOG_LEVEL).upper()
+
+
+def get_trigger_dir() -> Path:
+    """Directory shared with the dashboard for manual refresh requests (COLLECTOR_TRIGGER_DIR)."""
+    override = os.environ.get("COLLECTOR_TRIGGER_DIR")
+    return Path(override) if override else DEFAULT_TRIGGER_DIR

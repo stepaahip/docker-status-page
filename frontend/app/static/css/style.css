@@ -44,6 +44,33 @@ body {
 
 .page-header, main { max-width: 1200px; margin: 0 auto; }
 
+/* Title on the left, Refresh button in the top-right corner */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.header-actions { display: flex; align-items: center; gap: 12px; }
+
+.refresh-message { color: var(--muted); font-size: 13px; }
+
+.button {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) { border-color: var(--muted); }
+
+.button:disabled { opacity: .55; cursor: progress; }
+
 h1 { font-size: 20px; margin: 0 0 4px; }
 
 .summary { margin: 0 0 16px; color: var(--muted); }
