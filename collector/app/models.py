@@ -18,7 +18,7 @@ class ContainerSnapshot:
     mem_usage_bytes: Optional[int]
     mem_limit_bytes: Optional[int]
     mem_percent: Optional[float]
-    # Compose-related (опціонально, але дуже корисно для твого UI)
+    # Docker Compose metadata (derived from standard compose labels)
     is_compose: bool
     compose_project: Optional[str]
     compose_service: Optional[str]
