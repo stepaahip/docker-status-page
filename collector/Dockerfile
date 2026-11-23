@@ -1,0 +1,33 @@
+# Collector: reads Docker Engine API, writes SQLite.
+FROM python:3.14.10-slim-trixie
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Dependencies first: this layer is cached until requirements.txt changes
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app/ ./app/
+
+# Non-root user. UID/GID 10001 is shared with the frontend image so both can
+# use the trigger volume. Docker socket access is granted at runtime with
+# `group_add` (the socket's group ID differs between hosts).
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /data /trigger \
+    && chown app:app /data /trigger
+USER app
+
+ENV COLLECTOR_DB_PATH=/data/docker_status.db \
+    COLLECTOR_TRIGGER_DIR=/trigger \
+    COLLECTOR_HEARTBEAT_FILE=/tmp/collector.heartbeat
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["python", "-m", "app.healthcheck"]
+
+CMD ["python", "-m", "app.main"]
