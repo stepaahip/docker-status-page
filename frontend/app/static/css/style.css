@@ -1,0 +1,101 @@
+/* Minimal dashboard styles. Light and dark themes follow the OS setting. */
+
+:root {
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6b6b70;
+  --border: #e2e2e6;
+  --ok: #1a7f37;
+  --ok-bg: #dafbe1;
+  --bad: #b42318;
+  --bad-bg: #fee4e2;
+  --warn: #8a5a00;
+  --warn-bg: #fff4d6;
+  --neutral-bg: #ececef;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416;
+    --surface: #1d1d20;
+    --text: #ececef;
+    --muted: #9a9aa2;
+    --border: #2e2e33;
+    --ok: #6fdd8b;
+    --ok-bg: #12351d;
+    --bad: #ff8a80;
+    --bad-bg: #42181a;
+    --warn: #f5c451;
+    --warn-bg: #3a2d0b;
+    --neutral-bg: #2a2a2f;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 24px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.page-header, main { max-width: 1200px; margin: 0 auto; }
+
+h1 { font-size: 20px; margin: 0 0 4px; }
+
+.summary { margin: 0 0 16px; color: var(--muted); }
+
+.notice {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.notice-stale { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+
+/* Wide table scrolls inside its box on narrow screens, not the whole page */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+table { width: 100%; border-collapse: collapse; }
+
+th, td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+
+tbody tr:last-child td { border-bottom: none; }
+
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+
+.name { font-weight: 600; }
+
+.sub { display: block; color: var(--muted); font-size: 12px; }
+
+.status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--neutral-bg);
+}
+
+.status-running { background: var(--ok-bg); color: var(--ok); }
+.status-exited, .status-dead { background: var(--bad-bg); color: var(--bad); }
+.status-paused, .status-restarting, .status-removing { background: var(--warn-bg); color: var(--warn); }

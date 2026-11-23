@@ -1,0 +1,29 @@
+"""
+Dashboard entry point.
+
+Run from the frontend directory:
+    uvicorn app.main:app --host 127.0.0.1 --port 8000
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.routes import containers
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+# Auto-generated API docs are disabled: the dashboard is a small read-only
+# HTML page and does not need to expose an API description.
+app = FastAPI(
+    title="Docker Status Page",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(containers.router)

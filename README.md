@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
-> **Project status:** Work in progress. The collector gathers container metadata and CPU/memory metrics and stores the latest snapshot per container in SQLite. The web interface is the next milestone.
+> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A minimal read-only dashboard shows the data as a table. Containerization is the next milestone.
 
 ## Overview
 
@@ -83,14 +83,19 @@ docker-status-page/
 │       ├── test_config.py
 │       ├── test_db.py
 │       └── test_run_once.py
-├── frontend/                  # Planned FastAPI/Jinja2 application
-│   ├── Dockerfile
+├── frontend/                  # FastAPI/Jinja2 dashboard (read-only)
+│   ├── Dockerfile             # Planned containerization
 │   ├── requirements.txt
-│   └── app/
-│       ├── main.py
-│       ├── routes/
-│       ├── templates/
-│       └── static/css/
+│   ├── requirements-dev.txt
+│   ├── app/
+│   │   ├── main.py             # FastAPI app
+│   │   ├── config.py           # Settings from environment
+│   │   ├── db.py               # Read-only SQLite access
+│   │   ├── templating.py       # Jinja2 setup and formatting filters
+│   │   ├── routes/containers.py
+│   │   ├── templates/
+│   │   └── static/css/
+│   └── tests/
 └── docs/                      # Optional future documentation
 ```
 
@@ -123,9 +128,11 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Collect containers in parallel (thread pool, configurable worker count).
 - [x] Survive Docker API failures: log, keep the database unchanged, reconnect on the next pass.
 
+- [x] Minimal read-only dashboard: container table, last update time, stale-data warning, auto-refresh.
+- [x] Dashboard tests (rendering, escaping, read-only DB access, hidden labels).
+
 ### In progress / not yet verified
 
-- [ ] Minimal web dashboard (single container table).
 - [ ] Collect mounts and storage information.
 
 ## Collected data
@@ -197,6 +204,34 @@ python3 -m pytest tests/
 ```
 
 Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine.
+
+### Run the dashboard
+
+```bash
+cd frontend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000. The page is a single server-rendered table (no JavaScript) that reloads itself every 30 seconds. Run the collector at the same time so the data stays fresh.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DASHBOARD_DB_PATH` | `db/data/docker_status.db` | SQLite file written by the collector |
+| `DASHBOARD_REFRESH_SECONDS` | `30` | Browser auto-refresh period |
+| `DASHBOARD_STALE_AFTER_SECONDS` | `90` | Show a "data is stale" warning after this age |
+
+Dashboard behavior:
+
+- Opens the database with SQLite `mode=ro`: it cannot modify data even by mistake.
+- Only `GET` pages; FastAPI's auto-generated API docs (`/docs`, `/openapi.json`) are disabled.
+- Labels are not read or rendered (they may contain secrets); all values are HTML-escaped by Jinja2.
+- Unavailable CPU/memory values are shown as `—`, not `0%`.
+- Shows "No data yet" if the collector has not created the database.
+
+Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
 
 ### Test SQLite persistence independently
 
@@ -289,11 +324,11 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 ### Phase 4 - Web dashboard
 
-- [ ] Build FastAPI endpoints and Jinja2 templates.
-- [ ] Display a responsive, minimal container table.
+- [x] Build FastAPI endpoints and Jinja2 templates.
+- [x] Display a responsive, minimal container table.
 - [ ] Add container details, network pages, and label-based filtering.
-- [ ] Display last update time and stale-data indicators.
-- [ ] Add basic UI tests.
+- [x] Display last update time and stale-data indicators.
+- [x] Add basic UI tests.
 
 ### Phase 5 - Containerization and deployment
 
