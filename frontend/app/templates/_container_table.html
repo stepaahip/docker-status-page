@@ -1,0 +1,43 @@
+{# Reusable container table. Expects `containers` (list). #}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Status</th>
+        <th>Image</th>
+        <th class="num">CPU</th>
+        <th class="num">Memory</th>
+        <th class="num" title="Writable layer: files created or changed by the container">Disk</th>
+        <th>Networks</th>
+        <th>Started</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in containers %}
+      <tr>
+        <td>
+          <a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a>
+          {% if c.is_compose %}
+          <span class="sub">{{ c.compose_project }} / {{ c.compose_service }}</span>
+          {% endif %}
+        </td>
+        <td><span class="status status-{{ c.status }}">{{ c.status }}</span></td>
+        <td class="mono image">{{ c.image or "—" }}</td>
+        <td class="num">{{ c.cpu_percent | percent }}</td>
+        <td class="num">
+          {% if c.mem_usage_bytes is none %}—{% else %}
+          {{ c.mem_usage_bytes | bytes }}
+          <span class="sub">of {{ c.mem_limit_bytes | bytes }} · {{ c.mem_percent | percent }}</span>
+          {% endif %}
+        </td>
+        <td class="num">{{ c.size_rw_bytes | bytes }}</td>
+        <td>
+          {% for net in c.networks %}<a href="/networks/{{ net | urlencode }}">{{ net }}</a>{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}
+        </td>
+        <td title="{{ c.started_at or '' }}">{{ c.started_at | age }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
-> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A minimal read-only dashboard shows the data as a table. The whole stack runs with Docker Compose.
+> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A read-only dashboard shows a container table, container details, networks and labels. The whole stack runs with Docker Compose.
 
 ## Overview
 
@@ -93,7 +93,7 @@ docker-status-page/
 │   │   ├── config.py           # Settings from environment
 │   │   ├── db.py               # Read-only SQLite access
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
-│   │   ├── routes/containers.py
+│   │   ├── routes/             # containers, networks, labels, refresh, common helpers
 │   │   ├── templates/
 │   │   └── static/css/
 │   └── tests/
@@ -134,10 +134,10 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Manual Refresh button that triggers a collector pass; disabled until the pass completes.
 - [x] Docker images for both services and a Compose stack with health checks, hardening and persistent volumes.
 - [x] Collect mounts (bind, volume, tmpfs) and container disk usage (writable layer, total filesystem).
+- [x] Container detail page, network pages, label index and label filter; navigation tabs.
 
 ### In progress / not yet verified
 
-- [ ] Container details, network pages, label filtering.
 
 ## Collected data
 
@@ -262,7 +262,16 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. The page is a single server-rendered table (no JavaScript) that reloads itself every 30 seconds. Run the collector at the same time so the data stays fresh.
+Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript is the Refresh button) and reload themselves every 30 seconds. Run the collector at the same time so the data stays fresh.
+
+| Page | Content |
+| --- | --- |
+| `/` | Container table: status, image, CPU, memory, disk (writable layer), networks, start time |
+| `/?label=key` or `/?label=key=value` | Container table filtered by label |
+| `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
+| `/networks` | Networks in use with container counts |
+| `/networks/<name>` | Containers attached to a network |
+| `/labels` | All label keys and values; each links to the filtered table |
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -304,7 +313,7 @@ Dashboard behavior:
 
 - Opens the database with SQLite `mode=ro`: it cannot modify data even by mistake.
 - Only `GET` pages; FastAPI's auto-generated API docs (`/docs`, `/openapi.json`) are disabled.
-- Labels are not read or rendered (they may contain secrets); all values are HTML-escaped by Jinja2.
+- Labels and bind-mount host paths are shown in full on the detail and labels pages (a deliberate choice for a localhost-only dashboard; labels can contain secrets, so add authentication before exposing it). The main table does not show labels. All values are HTML-escaped by Jinja2.
 - Unavailable CPU/memory values are shown as `—`, not `0%`.
 - Shows "No data yet" if the collector has not created the database.
 
@@ -343,6 +352,7 @@ Implemented safeguards:
 Still required before exposing the dashboard beyond a trusted environment:
 
 - Add authentication (e.g. a reverse proxy with auth and TLS); the dashboard has none.
+- Labels are displayed in full on the detail and labels pages; if containers carry secrets in labels, they are visible to anyone who can open the dashboard.
 - Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive; avoid exposing secrets in the UI or logs.
 - Pin and regularly review dependencies and container image versions.
 - Use dependency and static security scanning in CI.
@@ -380,7 +390,7 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 - [x] Build FastAPI endpoints and Jinja2 templates.
 - [x] Display a responsive, minimal container table.
-- [ ] Add container details, network pages, and label-based filtering.
+- [x] Add container details, network pages, and label-based filtering.
 - [x] Display last update time and stale-data indicators.
 - [x] Add basic UI tests.
 

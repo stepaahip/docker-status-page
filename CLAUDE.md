@@ -54,7 +54,9 @@ cd collector && python3 -m pytest tests/
   Docker API read-only — do not describe it as a safeguard.
 - No `privileged: true`, no unnecessary capabilities, run as non-root where possible.
 - Treat labels, env-derived metadata and mount paths as potentially sensitive:
-  do not log or render secrets.
+  never log them. Owner decision: labels and bind-mount host paths ARE rendered in
+  full on the detail and labels pages (localhost-only dashboard, no auth yet); the
+  main table does not show labels. Revisit before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
 
 ## Data accuracy notes

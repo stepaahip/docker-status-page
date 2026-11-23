@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% set active = "labels" %}
+{% block title %}Labels · Docker Status Page{% endblock %}
+
+{% block content %}
+{% if labels %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Label</th><th class="num">Containers</th><th>Values</th></tr></thead>
+    <tbody>
+      {% for l in labels %}
+      <tr>
+        <td class="mono"><a href="/?label={{ l.key | urlencode }}">{{ l.key }}</a></td>
+        <td class="num">{{ l.total }}</td>
+        <td class="wrap">
+          {% for value, count in l["values"] %}
+          <a class="chip" href="/?label={{ (l.key ~ '=' ~ value) | urlencode }}">{{ value if value != "" else "(empty)" }}{% if count > 1 %} <span class="muted">×{{ count }}</span>{% endif %}</a>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="hint">Click a label or a value to filter the container table.</p>
+{% else %}
+<p class="notice">No labels found.</p>
+{% endif %}
+{% endblock %}
