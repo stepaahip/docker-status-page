@@ -2,6 +2,17 @@
 {% set active = "containers" %}
 
 {% block content %}
+{% if problems %}
+<section class="attention" aria-label="Needs attention">
+  <h2>Needs attention <span class="count">{{ problems | length }}</span></h2>
+  <ul>
+    {% for c, reasons in problems %}
+    <li><a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a> — {{ reasons | join("; ") }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {% if label_filter %}
 <p class="filter">
   Label filter:

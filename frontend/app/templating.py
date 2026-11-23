@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
+
+from app.state import attention_reasons, display_ports, exit_code_meaning
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -73,7 +76,22 @@ def format_percent(value: Optional[float]) -> str:
     return f"{value:.1f}%"
 
 
+def breakable(value: Optional[str]) -> Markup:
+    """
+    Allow line breaks only after "/" and ":" in long names such as
+    "registry.example.com/team/app:1.2.3". The value is escaped first,
+    then <wbr> (optional break) tags are added.
+    """
+    if not value:
+        return Markup("—")
+    return Markup(str(escape(value)).replace("/", "/<wbr>").replace(":", ":<wbr>"))
+
+
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+templates.env.filters["breakable"] = breakable
+templates.env.globals["attention_reasons"] = attention_reasons
+templates.env.globals["display_ports"] = display_ports
+templates.env.filters["exit_meaning"] = exit_code_meaning
 templates.env.filters["age"] = humanize_age
 templates.env.filters["bytes"] = format_bytes
 templates.env.filters["percent"] = format_percent

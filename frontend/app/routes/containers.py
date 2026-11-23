@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.routes.common import filter_by_label, load_containers, page_context, parse_label_filter
+from app.state import attention_reasons
 from app.templating import templates
 
 router = APIRouter()
@@ -22,10 +23,19 @@ def container_list(request: Request, label: Optional[str] = None) -> HTMLRespons
     if label_filter is not None:
         shown = filter_by_label(shown, label_filter)
 
+    # "Needs attention" block: always based on all containers, not the filter
+    problems = [(c, attention_reasons(c)) for c in containers or []]
+    problems = [(c, reasons) for c, reasons in problems if reasons]
+
     return templates.TemplateResponse(
         request,
         "containers.html",
-        {**page_context(containers), "containers": shown, "label_filter": label_filter},
+        {
+            **page_context(containers),
+            "containers": shown,
+            "label_filter": label_filter,
+            "problems": problems,
+        },
     )
 
 

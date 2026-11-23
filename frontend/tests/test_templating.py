@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from app.templating import format_bytes, format_percent, humanize_age, parse_time
+from app.templating import breakable, format_bytes, format_percent, humanize_age, parse_time
 
 NOW = datetime(2026, 11, 23, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -43,3 +43,9 @@ def test_format_percent_none_is_not_zero():
     assert format_percent(None) == "—"
     assert format_percent(0.0) == "0.0%"
     assert format_percent(12.345) == "12.3%"
+
+
+def test_breakable_escapes_and_adds_breaks():
+    assert str(breakable("repo/app:1.0")) == "repo/<wbr>app:<wbr>1.0"
+    assert str(breakable("<x>/y")) == "&lt;x&gt;/<wbr>y"
+    assert str(breakable(None)) == "—"
