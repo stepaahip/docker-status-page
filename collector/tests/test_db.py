@@ -100,3 +100,39 @@ def test_mark_seen_protects_row_from_deletion(conn):
     [row] = db.fetch_containers(conn)
     assert row["last_seen_at"] == T2
     assert row["status"] == "running"  # old data kept
+
+
+def test_mounts_and_sizes_roundtrip(conn):
+    mounts = [{"type": "volume", "name": "data", "source": None,
+               "destination": "/data", "read_only": False}]
+    db.upsert_snapshot(conn, make_snapshot(mounts=mounts, size_rw_bytes=5,
+                                           size_root_fs_bytes=50), T1)
+    [row] = db.fetch_containers(conn)
+    assert row["mounts"] == mounts
+    assert (row["size_rw_bytes"], row["size_root_fs_bytes"]) == (5, 50)
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    """A DB created by the previous version (no mounts/size columns) is upgraded."""
+    path = tmp_path / "old.db"
+    old = db.connect(path)
+    old.execute("""
+        CREATE TABLE containers (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT, status TEXT,
+            created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL,
+            is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT,
+            cpu_percent REAL, mem_usage_bytes INTEGER, mem_limit_bytes INTEGER,
+            mem_percent REAL, last_seen_at TEXT NOT NULL)
+    """)
+    old.execute("""INSERT INTO containers VALUES
+        ('old1', 'legacy', NULL, 'running', NULL, NULL, '{}', '[]', 0, NULL, NULL,
+         NULL, NULL, NULL, NULL, ?)""", (T1,))
+    old.commit()
+
+    db.init_schema(old)
+
+    [row] = db.fetch_containers(old)
+    assert row["name"] == "legacy"      # existing data kept
+    assert row["mounts"] == []          # default for the new column
+    assert row["size_rw_bytes"] is None
+    old.close()

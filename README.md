@@ -133,10 +133,10 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Dashboard tests (rendering, escaping, read-only DB access, hidden labels).
 - [x] Manual Refresh button that triggers a collector pass; disabled until the pass completes.
 - [x] Docker images for both services and a Compose stack with health checks, hardening and persistent volumes.
+- [x] Collect mounts (bind, volume, tmpfs) and container disk usage (writable layer, total filesystem).
 
 ### In progress / not yet verified
 
-- [ ] Collect mounts and storage information.
 - [ ] Container details, network pages, label filtering.
 
 ## Collected data
@@ -152,11 +152,14 @@ The frontend and database access files are shown as the intended layout, not as 
 | `compose_project`, `compose_service` | Compose project and service names | Implemented |
 | `cpu_percent` | CPU usage calculated from Docker stats deltas | Implemented |
 | `mem_usage_bytes`, `mem_limit_bytes`, `mem_percent` | Memory metrics | Implemented |
-| `mounts` | Bind mounts and Docker volumes | Planned |
-| `storage` | Container writable-layer/storage usage | Planned |
+| `mounts` | Bind mounts (host path), volumes (name), tmpfs; destination and read-only flag | Implemented |
+| `size_rw_bytes` | Writable layer: files created or changed by the container | Implemented (optional) |
+| `size_root_fs_bytes` | Whole container filesystem incl. image layers (shared between containers using the same image) | Implemented (optional) |
 | `last_seen_at` | Last successful collector observation | Implemented (DB only) |
 
 CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
+
+Disk usage comes from one Docker API call per pass (`GET /containers/json?size=true`). Docker calculates it by scanning container layers, so it can be slow on hosts with many large containers; disable it with `COLLECTOR_COLLECT_SIZE=false`. Volume contents are not included in these sizes. For volumes, only the name is stored, not Docker's internal host path.
 
 ## Quick start (Docker Compose)
 
@@ -229,6 +232,7 @@ The collector currently runs directly on the host for easier Python development 
 | `COLLECTOR_MAX_WORKERS` | `8` | Containers inspected in parallel |
 | `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `COLLECTOR_TRIGGER_DIR` | `db/trigger` | Shared directory for manual refresh requests from the dashboard |
+| `COLLECTOR_COLLECT_SIZE` | `true` | Collect container disk usage (`true`/`false`) |
 
 Invalid numeric values stop the collector at startup with a clear error.
 
@@ -311,6 +315,7 @@ Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
 Each collector run writes to `db/data/docker_status.db` by default; override it with `COLLECTOR_DB_PATH`. The schema is created automatically on start.
 
 - One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`.
+- Schema upgrades: columns added in later versions are created with `ALTER TABLE ... ADD COLUMN` on collector start, so existing databases keep their data.
 - Labels and networks are stored as JSON text; unavailable metrics are stored as `NULL`, never `0`.
 - All containers seen in a run get the same `last_seen_at`. After a successful listing, rows with an older `last_seen_at` (containers removed from Docker) are deleted.
 - If the Docker listing fails, nothing is deleted. If one container's snapshot fails, its previous row is kept.
@@ -364,8 +369,8 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 ### Phase 3 - Complete collector
 
-- [ ] Collect bind mounts and named volumes.
-- [ ] Collect storage-related information with clearly defined metrics.
+- [x] Collect bind mounts and named volumes.
+- [x] Collect storage-related information with clearly defined metrics.
 - [x] Add configurable polling interval and graceful shutdown.
 - [x] Collect containers in parallel.
 - [x] Add logging, error handling, and retry on the next pass.
