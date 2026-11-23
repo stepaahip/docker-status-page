@@ -4,6 +4,7 @@
 
 services:
   collector:
+    container_name: docker-status-collector
     build: ./collector
     image: docker-status-page-collector:local
     restart: unless-stopped
@@ -33,6 +34,7 @@ services:
       - no-new-privileges:true
 
   frontend:
+    container_name: docker-status-frontend
     build: ./frontend
     image: docker-status-page-frontend:local
     restart: unless-stopped
