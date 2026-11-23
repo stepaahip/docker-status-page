@@ -13,16 +13,44 @@
 <body>
   <header class="page-header">
     <div>
-      <h1>Docker Status Page</h1>
-      {% block summary %}{% endblock %}
+      <h1><a href="/" class="home">Docker Status Page</a></h1>
+      {% if not no_data %}
+      <p class="summary">
+        {{ total }} container{{ "s" if total != 1 }} · {{ running }} running ·
+        updated <time datetime="{{ last_update }}" title="{{ last_update }}">{{ last_update | age }}</time>
+      </p>
+      {% endif %}
     </div>
     <div class="header-actions">
-      {% block actions %}{% endblock %}
+      <span id="refresh-message" class="refresh-message" role="status"></span>
+      <button id="refresh-button" class="button" type="button"
+              data-pending="{{ 'true' if refresh_pending else 'false' }}"
+              {% if refresh_pending %}disabled{% endif %}>
+        {{ "Collecting…" if refresh_pending else "Refresh" }}
+      </button>
     </div>
   </header>
+
+  <nav class="tabs">
+    <a href="/" {% if active == "containers" %}class="active" aria-current="page"{% endif %}>Containers</a>
+    <a href="/networks" {% if active == "networks" %}class="active" aria-current="page"{% endif %}>Networks</a>
+    <a href="/labels" {% if active == "labels" %}class="active" aria-current="page"{% endif %}>Labels</a>
+  </nav>
+
   <main>
-    {% block content %}{% endblock %}
+    {% if no_data %}
+      <p class="notice">No data yet. Start the collector to populate the database.</p>
+    {% else %}
+      {% if is_stale %}
+      <p class="notice notice-stale">
+        Data is stale: the last successful collector pass was {{ last_update | age }}.
+        The collector may be stopped or unable to reach Docker.
+      </p>
+      {% endif %}
+      {% block content %}{% endblock %}
+    {% endif %}
   </main>
-  {% block scripts %}{% endblock %}
+
+  <script src="{{ url_for('static', path='js/refresh.js') }}" defer></script>
 </body>
 </html>
