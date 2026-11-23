@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from typing import Dict, Any, List, Optional
+from dataclasses import dataclass, replace
+from typing import Dict, Any, List, Optional, Tuple
 
 from docker.errors import NotFound
 from docker.models.containers import Container
@@ -59,6 +59,27 @@ def _normalize_docker_time(value: Any) -> Optional[str]:
     return value
 
 
+def _extract_mounts(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Simplify Docker's Mounts list. For volumes the host path is an internal
+    Docker directory, so only the volume name is kept; for bind mounts the
+    host path (source) is the useful part.
+    """
+    result: List[Dict[str, Any]] = []
+    for m in _safe_get(attrs, "Mounts") or []:
+        if not isinstance(m, dict):
+            continue
+        mount_type = m.get("Type")
+        result.append({
+            "type": mount_type,                                    # bind, volume, tmpfs, ...
+            "name": m.get("Name") if mount_type == "volume" else None,
+            "source": m.get("Source") if mount_type == "bind" else None,
+            "destination": m.get("Destination"),
+            "read_only": not m.get("RW", True),
+        })
+    return result
+
+
 def _compose_info(labels: Dict[str, str]) -> tuple[bool, Optional[str], Optional[str]]:
     """
     Detect whether the container belongs to docker-compose.
@@ -106,6 +127,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         is_compose=is_compose,
         compose_project=compose_project,
         compose_service=compose_service,
+        mounts=_extract_mounts(attrs),
         cpu_percent=cpu_percent,
         mem_usage_bytes=mem_usage,
         mem_limit_bytes=mem_limit,
@@ -203,3 +225,36 @@ def collect_snapshots(containers: List[Container], max_workers: int) -> List[Col
     workers = min(max_workers, len(containers))
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="collect") as pool:
         return list(pool.map(_collect_one, containers))
+
+
+# (size_rw_bytes, size_root_fs_bytes) per container ID
+SizeMap = Dict[str, Tuple[Optional[int], Optional[int]]]
+
+
+def fetch_container_sizes(client: Any) -> SizeMap:
+    """
+    Disk usage of all containers in ONE API call (container list with
+    size=True). Docker computes it by scanning layers, so on hosts with many
+    large containers it can take seconds; it can be disabled in config.
+    Returns an empty map on error: sizes are optional.
+    """
+    try:
+        rows = client.api.containers(all=True, size=True)
+    except Exception:
+        logger.warning("Could not read container sizes", exc_info=True)
+        return {}
+    sizes: SizeMap = {}
+    for row in rows:
+        rw = row.get("SizeRw")
+        root_fs = row.get("SizeRootFs")
+        sizes[row.get("Id")] = (
+            rw if isinstance(rw, int) else None,
+            root_fs if isinstance(root_fs, int) else None,
+        )
+    return sizes
+
+
+def apply_sizes(snapshot: ContainerSnapshot, sizes: SizeMap) -> ContainerSnapshot:
+    """Return a copy of the snapshot with disk usage filled in (if known)."""
+    rw, root_fs = sizes.get(snapshot.id, (None, None))
+    return replace(snapshot, size_rw_bytes=rw, size_root_fs_bytes=root_fs)

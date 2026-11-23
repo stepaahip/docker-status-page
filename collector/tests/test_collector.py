@@ -4,9 +4,13 @@ from app.collector import (
     _calculate_cpu_percent,
     _compose_info,
     _extract_memory,
+    _extract_mounts,
     _extract_networks,
     _normalize_docker_time,
+    apply_sizes,
+    fetch_container_sizes,
 )
+from tests.test_db import make_snapshot
 
 
 # --- CPU -------------------------------------------------------------------
@@ -119,3 +123,63 @@ def test_real_docker_time_is_kept():
 def test_missing_time_becomes_none():
     assert _normalize_docker_time(None) is None
     assert _normalize_docker_time("") is None
+
+
+# --- Mounts ----------------------------------------------------------------
+
+def test_mounts_bind_volume_tmpfs():
+    attrs = {"Mounts": [
+        {"Type": "bind", "Source": "/srv/app/config", "Destination": "/config", "RW": False},
+        {"Type": "volume", "Name": "pgdata", "Source": "/var/lib/docker/volumes/pgdata/_data",
+         "Destination": "/var/lib/postgresql/data", "RW": True},
+        {"Type": "tmpfs", "Destination": "/tmp", "RW": True},
+    ]}
+    assert _extract_mounts(attrs) == [
+        {"type": "bind", "name": None, "source": "/srv/app/config",
+         "destination": "/config", "read_only": True},
+        # internal Docker path of a volume is not kept
+        {"type": "volume", "name": "pgdata", "source": None,
+         "destination": "/var/lib/postgresql/data", "read_only": False},
+        {"type": "tmpfs", "name": None, "source": None,
+         "destination": "/tmp", "read_only": False},
+    ]
+
+
+def test_mounts_missing():
+    assert _extract_mounts({}) == []
+    assert _extract_mounts({"Mounts": None}) == []
+
+
+# --- Sizes -----------------------------------------------------------------
+
+class _FakeApi:
+    def __init__(self, rows=None, error=None):
+        self.rows, self.error = rows or [], error
+
+    def containers(self, all=False, size=False):
+        if self.error:
+            raise self.error
+        return self.rows
+
+
+class _FakeClient:
+    def __init__(self, api):
+        self.api = api
+
+
+def test_fetch_sizes():
+    api = _FakeApi([{"Id": "a", "SizeRw": 10, "SizeRootFs": 100},
+                    {"Id": "b"}])  # sizes missing
+    assert fetch_container_sizes(_FakeClient(api)) == {"a": (10, 100), "b": (None, None)}
+
+
+def test_fetch_sizes_error_returns_empty():
+    api = _FakeApi(error=RuntimeError("timeout"))
+    assert fetch_container_sizes(_FakeClient(api)) == {}
+
+
+def test_apply_sizes():
+    snap = make_snapshot(id="a")
+    assert apply_sizes(snap, {"a": (10, 100)}).size_rw_bytes == 10
+    unknown = apply_sizes(snap, {})
+    assert (unknown.size_rw_bytes, unknown.size_root_fs_bytes) == (None, None)

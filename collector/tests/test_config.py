@@ -35,3 +35,21 @@ def test_invalid_interval_fails_clearly(monkeypatch, value):
     monkeypatch.setenv("COLLECTOR_INTERVAL_SECONDS", value)
     with pytest.raises(ValueError, match="COLLECTOR_INTERVAL_SECONDS"):
         config.get_interval_seconds()
+
+
+@pytest.mark.parametrize("value, expected", [
+    (None, True), ("true", True), ("1", True), ("YES", True),
+    ("false", False), ("0", False), ("off", False),
+])
+def test_collect_size_flag(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("COLLECTOR_COLLECT_SIZE", raising=False)
+    else:
+        monkeypatch.setenv("COLLECTOR_COLLECT_SIZE", value)
+    assert config.get_collect_size() is expected
+
+
+def test_collect_size_invalid(monkeypatch):
+    monkeypatch.setenv("COLLECTOR_COLLECT_SIZE", "maybe")
+    with pytest.raises(ValueError, match="COLLECTOR_COLLECT_SIZE"):
+        config.get_collect_size()
