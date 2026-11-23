@@ -9,9 +9,41 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_DB_PATH = PROJECT_ROOT / "db" / "data" / "docker_status.db"
+DEFAULT_INTERVAL_SECONDS = 30
+DEFAULT_MAX_WORKERS = 8
+DEFAULT_LOG_LEVEL = "INFO"
 
 
 def get_db_path() -> Path:
     """Return the SQLite file path (override with COLLECTOR_DB_PATH)."""
     override = os.environ.get("COLLECTOR_DB_PATH")
     return Path(override) if override else DEFAULT_DB_PATH
+
+
+def _get_positive_int(name: str, default: int) -> int:
+    """Read a positive integer from the environment or fail with a clear message."""
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, got {raw!r}") from None
+    if value <= 0:
+        raise ValueError(f"{name} must be greater than 0, got {value}")
+    return value
+
+
+def get_interval_seconds() -> int:
+    """Pause between collection passes (COLLECTOR_INTERVAL_SECONDS)."""
+    return _get_positive_int("COLLECTOR_INTERVAL_SECONDS", DEFAULT_INTERVAL_SECONDS)
+
+
+def get_max_workers() -> int:
+    """How many containers are inspected in parallel (COLLECTOR_MAX_WORKERS)."""
+    return _get_positive_int("COLLECTOR_MAX_WORKERS", DEFAULT_MAX_WORKERS)
+
+
+def get_log_level() -> str:
+    """Logging level name, e.g. DEBUG or INFO (COLLECTOR_LOG_LEVEL)."""
+    return os.environ.get("COLLECTOR_LOG_LEVEL", DEFAULT_LOG_LEVEL).upper()
