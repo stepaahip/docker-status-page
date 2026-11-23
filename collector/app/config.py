@@ -63,3 +63,16 @@ def get_heartbeat_file() -> Path | None:
     """
     override = os.environ.get("COLLECTOR_HEARTBEAT_FILE")
     return Path(override) if override else None
+
+
+def get_collect_size() -> bool:
+    """
+    Collect container disk usage (COLLECTOR_COLLECT_SIZE, default true).
+    Set to false on hosts where size calculation is slow.
+    """
+    raw = os.environ.get("COLLECTOR_COLLECT_SIZE", "true").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"COLLECTOR_COLLECT_SIZE must be true or false, got {raw!r}")

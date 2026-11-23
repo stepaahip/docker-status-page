@@ -32,19 +32,32 @@ CREATE TABLE IF NOT EXISTS containers (
     mem_usage_bytes  INTEGER,
     mem_limit_bytes  INTEGER,
     mem_percent      REAL,
-    last_seen_at     TEXT NOT NULL    -- ISO 8601 UTC
+    last_seen_at     TEXT NOT NULL,   -- ISO 8601 UTC
+    mounts              TEXT NOT NULL DEFAULT '[]',  -- JSON array
+    size_rw_bytes       INTEGER,
+    size_root_fs_bytes  INTEGER
 )
 """
+
+# Columns added after the first release. Existing databases get them via
+# ALTER TABLE on start-up (the statements are constants, not user input).
+ADDED_COLUMNS = {
+    "mounts": "ALTER TABLE containers ADD COLUMN mounts TEXT NOT NULL DEFAULT '[]'",
+    "size_rw_bytes": "ALTER TABLE containers ADD COLUMN size_rw_bytes INTEGER",
+    "size_root_fs_bytes": "ALTER TABLE containers ADD COLUMN size_root_fs_bytes INTEGER",
+}
 
 UPSERT = """
 INSERT INTO containers (
     id, name, image, status, created_at, started_at,
     labels, networks, is_compose, compose_project, compose_service,
-    cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at
+    cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at,
+    mounts, size_rw_bytes, size_root_fs_bytes
 ) VALUES (
     :id, :name, :image, :status, :created_at, :started_at,
     :labels, :networks, :is_compose, :compose_project, :compose_service,
-    :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at
+    :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at,
+    :mounts, :size_rw_bytes, :size_root_fs_bytes
 )
 ON CONFLICT(id) DO UPDATE SET
     name            = excluded.name,
@@ -61,7 +74,10 @@ ON CONFLICT(id) DO UPDATE SET
     mem_usage_bytes = excluded.mem_usage_bytes,
     mem_limit_bytes = excluded.mem_limit_bytes,
     mem_percent     = excluded.mem_percent,
-    last_seen_at    = excluded.last_seen_at
+    last_seen_at    = excluded.last_seen_at,
+    mounts          = excluded.mounts,
+    size_rw_bytes   = excluded.size_rw_bytes,
+    size_root_fs_bytes = excluded.size_root_fs_bytes
 """
 
 
@@ -74,8 +90,15 @@ def connect(db_path: Path) -> sqlite3.Connection:
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    """Create tables if they do not exist. Safe to call on every start."""
+    """
+    Create the table if it does not exist and add columns introduced in
+    later versions. Safe to call on every start.
+    """
     conn.execute(SCHEMA)
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(containers)")}
+    for column, statement in ADDED_COLUMNS.items():
+        if column not in existing:
+            conn.execute(statement)
     conn.commit()
 
 
@@ -84,6 +107,7 @@ def upsert_snapshot(conn: sqlite3.Connection, snapshot: ContainerSnapshot, seen_
     row = snapshot.to_dict()
     row["labels"] = json.dumps(row["labels"], sort_keys=True)
     row["networks"] = json.dumps(row["networks"])
+    row["mounts"] = json.dumps(row["mounts"])
     row["is_compose"] = int(row["is_compose"])
     row["last_seen_at"] = seen_at
     conn.execute(UPSERT, row)
@@ -120,6 +144,7 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
         item = dict(r)
         item["labels"] = json.loads(item["labels"])
         item["networks"] = json.loads(item["networks"])
+        item["mounts"] = json.loads(item["mounts"])
         item["is_compose"] = bool(item["is_compose"])
         result.append(item)
     return result
