@@ -247,6 +247,10 @@ def fetch_container_sizes(client: Any) -> SizeMap:
     for row in rows:
         rw = row.get("SizeRw")
         root_fs = row.get("SizeRootFs")
+        # Docker omits SizeRw when it is 0 (e.g. read-only root filesystem).
+        # If the total size is known, a missing SizeRw therefore means 0.
+        if rw is None and isinstance(root_fs, int):
+            rw = 0
         sizes[row.get("Id")] = (
             rw if isinstance(rw, int) else None,
             root_fs if isinstance(root_fs, int) else None,

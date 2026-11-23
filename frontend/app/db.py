@@ -20,37 +20,42 @@ def _connect_read_only(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+# Columns read by the dashboard (labels are shown: the owner decided to
+# display them in full on this trusted, localhost-only dashboard)
+COLUMNS = """
+    id, name, image, status, created_at, started_at,
+    labels, networks, mounts, is_compose, compose_project, compose_service,
+    cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent,
+    size_rw_bytes, size_root_fs_bytes, last_seen_at
+"""
+SELECT_ALL = "SELECT" + COLUMNS + "FROM containers ORDER BY name"
+
+
+def _decode(row: sqlite3.Row) -> Dict[str, Any]:
+    """Row -> dict with JSON columns decoded."""
+    item = dict(row)
+    item["labels"] = json.loads(item["labels"])
+    item["networks"] = json.loads(item["networks"])
+    item["mounts"] = json.loads(item["mounts"])
+    item["is_compose"] = bool(item["is_compose"])
+    return item
+
+
 def fetch_containers(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     """
-    Return all container rows with JSON fields decoded, or None if there is
-    no data yet (the collector has not created the database or table).
+    Return all container rows sorted by name, or None if there is no data
+    yet (the collector has not created the database or table, or has not
+    upgraded the schema yet).
     """
     if not db_path.exists():
         return None
 
     conn = _connect_read_only(db_path)
     try:
-        rows = conn.execute(
-            """
-            SELECT id, name, image, status, created_at, started_at,
-                   networks, is_compose, compose_project, compose_service,
-                   cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent,
-                   last_seen_at
-            FROM containers
-            ORDER BY name
-            """
-        ).fetchall()
+        rows = conn.execute(SELECT_ALL).fetchall()
     except sqlite3.OperationalError:
-        # "no such table": the file exists but the schema is not created yet
+        # "no such table" / "no such column": collector not started or not upgraded
         return None
     finally:
         conn.close()
-
-    # Labels are deliberately not selected: they may contain secrets.
-    result = []
-    for r in rows:
-        item = dict(r)
-        item["networks"] = json.loads(item["networks"])
-        item["is_compose"] = bool(item["is_compose"])
-        result.append(item)
-    return result
+    return [_decode(r) for r in rows]

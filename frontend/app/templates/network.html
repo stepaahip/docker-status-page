@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% set active = "networks" %}
+{% block title %}{{ network }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/networks">Networks</a> /</p>
+<h2 class="detail-title">{{ network }}</h2>
+{% if containers %}
+  {% include "_container_table.html" %}
+{% else %}
+  <p class="notice">No containers are attached to network <code>{{ network }}</code>.</p>
+{% endif %}
+{% endblock %}
