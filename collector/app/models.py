@@ -30,6 +30,14 @@ class ContainerSnapshot:
     #                      image layers that may be shared with other containers
     size_rw_bytes: Optional[int] = None
     size_root_fs_bytes: Optional[int] = None
+    # Container state details from `docker inspect`
+    health: Optional[str] = None          # healthy / unhealthy / starting; None = no healthcheck
+    exit_code: Optional[int] = None       # last exit code (meaningful for stopped containers)
+    finished_at: Optional[str] = None     # when the container last stopped
+    restart_count: int = 0                # restarts done by the restart policy
+    oom_killed: bool = False              # last stop was caused by the OOM killer
+    # Published ports: [{"container_port", "protocol", "host_ip", "host_port"}]
+    ports: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to a plain dict (useful for JSON / DB)."""

@@ -80,6 +80,29 @@ def _extract_mounts(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
     return result
 
 
+def _extract_ports(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Published ports from NetworkSettings.Ports, e.g.
+    {"5000/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5000"}], "80/tcp": None}.
+    Exposed but unpublished ports (value None) are skipped.
+    """
+    result: List[Dict[str, Any]] = []
+    ports = _safe_get(attrs, "NetworkSettings", "Ports") or {}
+    for spec, bindings in sorted(ports.items()):
+        if not bindings:
+            continue
+        container_port, _, protocol = spec.partition("/")
+        for b in bindings:
+            host_port = b.get("HostPort")
+            result.append({
+                "container_port": int(container_port) if container_port.isdigit() else container_port,
+                "protocol": protocol or "tcp",
+                "host_ip": b.get("HostIp") or "",
+                "host_port": int(host_port) if host_port and host_port.isdigit() else host_port,
+            })
+    return result
+
+
 def _compose_info(labels: Dict[str, str]) -> tuple[bool, Optional[str], Optional[str]]:
     """
     Detect whether the container belongs to docker-compose.
@@ -132,6 +155,12 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         mem_usage_bytes=mem_usage,
         mem_limit_bytes=mem_limit,
         mem_percent=mem_percent,
+        health=_safe_get(attrs, "State", "Health", "Status"),
+        exit_code=_safe_get(attrs, "State", "ExitCode"),
+        finished_at=_normalize_docker_time(_safe_get(attrs, "State", "FinishedAt")),
+        restart_count=_safe_get(attrs, "RestartCount") or 0,
+        oom_killed=bool(_safe_get(attrs, "State", "OOMKilled")),
+        ports=_extract_ports(attrs),
     )
 
 def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
