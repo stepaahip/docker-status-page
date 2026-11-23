@@ -109,7 +109,9 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Identified Compose-managed containers using standard Compose labels.
 - [x] Added a `ContainerSnapshot` dataclass and JSON serialization.
 - [x] Collected CPU percentage and memory usage/limit/percentage for running containers.
-- [x] Added a human-readable console summary and JSON debug output.
+- [x] Added a human-readable console summary and JSON debug output (`--json`, off by default).
+- [x] Replaced silent stats errors with logged warnings; normalized Docker's zero `StartedAt` to `None`.
+- [x] Added unit tests for collector helper functions (pytest).
 
 ### In progress / not yet verified
 
@@ -153,10 +155,21 @@ cd collector
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python3 -m app.main
+python3 -m app.main          # summary only
+python3 -m app.main --json   # also print full JSON snapshots (may include sensitive labels)
 ```
 
-The collector currently runs directly on the host for easier Python development and debugging. Its output includes Docker Engine version, container summaries, and JSON snapshots.
+The collector currently runs directly on the host for easier Python development and debugging. Its output includes the Docker Engine version and a one-line summary per container; full JSON snapshots are printed only with `--json`.
+
+### Run the tests
+
+```bash
+cd collector
+pip install -r requirements-dev.txt
+python3 -m pytest tests/
+```
+
+Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization) and do not need a Docker Engine.
 
 ### Test SQLite persistence independently
 

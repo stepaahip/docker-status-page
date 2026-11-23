@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import logging
 from typing import Dict, Any, List, Optional
 
 from docker.models.containers import Container
 
 from app.models import ContainerSnapshot
+
+logger = logging.getLogger(__name__)
+
+# Docker reports this "zero" timestamp for containers that were never started.
+DOCKER_ZERO_TIME_PREFIX = "0001-01-01T00:00:00"
 
 
 def _safe_get(d: Dict[str, Any], *path: str) -> Any:
@@ -30,15 +36,24 @@ def _extract_networks(attrs: Dict[str, Any]) -> List[str]:
         return list(networks.keys())
 
     # Fallback: sometimes Docker doesn't populate Networks dict (or SDK returns it empty)
+    # Common values: "bridge", "host", "none", "<project>_default".
     mode = _safe_get(attrs, "HostConfig", "NetworkMode")
     if isinstance(mode, str) and mode and mode != "default":
-        # common values: "bridge", "host", "none", "<project>_default"
-        if mode in {"bridge", "host", "none"}:
-            return [mode]
         return [mode]
 
     return []
 
+
+def _normalize_docker_time(value: Any) -> Optional[str]:
+    """
+    Return the timestamp string as is, or None if it is missing or Docker's
+    zero value ("0001-01-01T00:00:00Z" means "never happened").
+    """
+    if not isinstance(value, str) or not value:
+        return None
+    if value.startswith(DOCKER_ZERO_TIME_PREFIX):
+        return None
+    return value
 
 
 def _compose_info(labels: Dict[str, str]) -> tuple[bool, Optional[str], Optional[str]]:
@@ -63,7 +78,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
 
     labels: Dict[str, str] = _safe_get(attrs, "Config", "Labels") or {}
     is_compose, compose_project, compose_service = _compose_info(labels)
-    
+
     # stats are available only for running containers
     if container.status == "running":
         try:
@@ -71,16 +86,18 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
             cpu_percent = _calculate_cpu_percent(stats)
             mem_usage, mem_limit, mem_percent = _extract_memory(stats)
         except Exception:
-            # For now: be resilient. Later we'll add proper logging.
-            pass
-            
+            # Stats are optional: keep the snapshot, but leave a trace in the log.
+            logger.warning(
+                "Could not read stats for container %s", container.name, exc_info=True
+            )
+
     return ContainerSnapshot(
         id=_safe_get(attrs, "Id") or container.id,
         name=container.name,
         image=_safe_get(attrs, "Config", "Image"),
         status=_safe_get(attrs, "State", "Status"),
-        created_at=_safe_get(attrs, "Created"),
-        started_at=_safe_get(attrs, "State", "StartedAt"),
+        created_at=_normalize_docker_time(_safe_get(attrs, "Created")),
+        started_at=_normalize_docker_time(_safe_get(attrs, "State", "StartedAt")),
         labels=labels,
         networks=_extract_networks(attrs),
         is_compose=is_compose,
