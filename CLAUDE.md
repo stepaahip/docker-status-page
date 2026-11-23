@@ -32,6 +32,9 @@ cd collector && python3 -m pytest tests/
 
 - Two services: `collector` (only writer, only one with Docker socket access) and
   `frontend` (read-only DB access). SQLite has no container, no port, no network exposure.
+- Manual refresh: the frontend may only create/read `refresh.request` in the shared
+  trigger directory (`db/trigger/`); the collector runs a pass and deletes it.
+  The frontend never gets write access to the database or access to Docker.
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access). Keep SQL inside `db.py`.

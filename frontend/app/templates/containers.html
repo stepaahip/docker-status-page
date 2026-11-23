@@ -10,6 +10,19 @@
 {% endif %}
 {% endblock %}
 
+{% block actions %}
+<span id="refresh-message" class="refresh-message" role="status"></span>
+<button id="refresh-button" class="button" type="button"
+        data-pending="{{ 'true' if refresh_pending else 'false' }}"
+        {% if refresh_pending %}disabled{% endif %}>
+  {{ "Collecting…" if refresh_pending else "Refresh" }}
+</button>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/refresh.js') }}" defer></script>
+{% endblock %}
+
 {% block content %}
 {% if containers is none %}
   <p class="notice">No data yet. Start the collector to populate the database.</p>

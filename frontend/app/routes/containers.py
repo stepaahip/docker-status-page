@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import config
+from app import config, trigger
 from app.db import fetch_containers
 from app.templating import parse_time, templates
 
@@ -40,5 +40,6 @@ def container_list(request: Request) -> HTMLResponse:
             "last_update": last_update,
             "is_stale": is_stale,
             "refresh_seconds": config.get_refresh_seconds(),
+            "refresh_pending": trigger.is_pending(config.get_trigger_dir()),
         },
     )
