@@ -17,16 +17,20 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from docker import DockerClient
 
-from app import config, db
+from app import config, db, trigger
 from app.collector import collect_snapshots
 from app.docker_client import get_client
 from app.models import ContainerSnapshot
 
 logger = logging.getLogger(__name__)
+
+# How often the idle loop checks for a manual refresh request
+TRIGGER_POLL_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -152,6 +156,28 @@ def _safe_pass(
     return client, True
 
 
+def wait_for_next_pass(
+    stop: threading.Event,
+    interval: float,
+    trigger_dir: Path,
+    poll_seconds: float = TRIGGER_POLL_SECONDS,
+) -> None:
+    """
+    Sleep until the interval ends, a stop signal arrives, or the dashboard
+    requests a manual refresh (checked every `poll_seconds`).
+    """
+    deadline = time.monotonic() + interval
+    while not stop.is_set():
+        if trigger.is_requested(trigger_dir):
+            logger.info("Manual refresh requested")
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        # wait() returns early as soon as a stop signal arrives
+        stop.wait(min(poll_seconds, remaining))
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Collect Docker container snapshots.")
     parser.add_argument(
@@ -200,11 +226,19 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _request_stop)
     signal.signal(signal.SIGINT, _request_stop)
 
+    trigger_dir = config.get_trigger_dir()
     logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
     while not stop.is_set():
+        # Remember whether a manual request was already waiting when the pass
+        # started. A request made during the pass stays for the next pass, so
+        # the user always gets data collected after the click.
+        manual = trigger.is_requested(trigger_dir)
         client, _ = _safe_pass(client, conn, max_workers, args.json)
-        # wait() returns early as soon as a stop signal arrives
-        stop.wait(interval)
+        if manual:
+            # Cleared even if the pass failed, so the button does not hang;
+            # the dashboard then shows its stale-data warning.
+            trigger.clear(trigger_dir)
+        wait_for_next_pass(stop, interval, trigger_dir)
 
     conn.close()
     logger.info("Collector stopped")
