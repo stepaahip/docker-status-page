@@ -1,0 +1,32 @@
+# Frontend: read-only dashboard (FastAPI + Jinja2).
+FROM python:3.14.10-slim-trixie
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY app/ ./app/
+
+# Same UID/GID as the collector image (shared trigger volume)
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /data /trigger \
+    && chown app:app /data /trigger
+USER app
+
+ENV DASHBOARD_DB_PATH=/data/docker_status.db \
+    DASHBOARD_TRIGGER_DIR=/trigger
+
+EXPOSE 8000
+
+# slim image has no curl; use Python's standard library
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

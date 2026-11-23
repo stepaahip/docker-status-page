@@ -2,7 +2,7 @@
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
-> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A minimal read-only dashboard shows the data as a table. Containerization is the next milestone.
+> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A minimal read-only dashboard shows the data as a table. The whole stack runs with Docker Compose.
 
 ## Overview
 
@@ -62,13 +62,14 @@ The repository is being developed incrementally. Some files and directories belo
 ```text
 docker-status-page/
 ├── docker-compose.yml
+├── .env.example              # Compose settings (copy to .env)
 ├── README.md
 ├── LICENSE
 ├── .gitignore
 ├── db/
 │   └── data/                  # Persistent SQLite database (ignored by Git)
 ├── collector/
-│   ├── Dockerfile             # Planned containerization
+│   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── app/
 │   │   ├── __init__.py
@@ -84,7 +85,7 @@ docker-status-page/
 │       ├── test_db.py
 │       └── test_run_once.py
 ├── frontend/                  # FastAPI/Jinja2 dashboard (read-only)
-│   ├── Dockerfile             # Planned containerization
+│   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── app/
@@ -131,10 +132,12 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Minimal read-only dashboard: container table, last update time, stale-data warning, auto-refresh.
 - [x] Dashboard tests (rendering, escaping, read-only DB access, hidden labels).
 - [x] Manual Refresh button that triggers a collector pass; disabled until the pass completes.
+- [x] Docker images for both services and a Compose stack with health checks, hardening and persistent volumes.
 
 ### In progress / not yet verified
 
 - [ ] Collect mounts and storage information.
+- [ ] Container details, network pages, label filtering.
 
 ## Collected data
 
@@ -154,6 +157,44 @@ The frontend and database access files are shown as the intended layout, not as 
 | `last_seen_at` | Last successful collector observation | Implemented (DB only) |
 
 CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
+
+## Quick start (Docker Compose)
+
+Requirements: Linux host with Docker Engine and the Docker Compose plugin.
+
+```bash
+git clone <repository-url> docker-status-page
+cd docker-status-page
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # see .env.example for more options
+docker compose up -d --build
+docker compose ps        # both services should become "healthy"
+```
+
+Open http://127.0.0.1:8000.
+
+| Service | Image | Access |
+| --- | --- | --- |
+| `collector` | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `frontend` | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
+| `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
+
+Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
+
+- **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
+- **Docker socket group:** the collector runs as a non-root user and gets socket access through `group_add: DOCKER_GID`. The socket's group ID differs between hosts, hence the `.env` setting.
+- **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it (it is rebuilt on the next pass anyway).
+
+Common commands:
+
+```bash
+docker compose logs -f collector                 # collection passes
+docker compose run --rm sqlite                   # interactive SQLite shell (read-only)
+docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
+git pull && docker compose up -d --build         # upgrade to a new version
+docker compose down                              # stop (data volume is kept)
+```
+
+**SQLite does not need its own container.** SQLite is a library inside the Python processes, not a server: no port, no long-running service. The `sqlite` service above is only a CLI tool for manual inspection and is not started by `docker compose up`.
 
 ## Local development
 
@@ -265,35 +306,6 @@ Dashboard behavior:
 
 Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
 
-### Test SQLite persistence independently
-
-The initial Compose setup used the `alpine/sqlite:3.49.2` image as a CLI utility, with `./db/data` mounted to `/db`. Because the image starts `sqlite3` by default, its entrypoint was overridden for the persistence test. **SQLite has no TCP listener; no database port is needed.**
-
-Example verification against the existing test Compose service:
-
-```bash
-docker compose up -d
-docker exec -it sqlite sqlite3 /db/test.db
-```
-
-Inside SQLite:
-
-```sql
-CREATE TABLE IF NOT EXISTS test (id INTEGER PRIMARY KEY, name TEXT);
-INSERT INTO test (name) VALUES ('docker-status-page');
-SELECT * FROM test;
-```
-
-Exit SQLite, recreate the container, and query the same file again:
-
-```bash
-docker compose down
-docker compose up -d
-docker exec -it sqlite sqlite3 /db/test.db 'SELECT * FROM test;'
-```
-
-The test demonstrated persistence through the host bind mount. Once collector database access is implemented, the dedicated SQLite utility container can be removed from the normal Compose deployment.
-
 ### Database
 
 Each collector run writes to `db/data/docker_status.db` by default; override it with `COLLECTOR_DB_PATH`. The schema is created automatically on start.
@@ -314,13 +326,18 @@ sqlite3 db/data/docker_status.db 'SELECT name, status, cpu_percent, last_seen_at
 
 **Docker socket access is highly privileged.** Mounting `/var/run/docker.sock` into a container can effectively provide host-level control, even if the mount is declared `:ro`. A read-only bind mount does **not** make the Docker API read-only.
 
-Planned safeguards:
+Implemented safeguards:
 
-- Keep the dashboard read-only: no container management endpoints.
-- Restrict socket access to the collector; never mount it into the frontend.
-- Do not expose SQLite over the network.
-- Run application processes without unnecessary privileges and avoid `privileged: true`.
-- Limit web access to trusted users/networks and add authentication before exposing the service beyond a trusted environment.
+- The dashboard is read-only: no container management endpoints; the only `POST` asks the collector for an extra read pass.
+- Only the collector gets the Docker socket; the frontend has no socket and a read-only database mount.
+- SQLite is a file in a volume, never exposed over the network.
+- Non-root users, read-only root filesystems, all capabilities dropped, `no-new-privileges`, no `privileged: true`.
+- The collector container has no network at all (`network_mode: none`).
+- The dashboard is published on `127.0.0.1` only by default.
+
+Still required before exposing the dashboard beyond a trusted environment:
+
+- Add authentication (e.g. a reverse proxy with auth and TLS); the dashboard has none.
 - Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive; avoid exposing secrets in the UI or logs.
 - Pin and regularly review dependencies and container image versions.
 - Use dependency and static security scanning in CI.
@@ -364,11 +381,11 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 ### Phase 5 - Containerization and deployment
 
-- [ ] Build collector and frontend images.
-- [ ] Run the full stack with Docker Compose.
-- [ ] Share SQLite storage safely between the writer and reader.
-- [ ] Configure health checks, restart policies, and environment variables.
-- [ ] Document installation, configuration, and upgrade procedures.
+- [x] Build collector and frontend images.
+- [x] Run the full stack with Docker Compose.
+- [x] Share SQLite storage safely between the writer and reader.
+- [x] Configure health checks, restart policies, and environment variables.
+- [x] Document installation, configuration, and upgrade procedures.
 
 ### Phase 6 - Quality, security, and CI/CD
 

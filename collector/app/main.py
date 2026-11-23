@@ -227,13 +227,16 @@ def main() -> int:
     signal.signal(signal.SIGINT, _request_stop)
 
     trigger_dir = config.get_trigger_dir()
+    heartbeat_file = config.get_heartbeat_file()
     logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
     while not stop.is_set():
         # Remember whether a manual request was already waiting when the pass
         # started. A request made during the pass stays for the next pass, so
         # the user always gets data collected after the click.
         manual = trigger.is_requested(trigger_dir)
-        client, _ = _safe_pass(client, conn, max_workers, args.json)
+        client, ok = _safe_pass(client, conn, max_workers, args.json)
+        if ok and heartbeat_file is not None:
+            heartbeat_file.touch()
         if manual:
             # Cleared even if the pass failed, so the button does not hang;
             # the dashboard then shows its stale-data warning.
