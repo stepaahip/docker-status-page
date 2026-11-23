@@ -137,6 +137,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Container detail page, network pages, label index and label filter; navigation tabs.
 - [x] Container state (health, exit code, restarts, OOM), published ports, "Needs attention" block.
 - [x] Search, quick state filters, network filter and column sorting on the main table.
+- [x] Prometheus `/metrics` endpoint (format checked against the exposition format rules in tests and on live output).
 
 ### In progress / not yet verified
 
@@ -280,6 +281,7 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | `/networks` | Networks in use with container counts |
 | `/networks/<name>` | Containers attached to a network |
 | `/labels` | All label keys and values; each links to the filtered table |
+| `/metrics` | Prometheus metrics (text exposition format) |
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -334,6 +336,40 @@ Dashboard behavior:
 - Shows "No data yet" if the collector has not created the database.
 
 Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
+
+### Prometheus metrics
+
+`GET /metrics` exposes the latest snapshot in the Prometheus text format (no extra dependency; built by `frontend/app/metrics.py`).
+
+| Metric | Meaning |
+| --- | --- |
+| `docker_status_data_available` | `1` if the collector database has data |
+| `docker_status_last_pass_timestamp_seconds`, `docker_status_data_age_seconds` | Freshness of the data (alert if the collector stops) |
+| `docker_status_containers{status}` | Number of containers per status |
+| `docker_status_containers_needing_attention` | Same rules as the "Needs attention" block |
+| `docker_status_container_info{name,id,image,compose_project,compose_service}` | Metadata, value always `1` |
+| `docker_status_container_running`, `_needs_attention`, `_oom_killed` | `0`/`1` per container |
+| `docker_status_container_health_status{health}` | One series per health state (only containers with a healthcheck) |
+| `docker_status_container_cpu_percent`, `_memory_usage_bytes`, `_memory_limit_bytes` | Point-in-time resource usage |
+| `docker_status_container_disk_rw_bytes`, `_disk_root_fs_bytes` | Disk usage (if collected) |
+| `docker_status_container_restart_count`, `_exit_code` | State details |
+| `docker_status_container_started_timestamp_seconds`, `_created_timestamp_seconds` | Lifecycle times |
+
+- Per-container series use only `name` and a 12-character `id` as labels; Docker labels are not exported (cardinality and possible secrets).
+- Unknown values (e.g. CPU of a stopped container) are omitted, not reported as `0`.
+- Values are as fresh as the last collector pass; a scrape interval equal to `COLLECTOR_INTERVAL_SECONDS` is enough.
+
+Example scrape config (Prometheus on the same host; the dashboard listens on `127.0.0.1:8000`):
+
+```yaml
+scrape_configs:
+  - job_name: docker-status-page
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["127.0.0.1:8000"]
+```
+
+Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `docker_status_container_needs_attention == 1`, `docker_status_container_health_status{health="unhealthy"} == 1`.
 
 ### Database
 
