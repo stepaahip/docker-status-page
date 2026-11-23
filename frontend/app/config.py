@@ -9,6 +9,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_DB_PATH = PROJECT_ROOT / "db" / "data" / "docker_status.db"
+DEFAULT_TRIGGER_DIR = PROJECT_ROOT / "db" / "trigger"
 # Collector default interval is 30 s; three missed passes = stale data
 DEFAULT_STALE_AFTER_SECONDS = 90
 DEFAULT_REFRESH_SECONDS = 30
@@ -18,6 +19,12 @@ def get_db_path() -> Path:
     """SQLite file written by the collector (DASHBOARD_DB_PATH)."""
     override = os.environ.get("DASHBOARD_DB_PATH")
     return Path(override) if override else DEFAULT_DB_PATH
+
+
+def get_trigger_dir() -> Path:
+    """Directory shared with the collector for manual refresh requests (DASHBOARD_TRIGGER_DIR)."""
+    override = os.environ.get("DASHBOARD_TRIGGER_DIR")
+    return Path(override) if override else DEFAULT_TRIGGER_DIR
 
 
 def _get_positive_int(name: str, default: int) -> int:
