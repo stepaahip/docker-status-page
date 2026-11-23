@@ -1,6 +1,13 @@
 """Unit tests for filtering and grouping helpers."""
 
-from app.routes.common import filter_by_label, group_labels, group_networks, parse_label_filter
+from app.routes.common import (
+    filter_by_label,
+    group_labels,
+    group_networks,
+    matches_query,
+    parse_label_filter,
+    sort_containers,
+)
 
 
 def c(name, labels=None, networks=None, status="running"):
@@ -36,3 +43,32 @@ def test_group_labels():
         {"key": "team", "total": 1, "values": [("x", 1)]},
         {"key": "tier", "total": 3, "values": [("back", 1), ("front", 2)]},
     ]
+
+
+
+def full(name, **kw):
+    base = {"name": name, "id": name + "id", "image": "img", "status": "running", "health": None,
+            "compose_project": None, "compose_service": None, "networks": [], "labels": {},
+            "ports": [], "mounts": [], "cpu_percent": None}
+    base.update(kw)
+    return base
+
+
+def test_matches_query_fields():
+    c1 = full("web", image="nginx:1.27", labels={"team": "Payments"},
+              ports=[{"host_port": 8080, "container_port": 80, "protocol": "tcp"}],
+              mounts=[{"name": "web_data", "source": None, "destination": "/data"}])
+    assert matches_query(c1, "NGINX")             # case-insensitive
+    assert matches_query(c1, "payments")          # label value
+    assert matches_query(c1, "team=payments")     # key=value
+    assert matches_query(c1, "8080")              # host port
+    assert matches_query(c1, "80/tcp")
+    assert matches_query(c1, "web_data")          # volume name
+    assert matches_query(c1, "web nginx")         # all words
+    assert not matches_query(c1, "web postgres")
+
+
+def test_sort_puts_unknown_last_in_both_directions():
+    items = [full("a", cpu_percent=None), full("b", cpu_percent=1.0), full("c", cpu_percent=9.0)]
+    assert [i["name"] for i in sort_containers(items, "cpu", descending=True)] == ["c", "b", "a"]
+    assert [i["name"] for i in sort_containers(items, "cpu", descending=False)] == ["b", "c", "a"]

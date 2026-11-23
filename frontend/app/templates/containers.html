@@ -13,19 +13,40 @@
 </section>
 {% endif %}
 
-{% if label_filter %}
+<div class="toolbar">
+  <form class="search" method="get" action="/" role="search">
+    <input type="search" name="q" value="{{ query }}" placeholder="Search name, image, label, network, port…"
+           aria-label="Search containers">
+    {# Keep the other filters when searching #}
+    {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+    {% if label_raw %}<input type="hidden" name="label" value="{{ label_raw }}">{% endif %}
+    {% if network %}<input type="hidden" name="network" value="{{ network }}">{% endif %}
+    {% if sort != "name" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <button class="button" type="submit">Search</button>
+  </form>
+
+  <div class="chips" aria-label="Quick filters">
+    {% for key, title in [("all", "All"), ("running", "Running"), ("stopped", "Stopped"), ("problems", "Problems")] %}
+    <a class="chip{% if state == key %} active{% endif %}{% if key == 'problems' and counts[key] %} chip-problem{% endif %}"
+       href="{{ url_with(request, state=(none if key == 'all' else key)) }}">{{ title }} <span class="muted">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if query or label_filter or network %}
 <p class="filter">
-  Label filter:
-  <code>{{ label_filter[0] }}{% if label_filter[1] is not none %}={{ label_filter[1] }}{% endif %}</code>
+  {% if query %}Search: <code>{{ query }}</code> <a href="{{ url_with(request, q=none) }}" aria-label="Remove search">×</a>{% endif %}
+  {% if label_filter %}Label: <code>{{ label_filter[0] }}{% if label_filter[1] is not none %}={{ label_filter[1] }}{% endif %}</code> <a href="{{ url_with(request, label=none) }}" aria-label="Remove label filter">×</a>{% endif %}
+  {% if network %}Network: <code>{{ network }}</code> <a href="{{ url_with(request, network=none) }}" aria-label="Remove network filter">×</a>{% endif %}
   · {{ containers | length }} match{{ "es" if containers | length != 1 }}
-  · <a href="/">clear</a>
+  · <a href="/">clear all</a>
 </p>
 {% endif %}
 
 {% if containers %}
   {% include "_container_table.html" %}
-{% elif label_filter %}
-  <p class="notice">No containers have this label.</p>
+{% elif filtered %}
+  <p class="notice">No containers match the current filters. <a href="/">Clear all filters</a></p>
 {% else %}
   <p class="notice">The collector found no containers on this host.</p>
 {% endif %}

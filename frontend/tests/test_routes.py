@@ -1,6 +1,7 @@
 """Dashboard tests with a temporary SQLite file shaped like the collector's DB."""
 
 import json
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
@@ -157,7 +158,7 @@ def test_label_filter(db_path, client):
     assert ">db<" in by_key and ">web<" in by_key and ">tool<" not in by_key
 
     none = client.get("/", params={"label": "missing"}).text
-    assert "No containers have this label" in none
+    assert "No containers match the current filters" in none
 
 
 def test_networks_pages(db_path, client):
@@ -263,3 +264,57 @@ def test_detail_shows_state(db_path, client):
     assert "out of memory" in html
     assert "killed by OOM" in html
     assert "restarted 5 times" in html
+
+
+def names_in_order(html):
+    """Container names as they appear in the table."""
+    return re.findall(r'class="name" href="/containers/[^"]+">([^<]+)<', html.split("<table>")[1])
+
+
+def three_containers(db_path):
+    add_row(db_path, id="a", name="api", image="shop/api:1.0", cpu_percent=50.0,
+            labels=json.dumps({"env": "prod"}), networks=json.dumps(["back"]))
+    add_row(db_path, id="b", name="db", image="postgres:16", cpu_percent=5.0,
+            labels=json.dumps({"env": "prod"}), networks=json.dumps(["back"]))
+    add_row(db_path, id="c", name="worker", image="shop/worker:1.0", status="exited",
+            exit_code=1, cpu_percent=None, labels=json.dumps({"env": "dev"}),
+            networks=json.dumps(["front"]))
+
+
+def test_search_by_name_image_label_network(db_path, client):
+    three_containers(db_path)
+    assert names_in_order(client.get("/", params={"q": "postgres"}).text) == ["db"]
+    assert names_in_order(client.get("/", params={"q": ":1.0"}).text) == ["api", "worker"]
+    assert names_in_order(client.get("/", params={"q": "env=dev"}).text) == ["worker"]
+    assert names_in_order(client.get("/", params={"q": "front"}).text) == ["worker"]
+    # several words: all must match
+    assert names_in_order(client.get("/", params={"q": ":1.0 prod"}).text) == ["api"]
+
+
+def test_quick_state_filters_and_counts(db_path, client):
+    three_containers(db_path)
+    html = client.get("/", params={"state": "stopped"}).text
+    assert names_in_order(html) == ["worker"]
+    assert "Running <span class=\"muted\">2</span>" in html
+    assert names_in_order(client.get("/", params={"state": "problems"}).text) == ["worker"]
+    # unknown value falls back to "all"
+    assert len(names_in_order(client.get("/", params={"state": "bogus"}).text)) == 3
+
+
+def test_network_filter_param(db_path, client):
+    three_containers(db_path)
+    assert names_in_order(client.get("/", params={"network": "back"}).text) == ["api", "db"]
+
+
+def test_sorting(db_path, client):
+    three_containers(db_path)
+    # CPU defaults to descending; stopped container (no CPU) goes last
+    assert names_in_order(client.get("/", params={"sort": "cpu"}).text) == ["api", "db", "worker"]
+    assert names_in_order(client.get("/", params={"sort": "cpu", "order": "asc"}).text) == ["db", "api", "worker"]
+    assert names_in_order(client.get("/", params={"sort": "name", "order": "desc"}).text) == ["worker", "db", "api"]
+
+
+def test_sort_links_keep_other_filters(db_path, client):
+    three_containers(db_path)
+    html = client.get("/", params={"q": "shop", "state": "running"}).text
+    assert 'href="/?q=shop&amp;state=running&amp;sort=cpu"' in html

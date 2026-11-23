@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app import config, trigger
 from app.db import fetch_containers
+from app.state import attention_reasons
 from app.templating import parse_time
 
 Container = Dict[str, Any]
@@ -95,3 +96,74 @@ def group_labels(containers: List[Container]) -> List[Dict[str, Any]]:
         }
         for key, counter in sorted(values.items())
     ]
+
+
+# --- Search, quick filters and sorting for the container table -------------
+
+STATE_FILTERS = ("all", "running", "stopped", "problems")
+SORT_KEYS = ("name", "status", "cpu", "memory", "disk", "started")
+
+
+def _search_text(c: Container) -> str:
+    """Everything a user may search for, in one lower-case string."""
+    parts = [
+        c["name"], c.get("image") or "", c["id"], c.get("status") or "",
+        c.get("health") or "", c.get("compose_project") or "", c.get("compose_service") or "",
+        *c["networks"],
+    ]
+    for key, value in c["labels"].items():
+        parts += [key, value, f"{key}={value}"]
+    for p in c.get("ports", []):
+        parts += [str(p["host_port"]), f"{p['container_port']}/{p['protocol']}"]
+    for m in c.get("mounts", []):
+        parts += [m.get("name") or "", m.get("source") or "", m.get("destination") or ""]
+    return "\n".join(parts).lower()
+
+
+def matches_query(c: Container, query: str) -> bool:
+    """
+    Case-insensitive search. Several words = all must match somewhere
+    (name, image, ID, status, compose project/service, networks, labels,
+    ports, mounts). Example: "nginx prod" finds nginx containers with "prod"
+    in any field.
+    """
+    text = _search_text(c)
+    return all(word in text for word in query.lower().split())
+
+
+def filter_by_state(containers: List[Container], state: str) -> List[Container]:
+    if state == "running":
+        return [c for c in containers if c["status"] == "running"]
+    if state == "stopped":
+        return [c for c in containers if c["status"] != "running"]
+    if state == "problems":
+        return [c for c in containers if attention_reasons(c)]
+    return containers
+
+
+def state_counts(containers: List[Container]) -> Dict[str, int]:
+    return {s: len(filter_by_state(containers, s)) for s in STATE_FILTERS}
+
+
+def _sort_value(c: Container, key: str) -> Any:
+    if key == "name":
+        return c["name"].lower()
+    if key == "status":
+        return (c.get("status") or "", c.get("health") or "")
+    if key == "cpu":
+        return c.get("cpu_percent")
+    if key == "memory":
+        return c.get("mem_usage_bytes")
+    if key == "disk":
+        return c.get("size_rw_bytes")
+    if key == "started":
+        return c.get("started_at") or None  # ISO strings sort chronologically
+    raise ValueError(key)
+
+
+def sort_containers(containers: List[Container], key: str, descending: bool) -> List[Container]:
+    """Sort by a column; unknown values (None, e.g. CPU of a stopped container) always go last."""
+    known = [c for c in containers if _sort_value(c, key) is not None]
+    unknown = [c for c in containers if _sort_value(c, key) is None]
+    known.sort(key=lambda c: _sort_value(c, key), reverse=descending)
+    return known + unknown
