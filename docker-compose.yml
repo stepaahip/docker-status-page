@@ -1,10 +1,71 @@
-version: "3.9"
+# Docker Status Page: collector (writer) + frontend (read-only dashboard).
+# Setup: echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
+# Run:   docker compose up -d --build   ->  http://127.0.0.1:8000
+
 services:
+  collector:
+    build: ./collector
+    image: docker-status-page-collector:local
+    restart: unless-stopped
+    environment:
+      COLLECTOR_INTERVAL_SECONDS: ${COLLECTOR_INTERVAL_SECONDS:-30}
+      COLLECTOR_MAX_WORKERS: ${COLLECTOR_MAX_WORKERS:-8}
+      COLLECTOR_LOG_LEVEL: ${COLLECTOR_LOG_LEVEL:-INFO}
+    # Membership in the socket's group gives the non-root user Docker API access
+    group_add:
+      - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
+    volumes:
+      # SECURITY: Docker socket access is equivalent to root on the host.
+      # ":ro" would NOT make the API read-only, so it is not used as a
+      # "safeguard". Only this service gets the socket; the code only reads.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/data
+      - trigger:/trigger
+    # The collector talks to Docker over the unix socket: no network needed
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    build: ./frontend
+    image: docker-status-page-frontend:local
+    restart: unless-stopped
+    depends_on:
+      - collector
+    environment:
+      DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:-30}
+      DASHBOARD_STALE_AFTER_SECONDS: ${DASHBOARD_STALE_AFTER_SECONDS:-90}
+    ports:
+      # Localhost only by default. There is no authentication yet:
+      # do not expose to other networks without a reverse proxy + auth.
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8000}:8000"
+    volumes:
+      - data:/data:ro        # database: read-only
+      - trigger:/trigger     # only for refresh.request files
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Optional SQLite CLI for inspecting the database (not started by default):
+  #   docker compose run --rm sqlite
+  #   docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
   sqlite:
     image: alpine/sqlite:3.49.2
-    container_name: sqlite
-    restart: unless-stopped
+    profiles: ["tools"]
+    command: ["-readonly", "/data/docker_status.db"]
     volumes:
-      - ./db/data:/db
-    entrypoint: ["sh", "-c"]
-    command: ["tail -f /dev/null"]
+      - data:/data:ro
+    network_mode: none
+
+volumes:
+  data:
+  trigger:

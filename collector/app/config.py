@@ -54,3 +54,12 @@ def get_trigger_dir() -> Path:
     """Directory shared with the dashboard for manual refresh requests (COLLECTOR_TRIGGER_DIR)."""
     override = os.environ.get("COLLECTOR_TRIGGER_DIR")
     return Path(override) if override else DEFAULT_TRIGGER_DIR
+
+
+def get_heartbeat_file() -> Path | None:
+    """
+    File touched after every successful pass, used by the container health
+    check (COLLECTOR_HEARTBEAT_FILE). Disabled when not set.
+    """
+    override = os.environ.get("COLLECTOR_HEARTBEAT_FILE")
+    return Path(override) if override else None

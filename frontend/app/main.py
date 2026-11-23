@@ -28,3 +28,9 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(containers.router)
 app.include_router(refresh.router)
+
+
+@app.get("/healthz")
+def healthz() -> dict:
+    """Liveness probe for the container health check (does not touch the DB)."""
+    return {"status": "ok"}
