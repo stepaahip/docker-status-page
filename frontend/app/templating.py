@@ -1,0 +1,79 @@
+"""Jinja2 environment and small formatting filters used by the templates."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+from fastapi.templating import Jinja2Templates
+
+TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+
+def parse_time(value: Optional[str]) -> Optional[datetime]:
+    """
+    Parse an ISO timestamp from Docker or the collector.
+    Docker uses nanoseconds ("...45.123456789Z"), which Python cannot parse,
+    so the fraction is cut to microseconds.
+    """
+    if not value:
+        return None
+    text = value.replace("Z", "+00:00")
+    if "." in text:
+        head, tail = text.split(".", 1)
+        # tail = digits + timezone, e.g. "123456789+00:00"
+        digits = "".join(ch for ch in tail if ch.isdigit())
+        tz = tail[len(digits):]
+        text = f"{head}.{digits[:6]}{tz}"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def humanize_age(value: Optional[str], now: Optional[datetime] = None) -> str:
+    """'2026-11-23T10:00:00Z' -> '3h 12m ago' style text."""
+    moment = parse_time(value)
+    if moment is None:
+        return "—"
+    now = now or datetime.now(timezone.utc)
+    seconds = max(0, int((now - moment).total_seconds()))
+    if seconds < 60:
+        return f"{seconds}s ago"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes}m ago"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"{hours}h {minutes}m ago"
+    days, hours = divmod(hours, 24)
+    return f"{days}d {hours}h ago"
+
+
+def format_bytes(value: Optional[int]) -> str:
+    """1536 -> '1.5 KiB'; None -> '—'."""
+    if value is None:
+        return "—"
+    size = float(value)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if size < 1024:
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TiB"
+
+
+def format_percent(value: Optional[float]) -> str:
+    """12.345 -> '12.3%'; None -> '—' (unavailable is not 0%)."""
+    if value is None:
+        return "—"
+    return f"{value:.1f}%"
+
+
+templates = Jinja2Templates(directory=TEMPLATES_DIR)
+templates.env.filters["age"] = humanize_age
+templates.env.filters["bytes"] = format_bytes
+templates.env.filters["percent"] = format_percent
