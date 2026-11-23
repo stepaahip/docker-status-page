@@ -136,6 +136,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Collect mounts (bind, volume, tmpfs) and container disk usage (writable layer, total filesystem).
 - [x] Container detail page, network pages, label index and label filter; navigation tabs.
 - [x] Container state (health, exit code, restarts, OOM), published ports, "Needs attention" block.
+- [x] Search, quick state filters, network filter and column sorting on the main table.
 
 ### In progress / not yet verified
 
@@ -273,7 +274,8 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | Page | Content |
 | --- | --- |
 | `/` | "Needs attention" block and container table: status + health, image, CPU, memory, disk (writable layer), published ports (links), networks, start time |
-| `/?label=key` or `/?label=key=value` | Container table filtered by label |
+| `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
+| `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
 | `/networks` | Networks in use with container counts |
 | `/networks/<name>` | Containers attached to a network |
@@ -312,6 +314,12 @@ sequenceDiagram
 - Repeated clicks do not queue extra passes: while a request is pending, new ones are ignored.
 - `POST /refresh` requires the `X-Requested-By: dashboard` header, so other websites cannot trigger it from a user's browser.
 - A request older than 120 s is treated as abandoned (collector down), so the button never stays disabled forever.
+
+**Search, filters and sorting** (plain links and a GET form, no JavaScript; the URL can be bookmarked and survives auto-refresh):
+
+- `q`: case-insensitive search in name, image, ID, status, health, Compose project/service, networks, label keys and values (`key=value` works too), ports and mounts. Several words must all match.
+- `state`: quick filters `all`, `running`, `stopped`, `problems` (with counts).
+- `sort`: click a column header (`name`, `status`, `cpu`, `memory`, `disk`, `started`); click again to reverse. Metrics sort biggest first by default; unknown values (e.g. CPU of a stopped container) always go last.
 
 **"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 

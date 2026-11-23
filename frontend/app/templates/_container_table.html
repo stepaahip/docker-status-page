@@ -1,18 +1,30 @@
-{# Reusable container table. Expects `containers` (list). #}
+{# Reusable container table. Expects `containers` (list).
+   If `sort` is set (main page), column headers are sort links. #}
+{% macro th(key, title, cls="") -%}
+  {%- if sort is defined and sort -%}
+    {%- set is_current = sort == key -%}
+    {%- set next_order = ("asc" if order == "desc" else "desc") if is_current else none -%}
+    <th class="{{ cls }}{% if is_current %} sorted{% endif %}"{% if is_current %} aria-sort="{{ 'descending' if order == 'desc' else 'ascending' }}"{% endif %}>
+      <a href="{{ url_with(request, sort=key, order=next_order) }}">{{ title }}{% if is_current %} {{ "↓" if order == "desc" else "↑" }}{% endif %}</a>
+    </th>
+  {%- else -%}
+    <th class="{{ cls }}">{{ title }}</th>
+  {%- endif -%}
+{%- endmacro %}
 {% from "_macros.html" import status_badges, port_list with context %}
 <div class="table-wrap">
   <table>
     <thead>
       <tr>
-        <th>Name</th>
-        <th>Status</th>
+        {{ th("name", "Name") }}
+        {{ th("status", "Status") }}
         <th>Image</th>
-        <th class="num">CPU</th>
-        <th class="num">Memory</th>
-        <th class="num" title="Writable layer: files created or changed by the container">Disk</th>
+        {{ th("cpu", "CPU", "num") }}
+        {{ th("memory", "Memory", "num") }}
+        {{ th("disk", "Disk", "num") }}
         <th>Ports</th>
         <th>Networks</th>
-        <th>Started</th>
+        {{ th("started", "Started") }}
       </tr>
     </thead>
     <tbody>

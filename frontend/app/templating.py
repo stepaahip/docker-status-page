@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 from typing import Optional
 
+from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
@@ -87,7 +89,25 @@ def breakable(value: Optional[str]) -> Markup:
     return Markup(str(escape(value)).replace("/", "/<wbr>").replace(":", ":<wbr>"))
 
 
+def url_with(request: Request, **changes: Optional[str]) -> str:
+    """
+    Current page URL with some query parameters changed, e.g.
+    url_with(request, sort="cpu"). A value of None or "" removes the parameter.
+    Used for sort headers and filter chips so other filters are kept.
+    """
+    params = dict(request.query_params)
+    for key, value in changes.items():
+        if value is None or value == "":
+            params.pop(key, None)
+        else:
+            params[key] = value
+    if not params:
+        return request.url.path
+    return f"{request.url.path}?{urlencode(params)}"
+
+
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
+templates.env.globals["url_with"] = url_with
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
 templates.env.globals["display_ports"] = display_ports
