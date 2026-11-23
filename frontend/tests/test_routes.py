@@ -18,7 +18,10 @@ CREATE TABLE containers (
     is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT,
     cpu_percent REAL, mem_usage_bytes INTEGER, mem_limit_bytes INTEGER,
     mem_percent REAL, last_seen_at TEXT NOT NULL,
-    mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER
+    mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER,
+    health TEXT, exit_code INTEGER, finished_at TEXT,
+    restart_count INTEGER NOT NULL DEFAULT 0, oom_killed INTEGER NOT NULL DEFAULT 0,
+    ports TEXT NOT NULL DEFAULT '[]'
 )
 """
 
@@ -44,6 +47,12 @@ def add_row(db_path, **overrides):
              "destination": "/usr/share/nginx/html", "read_only": False},
         ]),
         "size_rw_bytes": 2048, "size_root_fs_bytes": 200 * 1024 * 1024,
+        "health": "healthy", "exit_code": 0, "finished_at": None,
+        "restart_count": 0, "oom_killed": 0,
+        "ports": json.dumps([
+            {"container_port": 80, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 8080},
+            {"container_port": 80, "protocol": "tcp", "host_ip": "::", "host_port": 8080},
+        ]),
     }
     row.update(overrides)
     with sqlite3.connect(db_path) as conn:
@@ -215,3 +224,42 @@ def test_healthz(client):
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_ports_and_health_in_table(db_path, client):
+    add_row(db_path)
+    html = client.get("/").text
+    assert 'href="http://testserver:8080"' in html   # link uses the dashboard host
+    assert html.count("8080 → 80/tcp") == 1          # IPv4/IPv6 duplicate collapsed
+    assert "health-healthy" in html
+
+
+def test_healthy_containers_have_no_attention_block(db_path, client):
+    add_row(db_path)
+    assert "Needs attention" not in client.get("/").text
+
+
+def test_attention_block_lists_problems(db_path, client):
+    add_row(db_path, id="ok", name="fine")
+    add_row(db_path, id="u", name="sick", health="unhealthy")
+    add_row(db_path, id="e", name="crashed", status="exited", exit_code=1, health=None)
+    add_row(db_path, id="s", name="stopped", status="exited", exit_code=143, health=None)
+
+    html = client.get("/").text
+
+    assert "Needs attention" in html
+    assert "healthcheck failing" in html
+    assert "exited with code 1" in html
+    assert "crashed" in html and "sick" in html
+    # Normal docker stop (143) is not a problem
+    attention = html.split('class="attention"')[1].split("</section>")[0]
+    assert "stopped" not in attention and "fine" not in attention
+
+
+def test_detail_shows_state(db_path, client):
+    add_row(db_path, status="exited", exit_code=137, oom_killed=1, restart_count=5, health=None)
+    html = client.get("/containers/abc").text
+    assert "exited (137)" in html
+    assert "out of memory" in html
+    assert "killed by OOM" in html
+    assert "restarted 5 times" in html

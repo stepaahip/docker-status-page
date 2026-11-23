@@ -35,7 +35,13 @@ CREATE TABLE IF NOT EXISTS containers (
     last_seen_at     TEXT NOT NULL,   -- ISO 8601 UTC
     mounts              TEXT NOT NULL DEFAULT '[]',  -- JSON array
     size_rw_bytes       INTEGER,
-    size_root_fs_bytes  INTEGER
+    size_root_fs_bytes  INTEGER,
+    health          TEXT,
+    exit_code       INTEGER,
+    finished_at     TEXT,
+    restart_count   INTEGER NOT NULL DEFAULT 0,
+    oom_killed      INTEGER NOT NULL DEFAULT 0,
+    ports           TEXT NOT NULL DEFAULT '[]'   -- JSON array
 )
 """
 
@@ -45,6 +51,12 @@ ADDED_COLUMNS = {
     "mounts": "ALTER TABLE containers ADD COLUMN mounts TEXT NOT NULL DEFAULT '[]'",
     "size_rw_bytes": "ALTER TABLE containers ADD COLUMN size_rw_bytes INTEGER",
     "size_root_fs_bytes": "ALTER TABLE containers ADD COLUMN size_root_fs_bytes INTEGER",
+    "health": "ALTER TABLE containers ADD COLUMN health TEXT",
+    "exit_code": "ALTER TABLE containers ADD COLUMN exit_code INTEGER",
+    "finished_at": "ALTER TABLE containers ADD COLUMN finished_at TEXT",
+    "restart_count": "ALTER TABLE containers ADD COLUMN restart_count INTEGER NOT NULL DEFAULT 0",
+    "oom_killed": "ALTER TABLE containers ADD COLUMN oom_killed INTEGER NOT NULL DEFAULT 0",
+    "ports": "ALTER TABLE containers ADD COLUMN ports TEXT NOT NULL DEFAULT '[]'",
 }
 
 UPSERT = """
@@ -52,12 +64,14 @@ INSERT INTO containers (
     id, name, image, status, created_at, started_at,
     labels, networks, is_compose, compose_project, compose_service,
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at,
-    mounts, size_rw_bytes, size_root_fs_bytes
+    mounts, size_rw_bytes, size_root_fs_bytes,
+    health, exit_code, finished_at, restart_count, oom_killed, ports
 ) VALUES (
     :id, :name, :image, :status, :created_at, :started_at,
     :labels, :networks, :is_compose, :compose_project, :compose_service,
     :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at,
-    :mounts, :size_rw_bytes, :size_root_fs_bytes
+    :mounts, :size_rw_bytes, :size_root_fs_bytes,
+    :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports
 )
 ON CONFLICT(id) DO UPDATE SET
     name            = excluded.name,
@@ -77,7 +91,13 @@ ON CONFLICT(id) DO UPDATE SET
     last_seen_at    = excluded.last_seen_at,
     mounts          = excluded.mounts,
     size_rw_bytes   = excluded.size_rw_bytes,
-    size_root_fs_bytes = excluded.size_root_fs_bytes
+    size_root_fs_bytes = excluded.size_root_fs_bytes,
+    health          = excluded.health,
+    exit_code       = excluded.exit_code,
+    finished_at     = excluded.finished_at,
+    restart_count   = excluded.restart_count,
+    oom_killed      = excluded.oom_killed,
+    ports           = excluded.ports
 """
 
 
@@ -108,6 +128,8 @@ def upsert_snapshot(conn: sqlite3.Connection, snapshot: ContainerSnapshot, seen_
     row["labels"] = json.dumps(row["labels"], sort_keys=True)
     row["networks"] = json.dumps(row["networks"])
     row["mounts"] = json.dumps(row["mounts"])
+    row["ports"] = json.dumps(row["ports"])
+    row["oom_killed"] = int(row["oom_killed"])
     row["is_compose"] = int(row["is_compose"])
     row["last_seen_at"] = seen_at
     conn.execute(UPSERT, row)
@@ -145,6 +167,8 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
         item["labels"] = json.loads(item["labels"])
         item["networks"] = json.loads(item["networks"])
         item["mounts"] = json.loads(item["mounts"])
+        item["ports"] = json.loads(item["ports"])
+        item["oom_killed"] = bool(item["oom_killed"])
         item["is_compose"] = bool(item["is_compose"])
         result.append(item)
     return result

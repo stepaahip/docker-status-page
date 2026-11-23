@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import status_badges, port_list with context %}
 {% set active = "containers" %}
 
 {% block title %}{{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
@@ -13,8 +14,13 @@
 {% else %}
 {% set c = container %}
 <h2 class="detail-title">
-  {{ c.name }} <span class="status status-{{ c.status }}">{{ c.status }}</span>
+  {{ c.name }} {{ status_badges(c) }}
 </h2>
+
+{% set reasons = attention_reasons(c) %}
+{% if reasons %}
+<p class="notice notice-problem">Needs attention: {{ reasons | join("; ") }}</p>
+{% endif %}
 
 <div class="cards">
   <section class="card">
@@ -50,7 +56,25 @@
     </dl>
     <p class="hint">Point-in-time values from the last collector pass.</p>
   </section>
+
+  <section class="card">
+    <h3>State</h3>
+    <dl>
+      <dt>Status</dt><dd>{{ c.status }}</dd>
+      <dt>Health</dt><dd>{{ c.health or "no healthcheck" }}</dd>
+      <dt>Last exit code</dt>
+      <dd>{% if c.exit_code is none %}—{% else %}{{ c.exit_code }} <span class="muted">({{ c.exit_code | exit_meaning }})</span>{% endif %}</dd>
+      <dt>Last stopped</dt><dd title="{{ c.finished_at or '' }}">{{ c.finished_at | age }}</dd>
+      <dt>Restarts</dt><dd>{{ c.restart_count }}</dd>
+      <dt>OOM killed</dt><dd>{{ "yes" if c.oom_killed else "no" }}</dd>
+    </dl>
+  </section>
 </div>
+
+<section>
+  <h3>Published ports</h3>
+  {% if c.ports %}<p class="ports">{{ port_list(c) }}</p>{% else %}<p class="muted">No published ports.</p>{% endif %}
+</section>
 
 <section>
   <h3>Networks</h3>

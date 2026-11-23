@@ -135,6 +135,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Docker images for both services and a Compose stack with health checks, hardening and persistent volumes.
 - [x] Collect mounts (bind, volume, tmpfs) and container disk usage (writable layer, total filesystem).
 - [x] Container detail page, network pages, label index and label filter; navigation tabs.
+- [x] Container state (health, exit code, restarts, OOM), published ports, "Needs attention" block.
 
 ### In progress / not yet verified
 
@@ -155,7 +156,11 @@ The frontend and database access files are shown as the intended layout, not as 
 | `mounts` | Bind mounts (host path), volumes (name), tmpfs; destination and read-only flag | Implemented |
 | `size_rw_bytes` | Writable layer: files created or changed by the container | Implemented (optional) |
 | `size_root_fs_bytes` | Whole container filesystem incl. image layers (shared between containers using the same image) | Implemented (optional) |
-| `last_seen_at` | Last successful collector observation | Implemented (DB only) |
+| `health` | Healthcheck status: `healthy`, `unhealthy`, `starting` (empty if no healthcheck) | Implemented |
+| `exit_code`, `finished_at` | Last exit code and stop time | Implemented |
+| `restart_count`, `oom_killed` | Restarts by the restart policy; last stop caused by the OOM killer | Implemented |
+| `ports` | Published ports: host IP, host port, container port, protocol | Implemented |
+| `last_seen_at` | Last successful collector observation | Implemented |
 
 CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
 
@@ -267,7 +272,7 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 
 | Page | Content |
 | --- | --- |
-| `/` | Container table: status, image, CPU, memory, disk (writable layer), networks, start time |
+| `/` | "Needs attention" block and container table: status + health, image, CPU, memory, disk (writable layer), published ports (links), networks, start time |
 | `/?label=key` or `/?label=key=value` | Container table filtered by label |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
 | `/networks` | Networks in use with container counts |
@@ -307,6 +312,8 @@ sequenceDiagram
 - Repeated clicks do not queue extra passes: while a request is pending, new ones are ignored.
 - `POST /refresh` requires the `X-Requested-By: dashboard` header, so other websites cannot trigger it from a user's browser.
 - A request older than 120 s is treated as abandoned (collector down), so the button never stays disabled forever.
+
+**"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 
 Dashboard behavior:
 
