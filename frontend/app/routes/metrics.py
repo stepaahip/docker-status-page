@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 
 from app import config
+from app.compose import group_projects
 from app.db import fetch_host_usage, fetch_images, fetch_volumes
 from app.inventory import attach_containers, attach_volume_usage
 from app.metrics import render_metrics
@@ -29,5 +30,6 @@ def metrics() -> PlainTextResponse:
         images=attach_containers(images, containers or []) if images is not None else None,
         volumes=attach_volume_usage(volumes, containers or []) if volumes is not None else None,
         host_usage=fetch_host_usage(db_path),
+        projects=group_projects(containers, volumes) if containers is not None else None,
     )
     return PlainTextResponse(text, media_type=CONTENT_TYPE)
