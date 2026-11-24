@@ -40,7 +40,11 @@
       {% for key, value in v.options | dictsort %}<dt class="mono">{{ key }}</dt><dd class="mono wrap">{{ value }}</dd>{% endfor %}
     </dl>
     <p class="hint">Values that look like credentials are masked as <code>***</code> by the collector.</p>
-    {% else %}<p class="muted">No driver options.</p>{% endif %}
+    {% else %}
+    <p class="muted">None: a regular local volume (a directory managed by Docker).</p>
+    <p class="hint">Options are set when a volume is created with <code>--opt</code>, e.g. to mount an NFS or CIFS share
+      (<code>type</code>, <code>device</code>, <code>o</code>) or a tmpfs with a size limit.</p>
+    {% endif %}
   </section>
 </div>
 
