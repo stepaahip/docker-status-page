@@ -79,6 +79,7 @@ docker-status-page/
 │   │   ├── models.py           # ContainerSnapshot dataclass
 │   │   ├── config.py           # Configuration and DB path
 │   │   ├── db.py               # All SQLite access (schema, upsert, cleanup)
+│   │   ├── inventory.py        # Images and volumes on the host
 │   │   └── logs.py             # Container logs on demand for the dashboard
 │   └── tests/
 │       ├── test_collector.py
@@ -145,6 +146,12 @@ The frontend and database access files are shown as the intended layout, not as 
 
 ### In progress / not yet verified
 
+- [x] E1: collect images and volumes (new `images` and `volumes` tables, `image_id` for containers).
+- [ ] E2: Images pages (list, details, filters, links from containers).
+- [ ] E3: Volumes pages (list, details, filters, links from mounts).
+- [ ] E4: Volume sizes via `docker system df`, every 5 minutes.
+- [ ] E5: Image and volume metrics in `/metrics`, documentation.
+
 
 ## Collected data
 
@@ -166,9 +173,16 @@ The frontend and database access files are shown as the intended layout, not as 
 | `exit_code`, `finished_at` | Last exit code and stop time | Implemented |
 | `restart_count`, `oom_killed` | Restarts by the restart policy; last stop caused by the OOM killer | Implemented |
 | `ports` | Published ports: host IP, host port, container port, protocol | Implemented |
+| `image_id` | Image ID (`sha256:…`), links the container to its image even after a re-tag | Implemented |
 | `last_seen_at` | Last successful collector observation | Implemented |
 
 CPU and memory values are point-in-time observations, not historical averages. CPU percentage can be unavailable if Docker does not return usable delta counters. The current memory calculation uses the Docker API's raw `memory_stats.usage` value; it may differ from the Docker CLI's displayed memory figure, which can adjust for cache. Network-mode fallback is not necessarily a complete list of attached networks.
+
+**Images** (`images` table, one row per image ID): tags, digests, creation time, size, image labels, architecture and OS. An image without tags is *dangling*. Architecture and OS need one `inspect` call per image; an image ID is a hash of its content, so this is done only once per new image.
+
+**Volumes** (`volumes` table, one row per name): driver, scope, creation time, labels, driver options, anonymous flag (hash name or Docker's anonymous label) and Compose project. The volume's host path (`Mountpoint`) is not stored. Driver option values that look like credentials (e.g. `password=` in CIFS mount options) are masked as `***`.
+
+Which containers use an image or a volume is not stored separately; the dashboard derives it from the container rows (`image_id`, `mounts`).
 
 Disk usage comes from one Docker API call per pass (`GET /containers/json?size=true`). Docker calculates it by scanning container layers, so it can be slow on hosts with many large containers; disable it with `COLLECTOR_COLLECT_SIZE=false`. Volume contents are not included in these sizes. For volumes, only the name is stored, not Docker's internal host path.
 
@@ -233,7 +247,7 @@ python3 -m app.main --once --json   # also print full JSON snapshots (may includ
 COLLECTOR_LOG_LEVEL=DEBUG python3 -m app.main --once   # one summary line per container
 ```
 
-The collector currently runs directly on the host for easier Python development and debugging. Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `duration`).
+The collector currently runs directly on the host for easier Python development and debugging. Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `images`, `volumes`, `duration`).
 
 ### Configuration
 
@@ -392,7 +406,7 @@ Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `d
 
 Each collector run writes to `db/data/docker_status.db` by default; override it with `COLLECTOR_DB_PATH`. The schema is created automatically on start.
 
-- One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`.
+- One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`; the same model for `images` (by ID) and `volumes` (by name).
 - Schema upgrades: columns added in later versions are created with `ALTER TABLE ... ADD COLUMN` on collector start, so existing databases keep their data.
 - Labels and networks are stored as JSON text; unavailable metrics are stored as `NULL`, never `0`.
 - All containers seen in a run get the same `last_seen_at`. After a successful listing, rows with an older `last_seen_at` (containers removed from Docker) are deleted.

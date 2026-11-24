@@ -40,8 +40,9 @@ cd collector && python3 -m pytest tests/
   the frontend serves it once and deletes it. Logs are never stored in the DB or logged.
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
-  `config.py` (settings/env), `db.py` (all SQLite access). Keep SQL inside `db.py`.
-- Storage model: one latest snapshot per container ID, written with
+  `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images and
+  volumes), `logs.py` (logs on demand). Keep SQL inside `db.py`.
+- Storage model: one latest snapshot per container ID (images: per ID, volumes: per name), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
   No time-series history unless explicitly requested.
 - Use the `sqlite3` standard library with parameterized queries only — never build SQL

@@ -46,21 +46,35 @@ class FakeContainer:
 
 
 class FakeApi:
-    """Low-level API part used for container sizes."""
+    """Low-level API part: container sizes, images, volumes."""
 
-    def __init__(self, size_rows):
+    def __init__(self, size_rows, image_rows=None, volume_rows=None):
         self._size_rows = size_rows
+        self._image_rows = image_rows or []
+        self._volume_rows = volume_rows or []
+        self.inspected = []
 
     def containers(self, all=False, size=False):
         return self._size_rows
 
+    def images(self):
+        return self._image_rows
+
+    def inspect_image(self, image_id):
+        self.inspected.append(image_id)
+        return {"Architecture": "amd64", "Os": "linux"}
+
+    def volumes(self):
+        return {"Volumes": self._volume_rows, "Warnings": None}
+
 
 class FakeClient:
-    def __init__(self, containers=None, list_error=None, size_rows=None):
+    def __init__(self, containers=None, list_error=None, size_rows=None,
+                 image_rows=None, volume_rows=None):
         self._containers = containers or []
         self._list_error = list_error
         self.containers = self  # so client.containers.list() works
-        self.api = FakeApi(size_rows or [])
+        self.api = FakeApi(size_rows or [], image_rows, volume_rows)
 
     def list(self, all=False):
         if self._list_error:
@@ -207,3 +221,39 @@ def test_state_fields_saved(conn):
     assert row["finished_at"] == "2026-11-23T11:00:00Z"
     assert row["ports"] == [{"container_port": 80, "protocol": "tcp",
                              "host_ip": "0.0.0.0", "host_port": 8080}]
+
+
+def image_row(image_id, tags=("nginx:1.27",)):
+    return {"Id": image_id, "RepoTags": list(tags), "RepoDigests": [], "Created": 1795489952,
+            "Size": 1000, "Labels": None}
+
+
+def volume_row(name):
+    return {"Name": name, "Driver": "local", "Scope": "local", "Labels": None,
+            "Options": None, "CreatedAt": "2026-11-23T10:00:00Z", "Mountpoint": "/var/lib/docker/x"}
+
+
+def test_images_and_volumes_saved_and_removed(conn):
+    client = FakeClient(image_rows=[image_row("sha256:a"), image_row("sha256:b", tags=[])],
+                        volume_rows=[volume_row("data"), volume_row("old")])
+    stats = run_once(client, conn, max_workers=2)
+    assert (stats.images, stats.volumes) == (2, 2)
+    assert sorted(client.api.inspected) == ["sha256:a", "sha256:b"]
+
+    # Next pass: one image and one volume are gone; known images are not inspected again
+    client = FakeClient(image_rows=[image_row("sha256:a")], volume_rows=[volume_row("data")])
+    run_once(client, conn, max_workers=2)
+    assert client.api.inspected == []
+    images = db.fetch_images(conn)
+    assert [i["id"] for i in images] == ["sha256:a"]
+    assert images[0]["architecture"] == "amd64"
+    volumes = db.fetch_volumes(conn)
+    assert [v["name"] for v in volumes] == ["data"]
+    assert "mountpoint" not in volumes[0]    # host path is never stored
+
+
+def test_container_image_id_saved(conn):
+    container = FakeContainer("c1", "web")
+    container.attrs["Image"] = "sha256:abc"
+    run_once(FakeClient([container]), conn, max_workers=1)
+    assert db.fetch_containers(conn)[0]["image_id"] == "sha256:abc"
