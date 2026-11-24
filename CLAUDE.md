@@ -35,6 +35,9 @@ cd collector && python3 -m pytest tests/
 - Manual refresh: the frontend may only create/read `refresh.request` in the shared
   trigger directory (`db/trigger/`); the collector runs a pass and deletes it.
   The frontend never gets write access to the database or access to Docker.
+- Container logs: the frontend writes `logs/<id>.request` in the trigger directory;
+  the collector validates it, reads only that container's logs and writes the result;
+  the frontend serves it once and deletes it. Logs are never stored in the DB or logged.
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access). Keep SQL inside `db.py`.

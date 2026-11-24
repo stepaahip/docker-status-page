@@ -1,0 +1,152 @@
+"""Tests for on-demand container logs (request validation, size cap, results)."""
+
+import json
+import os
+import time
+
+import pytest
+from docker.errors import APIError, NotFound
+
+from app import logs
+
+REQUEST_ID = "0123456789abcdef0123456789abcdef"
+CONTAINER_ID = "a" * 64
+
+
+def write_request(directory, data, request_id=REQUEST_ID):
+    path = directory / f"{request_id}.request"
+    path.write_text(json.dumps(data))
+    return path
+
+
+class FakeContainer:
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.kwargs = None
+
+    def logs(self, **kwargs):
+        self.kwargs = kwargs
+        return iter(self.chunks)
+
+
+class FakeClient:
+    def __init__(self, container=None, error=None):
+        self.container = container
+        self.error = error
+        self.containers = self
+
+    def get(self, container_id):
+        if self.error:
+            raise self.error
+        return self.container
+
+
+def read_result(directory):
+    return json.loads((directory / f"{REQUEST_ID}.json").read_text())
+
+
+# --- parse_request ---------------------------------------------------------
+
+@pytest.mark.parametrize("lines", [100, 500, 1000, "all"])
+def test_valid_request(tmp_path, lines):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": lines})
+    assert logs.parse_request(path) == logs.LogRequest(REQUEST_ID, CONTAINER_ID, lines)
+
+
+@pytest.mark.parametrize("data", [
+    {"container_id": CONTAINER_ID, "lines": 50},          # not an allowed size
+    {"container_id": CONTAINER_ID, "lines": "100"},       # string instead of int
+    {"container_id": CONTAINER_ID, "lines": True},        # bool is an int in Python
+    {"container_id": "../../etc", "lines": 100},          # not a container ID
+    {"container_id": "web", "lines": 100},                # names are not accepted
+    {"lines": 100},
+    ["not", "a", "dict"],
+])
+def test_invalid_request_fields(tmp_path, data):
+    assert logs.parse_request(write_request(tmp_path, data)) is None
+
+
+def test_invalid_request_id_and_json(tmp_path):
+    assert logs.parse_request(write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100},
+                                            request_id="not-hex")) is None
+    path = tmp_path / f"{REQUEST_ID}.request"
+    path.write_text("{broken")
+    assert logs.parse_request(path) is None
+
+
+# --- keep_tail -------------------------------------------------------------
+
+def test_keep_tail_small_stream_is_unchanged():
+    assert logs.keep_tail([b"a\n", b"b\n"], 100) == (b"a\nb\n", False)
+
+
+def test_keep_tail_keeps_newest_full_lines():
+    chunks = [f"line {i}\n".encode() for i in range(100)]
+    data, truncated = logs.keep_tail(chunks, 30)
+    assert truncated is True
+    assert len(data) <= 30
+    assert data.endswith(b"line 99\n")
+    assert data.startswith(b"line ")   # cut at a line start, not mid-line
+
+
+# --- handle_request --------------------------------------------------------
+
+def test_handle_request_writes_log_and_result(tmp_path):
+    container = FakeContainer([b"2026-11-23T10:00:00Z hello\n"])
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": "all"})
+
+    logs.handle_request(FakeClient(container), tmp_path, path, max_bytes=1024)
+
+    assert (tmp_path / f"{REQUEST_ID}.log").read_bytes() == b"2026-11-23T10:00:00Z hello\n"
+    assert read_result(tmp_path) == {"status": "ok", "truncated": False, "bytes": 27}
+    assert not path.exists()
+    assert container.kwargs["tail"] == "all"
+    assert container.kwargs["timestamps"] is True
+    assert container.kwargs["follow"] is False
+
+
+def test_handle_request_container_not_found(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100})
+    logs.handle_request(FakeClient(error=NotFound("gone")), tmp_path, path, 1024)
+
+    assert read_result(tmp_path)["status"] == "error"
+    assert not (tmp_path / f"{REQUEST_ID}.log").exists()
+    assert not path.exists()
+
+
+def test_handle_request_docker_api_error(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100})
+    error = APIError("500", explanation='configured logging driver does not support reading')
+    logs.handle_request(FakeClient(error=error), tmp_path, path, 1024)
+
+    assert "logging driver" in read_result(tmp_path)["message"]
+
+
+def test_handle_request_connection_error_is_reported_and_raised(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100})
+    with pytest.raises(ConnectionError):
+        logs.handle_request(FakeClient(error=ConnectionError()), tmp_path, path, 1024)
+    assert read_result(tmp_path)["status"] == "error"
+    assert not path.exists()
+
+
+def test_handle_invalid_request_is_deleted_without_result(tmp_path):
+    path = write_request(tmp_path, {"container_id": "bad", "lines": 100})
+    logs.handle_request(FakeClient(), tmp_path, path, 1024)
+    assert list(tmp_path.iterdir()) == []
+
+
+# --- cleanup ---------------------------------------------------------------
+
+def test_cleanup_removes_only_old_files(tmp_path):
+    fresh = tmp_path / "fresh.log"
+    old_result = tmp_path / "old.log"
+    old_request = tmp_path / "old.request"
+    for p in (fresh, old_result, old_request):
+        p.write_text("x")
+    now = time.time()
+    os.utime(old_result, (now - logs.RESULT_TTL_SECONDS - 1,) * 2)
+    os.utime(old_request, (now - logs.REQUEST_TTL_SECONDS - 1,) * 2)
+
+    assert logs.cleanup(tmp_path, now) == 2
+    assert [p.name for p in tmp_path.iterdir()] == ["fresh.log"]

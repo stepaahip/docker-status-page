@@ -78,7 +78,8 @@ docker-status-page/
 │   │   ├── collector.py        # Metadata and stats collection
 │   │   ├── models.py           # ContainerSnapshot dataclass
 │   │   ├── config.py           # Configuration and DB path
-│   │   └── db.py               # All SQLite access (schema, upsert, cleanup)
+│   │   ├── db.py               # All SQLite access (schema, upsert, cleanup)
+│   │   └── logs.py             # Container logs on demand for the dashboard
 │   └── tests/
 │       ├── test_collector.py
 │       ├── test_config.py
@@ -92,8 +93,9 @@ docker-status-page/
 │   │   ├── main.py             # FastAPI app
 │   │   ├── config.py           # Settings from environment
 │   │   ├── db.py               # Read-only SQLite access
+│   │   ├── logs.py             # Log request/result files shared with the collector
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
-│   │   ├── routes/             # containers, networks, labels, refresh, common helpers
+│   │   ├── routes/             # containers, networks, labels, logs, metrics, refresh, common helpers
 │   │   ├── templates/
 │   │   └── static/css/
 │   └── tests/
@@ -138,7 +140,8 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Container state (health, exit code, restarts, OOM), published ports, "Needs attention" block.
 - [x] Search, quick state filters, network filter and column sorting on the main table.
 - [x] Prometheus `/metrics` endpoint (format checked against the exposition format rules in tests and on live output).
-- [x] Search on the Networks and Labels pages; Metrics button in the header.
+- [x] Search on the Networks and Labels pages (with a clear button); Metrics button in the header.
+- [x] Container logs on demand (last 100 / 500 / 1000 lines or all, capped at 50 MB) in a separate tab.
 
 ### In progress / not yet verified
 
@@ -242,6 +245,7 @@ The collector currently runs directly on the host for easier Python development 
 | `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `COLLECTOR_TRIGGER_DIR` | `db/trigger` | Shared directory for manual refresh requests from the dashboard |
 | `COLLECTOR_COLLECT_SIZE` | `true` | Collect container disk usage (`true`/`false`) |
+| `COLLECTOR_LOGS_MAX_MB` | `50` | Size cap for container logs opened from the dashboard |
 
 Invalid numeric values stop the collector at startup with a clear error.
 
@@ -279,6 +283,7 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
+| `/containers/<id>/logs?lines=…` | Container logs on demand (see below) |
 | `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
 | `/networks/<name>` | Containers attached to a network |
 | `/labels?q=…` | All label keys and values, each linking to the filtered table; search by key, value or `key=value` |
@@ -338,6 +343,17 @@ Dashboard behavior:
 
 Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
 
+#### Container logs
+
+The detail page has **Logs** links (100 / 500 / 1000 lines / All) that open a separate tab. Nothing is loaded until one is clicked; the logs tab does not auto-refresh.
+
+- The frontend has no Docker access, so it asks the collector through files in the shared trigger directory (`logs/<random id>.request`). The collector reads stdout + stderr with timestamps, writes the result, and the frontend serves it once and deletes it. Typical latency: under 1 s for 100 lines, about 1-2 s for several MB.
+- Logs are read fresh from Docker on every load and are **never stored** in the database or written to the collector's log (only container ID, size and line count are logged). Results nobody picked up are deleted after 5 minutes.
+- **All** is capped at `COLLECTOR_LOGS_MAX_MB` (50 MB): bigger logs keep only the newest part and are marked "truncated". The browser can be slow with tens of MB; use **Download .txt** to save what was loaded (also useful before a container is removed, because Docker deletes logs with the container).
+- The collector validates every request (container ID format, allowed line counts); a request cannot make it do anything except read one container's logs. At most 5 requests can wait at a time.
+- Logs can contain secrets: anyone who can open the dashboard can read them. Same caveat as labels: add authentication before exposing the dashboard.
+- Containers with a logging driver that Docker cannot read back (e.g. `none`) show Docker's error message.
+
 ### Prometheus metrics
 
 `GET /metrics` exposes the latest snapshot in the Prometheus text format (no extra dependency; built by `frontend/app/metrics.py`).
@@ -395,7 +411,7 @@ sqlite3 db/data/docker_status.db 'SELECT name, status, cpu_percent, last_seen_at
 
 Implemented safeguards:
 
-- The dashboard is read-only: no container management endpoints; the only `POST` asks the collector for an extra read pass.
+- The dashboard is read-only: no container management endpoints; the only `POST` requests ask the collector for an extra read pass or for a container's logs.
 - Only the collector gets the Docker socket; the frontend has no socket and a read-only database mount.
 - SQLite is a file in a volume, never exposed over the network.
 - Non-root users, read-only root filesystems, all capabilities dropped, `no-new-privileges`, no `privileged: true`.
@@ -405,7 +421,7 @@ Implemented safeguards:
 Still required before exposing the dashboard beyond a trusted environment:
 
 - Add authentication (e.g. a reverse proxy with auth and TLS); the dashboard has none.
-- Labels are displayed in full on the detail and labels pages; if containers carry secrets in labels, they are visible to anyone who can open the dashboard.
+- Labels and container logs are displayed in full; if containers carry secrets in labels or print them to logs, they are visible to anyone who can open the dashboard.
 - Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive; avoid exposing secrets in the UI or logs.
 - Pin and regularly review dependencies and container image versions.
 - Use dependency and static security scanning in CI.
