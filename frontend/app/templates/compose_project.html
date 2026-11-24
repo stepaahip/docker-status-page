@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_macros.html" import copy_command, status_badges, port_list with context %}
+{% set active = "compose" %}
+{% block title %}{{ project.name if project else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/compose">Compose</a> /</p>
+
+{% if not project %}
+  <p class="notice">Compose project <code>{{ project_name }}</code> was not found. Its containers may have been removed.</p>
+{% else %}
+{% set p = project %}
+<h2 class="detail-title">
+  {{ p.name }}
+  <span class="status status-project-{{ p.state }}">{{ p.state }}</span>
+  {% if p.total %}<span class="muted">{{ p.running }}/{{ p.total }} running</span>{% endif %}
+</h2>
+
+{% if p.problems %}
+<p class="notice notice-problem">{{ p.problems }} container{{ "s" if p.problems != 1 }} of this project need{{ "s" if p.problems == 1 }} attention.</p>
+{% endif %}
+
+<div class="cards">
+  <section class="card card-wide">
+    <h3>Project</h3>
+    <dl>
+      <dt>Directory</dt><dd class="mono wrap">{{ p.working_dir or "—" }}</dd>
+      <dt>Compose file{{ "s" if p.config_files | length > 1 }}</dt>
+      <dd class="mono wrap">{% for f in p.config_files %}{{ f }}<br>{% else %}—{% endfor %}</dd>
+      <dt>Networks</dt>
+      <dd>{% for n in p.networks %}<a href="/networks/{{ n | urlencode }}">{{ n }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}</dd>
+      <dt>Volumes</dt>
+      <dd class="mono wrap">{% for v in p.volumes %}<a href="/volumes/{{ v | urlencode }}">{{ v }}</a>{{ ", " if not loop.last }}{% else %}—{% endfor %}</dd>
+      {% if p.compose_version %}<dt>Compose</dt><dd>version {{ p.compose_version }}</dd>{% endif %}
+      {% if p.oneoff %}<dt>One-off</dt><dd>{{ p.oneoff }} container{{ "s" if p.oneoff != 1 }} from <code>docker compose run</code></dd>{% endif %}
+    </dl>
+  </section>
+
+  <section class="card card-wide">
+    <h3>Commands</h3>
+    <dl class="commands">
+      {% for c in p.commands %}<dt>{{ c.title }}</dt><dd>{{ copy_command(c.command) }}</dd>{% endfor %}
+    </dl>
+    <p class="hint">Copy and run on the host yourself; the dashboard is read-only.</p>
+  </section>
+</div>
+
+<section>
+  <h3>Services <span class="muted">{{ p.services | length }}</span></h3>
+  {% if p.services %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Service</th><th>Containers</th><th>Status</th><th>Image</th><th>Ports</th></tr></thead>
+      <tbody>
+        {% for s in p.services %}
+        <tr{% if s.problems %} class="row-problem"{% endif %}>
+          <td class="name">{{ s.name }}</td>
+          <td>
+            {{ s.running }}/{{ s.total }} running
+            <span class="sub">{% for c in s.containers %}<a href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a>{{ ", " if not loop.last }}{% endfor %}</span>
+          </td>
+          <td>{% for c in s.containers %}<div>{{ status_badges(c) }}</div>{% endfor %}</td>
+          <td class="mono image">{{ s.images | join(", ") | breakable }}</td>
+          <td>{% for c in s.containers if c.ports %}{{ port_list(c) }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No containers: the project was taken down; only its volumes remain.</p>{% endif %}
+</section>
+
+{% if p.containers %}
+<section>
+  <h3>Containers <span class="muted">{{ p.containers | length }}</span></h3>
+  {% include "_container_table.html" %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

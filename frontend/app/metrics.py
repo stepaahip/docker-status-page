@@ -134,12 +134,26 @@ def _inventory_families(
     return list(f.values())
 
 
+def _compose_families(projects: Optional[List[Dict[str, Any]]]) -> List[MetricFamily]:
+    """Compose projects (see app/compose.py): totals and per-project container counts."""
+    total = MetricFamily("compose_projects", "Number of Docker Compose projects found by their labels.")
+    containers = MetricFamily("compose_project_containers", "Containers of a Compose project.")
+    running = MetricFamily("compose_project_containers_running", "Running containers of a Compose project.")
+    if projects is not None:
+        total.add({}, len(projects))
+        for p in projects:
+            containers.add({"project": p["name"]}, p["total"])
+            running.add({"project": p["name"]}, p["running"])
+    return [total, containers, running]
+
+
 def render_metrics(
     containers: Optional[List[Dict[str, Any]]],
     now: Optional[float] = None,
     images: Optional[List[Dict[str, Any]]] = None,
     volumes: Optional[List[Dict[str, Any]]] = None,
     host_usage: Optional[Dict[str, Dict[str, Any]]] = None,
+    projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     now = time.time() if now is None else now
     data = containers or []
@@ -212,6 +226,6 @@ def render_metrics(
     lines: List[str] = []
     inventory = _inventory_families(images, volumes, host_usage or {})
     for family in (data_available, last_pass, data_age, by_status, attention_total,
-                   *families.values(), *inventory):
+                   *families.values(), *inventory, *_compose_families(projects)):
         lines.extend(family.render())
     return "\n".join(lines) + "\n"

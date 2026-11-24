@@ -97,7 +97,8 @@ docker-status-page/
 │   │   ├── inventory.py        # Images and volumes: join with containers, filter, sort, remove commands
 │   │   ├── logs.py             # Log request/result files shared with the collector
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
-│   │   ├── routes/             # containers, networks, labels, images, volumes, logs, metrics, refresh, common
+│   │   ├── compose.py          # Docker Compose projects from container/volume labels
+│   │   ├── routes/             # containers, compose, networks, labels, images, volumes, logs, metrics, refresh, common
 │   │   ├── templates/
 │   │   └── static/css/
 │   └── tests/
@@ -150,6 +151,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Dangling images named from their digest or as a likely older build; copyable remove commands for images and volumes.
 - [x] Volume sizes and real image disk usage via `docker system df`, every 5 minutes.
 - [x] Image and volume metrics in `/metrics`, documentation.
+- [x] Docker Compose projects page: projects found by Compose labels, services, state, paths, copyable commands, metrics.
 
 ### In progress / not yet verified
 
@@ -302,6 +304,8 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
 | `/containers/<id>/logs?lines=…` | Container logs on demand (see below) |
+| `/compose?q=…&state=…` | Docker Compose projects: state (running / partial / stopped / down), services, networks, volumes, project directory; search and filters |
+| `/compose/<project>` | Project details: directory and compose file(s), networks, volumes, services with replicas and status, containers, copyable `docker compose` commands |
 | `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
 | `/networks/<name>` | Containers attached to a network |
 | `/labels?q=…` | All label keys and values, each linking to the filtered table; search by key, value or `key=value` |
@@ -358,6 +362,8 @@ sequenceDiagram
 
 **Volumes:** "Unused" means not mounted by any container, running or stopped. *Anonymous* volumes get a random 64-character name from Docker (e.g. for a `VOLUME` line in a Dockerfile or `docker run -v /path` without a name); they are easy to forget and pile up. Sizes are shown per volume and in the summary (with the measurement age), and the table can be sorted by size. Each unused volume has a **Copy** button for its `docker volume rm …` command; the **Unused** filter offers `docker volume prune -a` (all unused volumes, Docker 23+), the **Anonymous** filter `docker volume prune` (unused anonymous volumes only). Removing a volume deletes its data, and the page says so. Container detail pages link mounted volumes to their volume page.
 
+**Compose projects:** Docker has no "stack" object; Compose puts labels on the containers and volumes it creates (`com.docker.compose.project`, `.service`, `.project.working_dir`, `.project.config_files`), and the dashboard groups by them. The compose files are not read, so services that were never created are not shown, and after `docker compose down` a project disappears (if named volumes remain, it is listed as *down*). The project directory and compose file paths are shown in full (owner decision, like bind-mount paths). The project page offers copyable `docker compose -p … ps -a`, `logs`, and, when the compose file path is known, `up -d` and `down` commands; the dashboard never runs them. Container, volume and table rows link to their project.
+
 **"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 
 Dashboard behavior:
@@ -406,6 +412,8 @@ The detail page has **Logs** links (100 / 500 / 1000 lines / All) that open a se
 | `docker_status_volumes`, `_volumes_unused`, `_volumes_anonymous` | Number of volumes |
 | `docker_status_volumes_size_bytes`, `_volumes_unused_size_bytes` | Sums of measured volume sizes |
 | `docker_status_volume_size_bytes{name}` | Measured size of each volume |
+| `docker_status_compose_projects` | Number of Compose projects |
+| `docker_status_compose_project_containers{project}`, `_containers_running{project}` | Containers per Compose project (all / running) |
 | `docker_status_disk_usage_measured_timestamp_seconds` | When sizes were last measured (every `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS`) |
 
 - Per-container series use only `name` and a 12-character `id` as labels; Docker labels are not exported (cardinality and possible secrets).
@@ -423,7 +431,7 @@ scrape_configs:
       - targets: ["127.0.0.1:8000"]
 ```
 
-Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `docker_status_container_needs_attention == 1`, `docker_status_container_health_status{health="unhealthy"} == 1`, `docker_status_images_unused_size_bytes > 20e9` (time to prune), `delta(docker_status_volume_size_bytes[1d]) > 5e9` (a volume grows fast).
+Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `docker_status_container_needs_attention == 1`, `docker_status_container_health_status{health="unhealthy"} == 1`, `docker_status_images_unused_size_bytes > 20e9` (time to prune), `delta(docker_status_volume_size_bytes[1d]) > 5e9` (a volume grows fast), `docker_status_compose_project_containers_running < docker_status_compose_project_containers` (a stack is not fully up).
 
 ### Database
 

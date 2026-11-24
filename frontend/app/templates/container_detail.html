@@ -45,7 +45,7 @@
       {% if c.is_compose %}
       <dt>Compose</dt>
       <dd>
-        project <a href="/?label={{ ('com.docker.compose.project=' ~ c.compose_project) | urlencode }}">{{ c.compose_project }}</a>,
+        project <a href="/compose/{{ c.compose_project | urlencode }}">{{ c.compose_project }}</a>,
         service {{ c.compose_service }}
       </dd>
       {% endif %}

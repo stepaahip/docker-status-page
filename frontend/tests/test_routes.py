@@ -108,7 +108,7 @@ def test_fresh_data_renders_table(db_path, client):
     assert "status-running" in html and "status-exited" in html
     assert "12.3%" in html
     assert "50.0 MiB" in html
-    assert "shop / web" in html
+    assert 'href="/compose/shop">shop</a> / web' in html
     assert "Data is stale" not in html
     assert 'http-equiv="refresh"' in html
 

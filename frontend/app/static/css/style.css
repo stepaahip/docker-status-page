@@ -304,3 +304,19 @@ a.plain:hover { text-decoration: underline; }
 .bulk-command { flex-direction: column; align-items: flex-start; gap: 4px; }
 .bulk-command-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hints { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+/* Compose projects */
+.status-project-running { background: var(--ok-bg); color: var(--ok); }
+.status-project-partial { background: var(--warn-bg); color: var(--warn); }
+.status-project-stopped { background: var(--bad-bg); color: var(--bad); }
+.problem-text { color: var(--bad); }
+.chip-static {
+  display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px;
+  border: 1px solid var(--border); border-radius: 999px; font-size: 12px;
+}
+dl.commands { grid-template-columns: max-content minmax(0, 1fr); align-items: start; }
+/* Whole command visible (wrapped), not cut with an ellipsis */
+dl.commands .copy-cmd { display: flex; width: 100%; align-items: flex-start; }
+dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
+.cmd-word { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.card-wide { grid-column: 1 / -1; }

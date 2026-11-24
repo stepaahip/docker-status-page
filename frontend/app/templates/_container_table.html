@@ -33,7 +33,7 @@
         <td>
           <a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a>
           {% if c.is_compose %}
-          <span class="sub">{{ c.compose_project }} / {{ c.compose_service }}</span>
+          <span class="sub"><a class="plain" href="/compose/{{ c.compose_project | urlencode }}">{{ c.compose_project }}</a> / {{ c.compose_service }}</span>
           {% endif %}
         </td>
         <td>{{ status_badges(c) }}</td>
