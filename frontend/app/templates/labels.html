@@ -2,7 +2,10 @@
 {% set active = "labels" %}
 {% block title %}Labels · Docker Status Page{% endblock %}
 
+{% from "_macros.html" import search_form %}
+
 {% block content %}
+{{ search_form("/labels", query, "Search label key or value (key=value works)…", labels | length, "label") }}
 {% if labels %}
 <div class="table-wrap">
   <table>
@@ -24,6 +27,6 @@
 </div>
 <p class="hint">Click a label or a value to filter the container table.</p>
 {% else %}
-<p class="notice">No labels found.</p>
+<p class="notice">{% if query %}No labels match the search. <a href="/labels">Show all</a>{% else %}No labels found.{% endif %}</p>
 {% endif %}
 {% endblock %}

@@ -5,19 +5,23 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.routes.common import group_networks, load_containers, page_context
+from app.routes.common import group_networks, load_containers, page_context, search_networks
 from app.templating import templates
 
 router = APIRouter(prefix="/networks")
 
 
 @router.get("", response_class=HTMLResponse)
-def network_list(request: Request) -> HTMLResponse:
+def network_list(request: Request, q: str = "") -> HTMLResponse:
     containers = load_containers()
+    networks = group_networks(containers or [])
+    query = q.strip()
+    if query:
+        networks = search_networks(networks, query)
     return templates.TemplateResponse(
         request,
         "networks.html",
-        {**page_context(containers), "networks": group_networks(containers or [])},
+        {**page_context(containers), "networks": networks, "query": query},
     )
 
 

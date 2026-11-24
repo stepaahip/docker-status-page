@@ -69,6 +69,8 @@ body {
   cursor: pointer;
 }
 
+a.button { display: inline-block; text-decoration: none; }
+
 .button:hover:not(:disabled) { border-color: var(--muted); }
 
 .button:disabled { opacity: .55; cursor: progress; }

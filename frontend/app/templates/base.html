@@ -23,6 +23,8 @@
     </div>
     <div class="header-actions">
       <span id="refresh-message" class="refresh-message" role="status"></span>
+      <a class="button" href="/metrics" target="_blank" rel="noopener"
+         title="Prometheus metrics in text format (opens in a new tab)">Metrics ↗</a>
       <button id="refresh-button" class="button" type="button"
               data-pending="{{ 'true' if refresh_pending else 'false' }}"
               {% if refresh_pending %}disabled{% endif %}>
