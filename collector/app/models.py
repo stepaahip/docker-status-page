@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 class ContainerSnapshot:
     id: str
     name: str
-    image: Optional[str]
+    image: Optional[str]      # image name from the container config, e.g. "nginx:1.27"
     status: Optional[str]
     created_at: Optional[str]
     started_at: Optional[str]
@@ -38,7 +38,48 @@ class ContainerSnapshot:
     oom_killed: bool = False              # last stop was caused by the OOM killer
     # Published ports: [{"container_port", "protocol", "host_ip", "host_port"}]
     ports: List[Dict[str, Any]] = field(default_factory=list)
+    # Image ID ("sha256:..."); unlike the name it still matches after a re-tag
+    image_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to a plain dict (useful for JSON / DB)."""
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class ImageSnapshot:
+    """One image on the host (from the image list)."""
+    id: str                       # "sha256:..."
+    tags: List[str]               # empty = dangling (untagged) image
+    digests: List[str]            # e.g. "nginx@sha256:..." for pulled images
+    created_at: Optional[str]     # ISO 8601 UTC
+    size_bytes: Optional[int]
+    labels: Dict[str, str]
+    architecture: Optional[str] = None  # from `docker image inspect`, e.g. amd64
+    os: Optional[str] = None
+
+    @property
+    def dangling(self) -> bool:
+        return not self.tags
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class VolumeSnapshot:
+    """
+    One volume on the host. Its host path (Mountpoint) is deliberately not
+    stored: it is an internal Docker directory (owner decision).
+    """
+    name: str
+    driver: Optional[str]
+    scope: Optional[str]
+    created_at: Optional[str]
+    labels: Dict[str, str]
+    options: Dict[str, str]       # driver options; secret-looking values are masked
+    anonymous: bool               # created by Docker without a name (hash name)
+    compose_project: Optional[str]
+
+    def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

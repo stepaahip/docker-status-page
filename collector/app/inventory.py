@@ -1,0 +1,138 @@
+"""
+Host-level objects: images and volumes.
+
+Both lists come from one cheap API call each. Which containers use an
+image or a volume is not stored here: the dashboard derives it from the
+container rows (image_id, mounts), so the data cannot get out of sync.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from docker.errors import NotFound
+
+from app.models import ImageSnapshot, VolumeSnapshot
+
+logger = logging.getLogger(__name__)
+
+# Placeholders Docker uses for untagged images (older API versions)
+NONE_TAG = "<none>:<none>"
+NONE_DIGEST = "<none>@<none>"
+
+# Anonymous volumes get a random 64-character hex name
+ANONYMOUS_NAME_RE = re.compile(r"^[0-9a-f]{64}$")
+ANONYMOUS_LABEL = "com.docker.volume.anonymous"
+COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
+
+# Driver options can hold credentials, e.g. a CIFS volume with
+# o="addr=nas,username=bob,password=secret". Such values are masked.
+SECRET_WORDS = ("password", "passwd", "pass", "secret", "token", "credential", "key")
+MASK = "***"
+
+# (architecture, os) per image ID
+Platforms = Dict[str, Tuple[Optional[str], Optional[str]]]
+
+
+def _unix_to_iso(value: Any) -> Optional[str]:
+    """Image `Created` is a Unix timestamp; store it like other times (ISO, UTC)."""
+    if not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+
+
+def _positive_int(value: Any) -> Optional[int]:
+    """Docker uses -1 for "not calculated"; keep that as None, not as a size."""
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def _is_secret(name: str) -> bool:
+    name = name.lower()
+    return any(word in name for word in SECRET_WORDS)
+
+
+def mask_options(options: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """
+    Copy driver options, hiding secret-looking values:
+    - whole value when the option name looks secret ({"password": "x"});
+    - single "key=value" parts inside mount options ({"o": "user=a,password=x"}).
+    """
+    result: Dict[str, str] = {}
+    for name, value in (options or {}).items():
+        value = "" if value is None else str(value)
+        if _is_secret(name):
+            result[name] = MASK
+            continue
+        parts = []
+        for part in value.split(","):
+            key, sep, _ = part.partition("=")
+            parts.append(f"{key}={MASK}" if sep and _is_secret(key) else part)
+        result[name] = ",".join(parts)
+    return result
+
+
+def _platform(client: Any, image_id: str) -> Tuple[Optional[str], Optional[str]]:
+    """Architecture and OS need one inspect call per image."""
+    try:
+        attrs = client.api.inspect_image(image_id)
+    except NotFound:
+        return None, None  # removed between the list and the inspect
+    return attrs.get("Architecture"), attrs.get("Os")
+
+
+def collect_images(client: Any, known_platforms: Platforms) -> List[ImageSnapshot]:
+    """
+    All top-level images (`docker image ls`, without intermediate layers).
+
+    `known_platforms` comes from the database. An image ID is a hash of the
+    image content, so its architecture never changes: only new images are
+    inspected, not all of them on every pass.
+    """
+    images: List[ImageSnapshot] = []
+    for row in client.api.images():
+        image_id = row.get("Id")
+        if not image_id:
+            continue
+        if image_id in known_platforms:
+            architecture, os_name = known_platforms[image_id]
+        else:
+            architecture, os_name = _platform(client, image_id)
+        images.append(ImageSnapshot(
+            id=image_id,
+            tags=sorted(t for t in row.get("RepoTags") or [] if t != NONE_TAG),
+            digests=sorted(d for d in row.get("RepoDigests") or [] if d != NONE_DIGEST),
+            created_at=_unix_to_iso(row.get("Created")),
+            size_bytes=_positive_int(row.get("Size")),
+            labels=row.get("Labels") or {},
+            architecture=architecture,
+            os=os_name,
+        ))
+    return images
+
+
+def collect_volumes(client: Any) -> List[VolumeSnapshot]:
+    """All volumes (`docker volume ls`). The host path is not kept."""
+    response = client.api.volumes() or {}
+    for warning in response.get("Warnings") or []:
+        logger.warning("Docker volume list warning: %s", warning)
+
+    volumes: List[VolumeSnapshot] = []
+    for row in response.get("Volumes") or []:
+        name = row.get("Name")
+        if not name:
+            continue
+        labels = row.get("Labels") or {}
+        volumes.append(VolumeSnapshot(
+            name=name,
+            driver=row.get("Driver"),
+            scope=row.get("Scope"),
+            created_at=row.get("CreatedAt") or None,
+            labels=labels,
+            options=mask_options(row.get("Options")),
+            anonymous=ANONYMOUS_LABEL in labels or bool(ANONYMOUS_NAME_RE.match(name)),
+            compose_project=labels.get(COMPOSE_PROJECT_LABEL),
+        ))
+    return volumes
