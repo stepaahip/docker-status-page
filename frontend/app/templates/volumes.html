@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import copy_command, bulk_command %}
+{% set active = "volumes" %}
+{% block title %}Volumes · Docker Status Page{% endblock %}
+
+{% macro th(key, title, cls="") -%}
+  {%- set is_current = sort == key -%}
+  {%- set next_order = ("asc" if order == "desc" else "desc") if is_current else none -%}
+  <th class="{{ cls }}{% if is_current %} sorted{% endif %}"{% if is_current %} aria-sort="{{ 'descending' if order == 'desc' else 'ascending' }}"{% endif %}>
+    <a href="{{ url_with(request, sort=key, order=next_order) }}">{{ title }}{% if is_current %} {{ "↓" if order == "desc" else "↑" }}{% endif %}</a>
+  </th>
+{%- endmacro %}
+
+{% block content %}
+{% if no_volumes %}
+<p class="notice">No volume data yet. It appears after the next collector pass (collector version with volume support).</p>
+{% else %}
+<p class="summary-line">{{ volume_total }} volume{{ "s" if volume_total != 1 }} · unused: {{ unused_total }}</p>
+
+<div class="toolbar">
+  <form class="search" method="get" action="/volumes" role="search">
+    <span class="search-field">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search name, project, label, container…" aria-label="Search volumes">
+      {% if query %}<a class="search-clear" href="{{ url_with(request, q=none) }}" title="Clear search" aria-label="Clear search">×</a>{% endif %}
+    </span>
+    {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+    {% if sort != "name" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <button class="button" type="submit">Search</button>
+  </form>
+  <div class="chips" aria-label="Quick filters">
+    {% for key, title in [("all", "All"), ("used", "In use"), ("unused", "Unused"), ("anonymous", "Anonymous")] %}
+    <a class="chip{% if state == key %} active{% endif %}"
+       href="{{ url_with(request, state=(none if key == 'all' else key)) }}">{{ title }} <span class="muted">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if state == "unused" %}
+{{ bulk_command("Remove all unused volumes on the host:", prune_unused,
+                "Deletes their data permanently. Not only the ones shown: any volume no container uses (Docker 23+).") }}
+{% elif state == "anonymous" %}
+{{ bulk_command("Remove unused anonymous volumes on the host:", prune_anonymous,
+                "Deletes their data permanently. Named volumes and volumes in use are kept.") }}
+{% endif %}
+
+{% if query %}
+<p class="filter">Search: <code>{{ query }}</code> <a href="{{ url_with(request, q=none) }}" aria-label="Remove search">×</a> · {{ volumes | length }} match{{ "es" if volumes | length != 1 }}</p>
+{% endif %}
+
+{% if volumes %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        {{ th("name", "Volume") }}
+        <th>Driver</th>
+        {{ th("created", "Created") }}
+        {{ th("containers", "Containers", "num") }}
+        <th>Remove command</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in volumes %}
+      <tr>
+        <td class="mono">
+          <a class="name" href="/volumes/{{ v.name | urlencode }}" title="{{ v.name }}">{{ v.display_name }}</a>
+          {% if v.anonymous %}<span class="status status-dangling">anonymous</span>{% endif %}
+          {% if v.compose_project %}<span class="sub">compose: {{ v.compose_project }}</span>{% endif %}
+          {% if v.mounts %}<span class="sub">{% for u in v.mounts %}{{ u.container.name }}:{{ u.destination }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+        </td>
+        <td>{{ v.driver or "—" }}</td>
+        <td title="{{ v.created_at or '' }}">{{ v.created_at | age }}</td>
+        <td class="num">
+          {% if v.containers %}{{ v.containers | length }}{% else %}<span class="muted">unused</span>{% endif %}
+        </td>
+        <td>
+          {% if v.remove_command %}{{ copy_command(v.remove_command) }}
+          {% else %}<span class="muted" title="Remove its containers first">in use</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif query or state != "all" %}
+<p class="notice">No volumes match the current filters. <a href="/volumes">Show all</a></p>
+{% else %}
+<p class="notice">No volumes on this host.</p>
+{% endif %}
+
+<p class="hint">
+  "Unused" = not mounted by any container (running or stopped). Anonymous volumes are created by Docker
+  without a name, e.g. for a <code>VOLUME</code> in a Dockerfile. Removing a volume deletes its data permanently.
+  The dashboard is read-only: it only shows commands to copy and run on the host yourself.
+</p>
+{% endif %}
+{% endblock %}

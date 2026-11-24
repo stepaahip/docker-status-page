@@ -1,10 +1,10 @@
 """
-Images (and later volumes) for the dashboard: pure helpers that join them
-with the container rows, then filter, search and sort. No database access
-here, so everything is easy to unit test.
+Images and volumes for the dashboard: pure helpers that join them with the
+container rows, then filter, search and sort. No database access here, so
+everything is easy to unit test.
 
 "In use" means used by any container, running or stopped: Docker will not
-remove such an image with `docker image prune -a` either.
+remove such an image or volume with `prune` either.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import shlex
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.routes.common import words_match
+from app.templating import parse_time
 
 Image = Dict[str, Any]
 Container = Dict[str, Any]
@@ -158,3 +159,95 @@ def sort_images(images: List[Image], key: str, descending: bool) -> List[Image]:
 
 def total_size(images: List[Image]) -> int:
     return sum(i.get("size_bytes") or 0 for i in images)
+
+
+
+# --- Volumes ---------------------------------------------------------------
+
+Volume = Dict[str, Any]
+
+VOLUME_FILTERS = ("all", "used", "unused", "anonymous")
+VOLUME_SORT_KEYS = ("name", "created", "containers")
+VOLUMES_DESCENDING_BY_DEFAULT = {"created", "containers"}
+
+# `-a` (Docker 23+): all unused volumes; without it only anonymous ones
+PRUNE_UNUSED_VOLUMES = "docker volume prune -a"
+PRUNE_ANONYMOUS_VOLUMES = "docker volume prune"
+
+
+def attach_volume_usage(volumes: List[Volume], containers: List[Container]) -> List[Volume]:
+    """
+    Return copies of the volumes with extra keys:
+    `mounts` ([{"container", "destination", "read_only"}] sorted by container
+    name), `containers` (unique containers), `display_name` (anonymous
+    volumes get a short hash), `remove_command` (None while in use).
+    """
+    usage: Dict[str, List[Dict[str, Any]]] = {}
+    for c in containers:
+        for m in c.get("mounts", []):
+            if m.get("type") == "volume" and m.get("name"):
+                usage.setdefault(m["name"], []).append({
+                    "container": c,
+                    "destination": m.get("destination"),
+                    "read_only": bool(m.get("read_only")),
+                })
+
+    result = []
+    for volume in volumes:
+        mounts = sorted(usage.get(volume["name"], []), key=lambda u: u["container"]["name"])
+        unique = {u["container"]["id"]: u["container"] for u in mounts}
+        name = volume["name"]
+        result.append({
+            **volume,
+            "mounts": mounts,
+            "containers": sorted(unique.values(), key=lambda c: c["name"]),
+            "display_name": name[:12] if volume["anonymous"] and len(name) == 64 else name,
+            "remove_command": None if mounts else f"docker volume rm {shlex.quote(name)}",
+        })
+    return result
+
+
+def find_volume(volumes: List[Volume], name: str) -> Optional[Volume]:
+    return next((v for v in volumes if v["name"] == name), None)
+
+
+def filter_volumes(volumes: List[Volume], state: str) -> List[Volume]:
+    if state == "used":
+        return [v for v in volumes if v["containers"]]
+    if state == "unused":
+        return [v for v in volumes if not v["containers"]]
+    if state == "anonymous":
+        return [v for v in volumes if v["anonymous"]]
+    return volumes
+
+
+def volume_counts(volumes: List[Volume]) -> Dict[str, int]:
+    return {s: len(filter_volumes(volumes, s)) for s in VOLUME_FILTERS}
+
+
+def matches_volume(volume: Volume, query: str) -> bool:
+    """Search in name, driver, Compose project, labels, options, containers and mount paths."""
+    parts = [volume["name"], volume.get("driver") or "", volume.get("compose_project") or ""]
+    for key, value in volume["labels"].items():
+        parts += [key, value, f"{key}={value}"]
+    for key, value in volume["options"].items():
+        parts += [key, value]
+    for u in volume["mounts"]:
+        parts += [u["container"]["name"], u["destination"] or ""]
+    return words_match("\n".join(parts), query)
+
+
+def sort_volumes(volumes: List[Volume], key: str, descending: bool) -> List[Volume]:
+    """Sort by a column; named volumes before anonymous ones by name; None last."""
+    def value(v: Volume) -> Any:
+        if key == "created":
+            # Volume times carry the host's UTC offset: compare real moments, not text
+            return parse_time(v.get("created_at"))
+        if key == "containers":
+            return len(v["containers"])
+        return (v["anonymous"], v["name"].lower())
+
+    known = [v for v in volumes if value(v) is not None]
+    unknown = [v for v in volumes if value(v) is None]
+    known.sort(key=value, reverse=descending)
+    return known + sorted(unknown, key=lambda v: v["name"])
