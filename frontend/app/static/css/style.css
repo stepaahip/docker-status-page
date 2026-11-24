@@ -225,9 +225,19 @@ td.ports a, p.ports a { white-space: nowrap; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
 
 .search { display: flex; gap: 8px; flex: 1 1 320px; max-width: 560px; }
+/* The input sits in a wrapper so the clear link can be placed inside it */
+.search-field { position: relative; flex: 1; display: flex; min-width: 0; }
+.search-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; line-height: 20px; text-align: center;
+  border-radius: 50%; color: var(--muted); text-decoration: none; font-size: 16px;
+}
+.search-clear:hover { background: var(--border); color: var(--text); }
+/* Hide the browser's own clear icon: it only empties the field and does not reload results */
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .search input {
   flex: 1; min-width: 0;
-  padding: 7px 10px;
+  padding: 7px 30px 7px 10px;
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit;
 }

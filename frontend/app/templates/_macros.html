@@ -15,7 +15,10 @@
 {% macro search_form(action, query, placeholder, found, noun) -%}
 <div class="toolbar">
   <form class="search" method="get" action="{{ action }}" role="search">
-    <input type="search" name="q" value="{{ query }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+    <span class="search-field">
+      <input type="search" name="q" value="{{ query }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+      {% if query %}<a class="search-clear" href="{{ action }}" title="Clear search" aria-label="Clear search">×</a>{% endif %}
+    </span>
     <button class="button" type="submit">Search</button>
   </form>
 </div>

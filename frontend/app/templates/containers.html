@@ -15,8 +15,11 @@
 
 <div class="toolbar">
   <form class="search" method="get" action="/" role="search">
-    <input type="search" name="q" value="{{ query }}" placeholder="Search name, image, label, network, port…"
-           aria-label="Search containers">
+    <span class="search-field">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search name, image, label, network, port…"
+             aria-label="Search containers">
+      {% if query %}<a class="search-clear" href="{{ url_with(request, q=none) }}" title="Clear search" aria-label="Clear search">×</a>{% endif %}
+    </span>
     {# Keep the other filters when searching #}
     {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
     {% if label_raw %}<input type="hidden" name="label" value="{{ label_raw }}">{% endif %}
