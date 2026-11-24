@@ -144,15 +144,14 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Prometheus `/metrics` endpoint (format checked against the exposition format rules in tests and on live output).
 - [x] Search on the Networks and Labels pages (with a clear button); Metrics button in the header.
 - [x] Container logs on demand (last 100 / 500 / 1000 lines or all, capped at 50 MB) in a separate tab.
+- [x] Collect images and volumes (new `images` and `volumes` tables, `image_id` for containers).
+- [x] Images pages (list, details, filters, links from containers).
+- [x] Volumes pages (list, details, filters, links from mounts).
+- [x] Dangling images named from their digest or as a likely older build; copyable remove commands for images and volumes.
+- [x] Volume sizes and real image disk usage via `docker system df`, every 5 minutes.
+- [x] Image and volume metrics in `/metrics`, documentation.
 
 ### In progress / not yet verified
-
-- [x] E1: collect images and volumes (new `images` and `volumes` tables, `image_id` for containers).
-- [x] E2: Images pages (list, details, filters, links from containers).
-- [x] E3: Volumes pages (list, details, filters, links from mounts).
-- [x] Dangling images named from their digest or as a likely older build; copyable remove commands for images and volumes.
-- [x] E4: Volume sizes and real image disk usage via `docker system df`, every 5 minutes.
-- [ ] E5: Image and volume metrics in `/metrics`, documentation.
 
 
 ## Collected data
@@ -401,8 +400,16 @@ The detail page has **Logs** links (100 / 500 / 1000 lines / All) that open a se
 | `docker_status_container_disk_rw_bytes`, `_disk_root_fs_bytes` | Disk usage (if collected) |
 | `docker_status_container_restart_count`, `_exit_code` | State details |
 | `docker_status_container_started_timestamp_seconds`, `_created_timestamp_seconds` | Lifecycle times |
+| `docker_status_images`, `_images_unused`, `_images_dangling` | Number of images (all / not used by any container / untagged) |
+| `docker_status_images_size_bytes`, `_images_unused_size_bytes`, `_images_dangling_size_bytes` | Sums of image sizes (shared layers counted per image) |
+| `docker_status_images_disk_usage_bytes` | Real disk usage of all images, shared layers counted once (`docker system df`) |
+| `docker_status_volumes`, `_volumes_unused`, `_volumes_anonymous` | Number of volumes |
+| `docker_status_volumes_size_bytes`, `_volumes_unused_size_bytes` | Sums of measured volume sizes |
+| `docker_status_volume_size_bytes{name}` | Measured size of each volume |
+| `docker_status_disk_usage_measured_timestamp_seconds` | When sizes were last measured (every `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS`) |
 
 - Per-container series use only `name` and a 12-character `id` as labels; Docker labels are not exported (cardinality and possible secrets).
+- Images are exported only as totals (tags change often); volumes also get one size series per volume name, so a growing volume can be alerted on.
 - Unknown values (e.g. CPU of a stopped container) are omitted, not reported as `0`.
 - Metrics are built from the database on every request, so they are as fresh as the last collector pass (every `COLLECTOR_INTERVAL_SECONDS`, default 30 s, or after a manual Refresh). A scrape interval equal to `COLLECTOR_INTERVAL_SECONDS` is enough.
 
@@ -416,7 +423,7 @@ scrape_configs:
       - targets: ["127.0.0.1:8000"]
 ```
 
-Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `docker_status_container_needs_attention == 1`, `docker_status_container_health_status{health="unhealthy"} == 1`.
+Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `docker_status_container_needs_attention == 1`, `docker_status_container_health_status{health="unhealthy"} == 1`, `docker_status_images_unused_size_bytes > 20e9` (time to prune), `delta(docker_status_volume_size_bytes[1d]) > 5e9` (a volume grows fast).
 
 ### Database
 
