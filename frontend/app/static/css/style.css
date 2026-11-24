@@ -133,6 +133,8 @@ td.image { white-space: normal; min-width: 160px; }
 .status-running { background: var(--ok-bg); color: var(--ok); }
 .status-exited, .status-dead { background: var(--bad-bg); color: var(--bad); }
 .status-paused, .status-restarting, .status-removing { background: var(--warn-bg); color: var(--warn); }
+/* Images: untagged leftovers, usually safe to prune */
+.status-dangling { background: var(--warn-bg); color: var(--warn); margin-left: 6px; }
 
 /* --- Navigation and detail pages --- */
 
@@ -272,3 +274,8 @@ th.sorted { color: var(--text); }
   white-space: pre;
 }
 .logs-output.wrap-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Images and volumes */
+.summary-line { margin: 0 0 12px; color: var(--muted); }
+a.plain { text-decoration: none; }
+a.plain:hover { text-decoration: underline; }

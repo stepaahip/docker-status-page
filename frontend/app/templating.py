@@ -41,7 +41,7 @@ def parse_time(value: Optional[str]) -> Optional[datetime]:
 
 
 def humanize_age(value: Optional[str], now: Optional[datetime] = None) -> str:
-    """'2026-11-23T10:00:00Z' -> '3h 12m ago' style text."""
+    """'2026-11-23T10:00:00Z' -> '3h 12m ago' style text ('4y 2mo ago' for old dates)."""
     moment = parse_time(value)
     if moment is None:
         return "—"
@@ -56,7 +56,14 @@ def humanize_age(value: Optional[str], now: Optional[datetime] = None) -> str:
     if hours < 24:
         return f"{hours}h {minutes}m ago"
     days, hours = divmod(hours, 24)
-    return f"{days}d {hours}h ago"
+    if days < 30:
+        return f"{days}d {hours}h ago"
+    # Old images: hours no longer matter, approximate months/years are easier to read
+    if days < 365:
+        return f"{days // 30} mo ago"
+    years, rest = divmod(days, 365)
+    months = rest // 30
+    return f"{years}y {months}mo ago" if months else f"{years}y ago"
 
 
 def format_bytes(value: Optional[int]) -> str:
