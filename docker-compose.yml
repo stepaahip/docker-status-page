@@ -13,6 +13,7 @@ services:
       COLLECTOR_MAX_WORKERS: ${COLLECTOR_MAX_WORKERS:-8}
       COLLECTOR_LOG_LEVEL: ${COLLECTOR_LOG_LEVEL:-INFO}
       COLLECTOR_COLLECT_SIZE: ${COLLECTOR_COLLECT_SIZE:-true}
+      COLLECTOR_LOGS_MAX_MB: ${COLLECTOR_LOGS_MAX_MB:-50}
     # Membership in the socket's group gives the non-root user Docker API access
     group_add:
       - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
@@ -49,7 +50,7 @@ services:
       - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8000}:8000"
     volumes:
       - data:/data:ro        # database: read-only
-      - trigger:/trigger     # only for refresh.request files
+      - trigger:/trigger     # only for refresh and logs request files
     read_only: true
     tmpfs:
       - /tmp

@@ -13,6 +13,7 @@ DEFAULT_TRIGGER_DIR = PROJECT_ROOT / "db" / "trigger"
 DEFAULT_INTERVAL_SECONDS = 30
 DEFAULT_MAX_WORKERS = 8
 DEFAULT_LOG_LEVEL = "INFO"
+DEFAULT_LOGS_MAX_MB = 50
 
 
 def get_db_path() -> Path:
@@ -76,3 +77,11 @@ def get_collect_size() -> bool:
     if raw in {"0", "false", "no", "off"}:
         return False
     raise ValueError(f"COLLECTOR_COLLECT_SIZE must be true or false, got {raw!r}")
+
+
+def get_logs_max_bytes() -> int:
+    """
+    Size cap for container logs requested from the dashboard
+    (COLLECTOR_LOGS_MAX_MB, default 50). Bigger logs keep only the newest part.
+    """
+    return _get_positive_int("COLLECTOR_LOGS_MAX_MB", DEFAULT_LOGS_MAX_MB) * 1024 * 1024

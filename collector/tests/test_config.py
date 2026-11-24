@@ -53,3 +53,10 @@ def test_collect_size_invalid(monkeypatch):
     monkeypatch.setenv("COLLECTOR_COLLECT_SIZE", "maybe")
     with pytest.raises(ValueError, match="COLLECTOR_COLLECT_SIZE"):
         config.get_collect_size()
+
+
+def test_logs_max_bytes(monkeypatch):
+    monkeypatch.delenv("COLLECTOR_LOGS_MAX_MB", raising=False)
+    assert config.get_logs_max_bytes() == 50 * 1024 * 1024
+    monkeypatch.setenv("COLLECTOR_LOGS_MAX_MB", "5")
+    assert config.get_logs_max_bytes() == 5 * 1024 * 1024

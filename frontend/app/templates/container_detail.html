@@ -17,6 +17,14 @@
   {{ c.name }} {{ status_badges(c) }}
 </h2>
 
+{# Logs are loaded only on click, in a separate tab #}
+<p class="log-links">
+  Logs (new tab):
+  {% for n in ["100", "500", "1000", "all"] %}
+  <a class="chip" href="/containers/{{ c.id | urlencode }}/logs?lines={{ n }}" target="_blank" rel="noopener">{{ "All" if n == "all" else n ~ " lines" }}</a>
+  {% endfor %}
+</p>
+
 {% set reasons = attention_reasons(c) %}
 {% if reasons %}
 <p class="notice notice-problem">Needs attention: {{ reasons | join("; ") }}</p>
