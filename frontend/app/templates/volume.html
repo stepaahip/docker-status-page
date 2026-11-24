@@ -25,7 +25,7 @@
       <dt>Scope</dt><dd>{{ v.scope or "—" }}</dd>
       <dt>Size</dt><dd>{{ v.size_bytes | bytes }}{% if v.size_measured_at %} <span class="muted" title="{{ v.size_measured_at }}">(measured {{ v.size_measured_at | age }})</span>{% endif %}</dd>
       <dt>Created</dt><dd title="{{ v.created_at or '' }}">{{ v.created_at | age }}</dd>
-      {% if v.compose_project %}<dt>Compose</dt><dd>project {{ v.compose_project }}</dd>{% endif %}
+      {% if v.compose_project %}<dt>Compose</dt><dd>project <a href="/compose/{{ v.compose_project | urlencode }}">{{ v.compose_project }}</a></dd>{% endif %}
       <dt>Remove</dt>
       <dd>{% if v.remove_command %}{{ copy_command(v.remove_command) }}
           <span class="sub">deletes the data permanently</span>

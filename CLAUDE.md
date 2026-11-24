@@ -60,7 +60,8 @@ cd collector && python3 -m pytest tests/
 - Treat labels, env-derived metadata and mount paths as potentially sensitive:
   never log them. Owner decision: labels and bind-mount host paths ARE rendered in
   full on the detail and labels pages (localhost-only dashboard, no auth yet); the
-  main table does not show labels. Revisit before exposing the dashboard.
+  main table does not show labels. Compose project directory and compose file paths are
+  shown in full too (owner decision). Revisit before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
 
 ## Data accuracy notes
