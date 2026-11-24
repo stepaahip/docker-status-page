@@ -30,7 +30,8 @@ CREATE TABLE containers (
 IMAGES_SCHEMA = """
 CREATE TABLE IF NOT EXISTS images (
     id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, created_at TEXT,
-    size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, last_seen_at TEXT NOT NULL
+    size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, last_seen_at TEXT NOT NULL,
+    command TEXT, working_dir TEXT
 )
 """
 

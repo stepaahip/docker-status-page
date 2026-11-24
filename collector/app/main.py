@@ -96,7 +96,7 @@ def run_once(
     sizes = fetch_container_sizes(client) if collect_size else {}
 
     # Images and volumes: one list call each (plus an inspect for new images)
-    images = collect_images(client, db.fetch_image_platforms(conn))
+    images = collect_images(client, db.fetch_image_details(conn))
     volumes = collect_volumes(client)
 
     saved = failed = 0

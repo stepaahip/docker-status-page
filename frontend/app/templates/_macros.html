@@ -29,3 +29,18 @@
 </p>
 {% endif %}
 {%- endmacro %}
+
+{# A shell command shown as text with a button that copies it (static/js/copy.js).
+   The dashboard never runs it: the user decides and runs it on the host. #}
+{% macro copy_command(command) -%}
+<span class="copy-cmd"><code title="{{ command }}">{{ command }}</code><button type="button" class="copy-button" data-copy="{{ command }}" title="Copy the command to the clipboard">Copy</button></span>
+{%- endmacro %}
+
+{# Bulk remove command for the active quick filter, shown right under the filter chips #}
+{% macro bulk_command(text, command, warning="") -%}
+<div class="bulk-command" role="note">
+  <span>{{ text }}</span>
+  {{ copy_command(command) }}
+  {% if warning %}<span class="muted">{{ warning }}</span>{% endif %}
+</div>
+{%- endmacro %}

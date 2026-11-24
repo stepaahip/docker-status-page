@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shlex
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -33,8 +34,10 @@ COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 SECRET_WORDS = ("password", "passwd", "pass", "secret", "token", "credential", "key")
 MASK = "***"
 
-# (architecture, os) per image ID
-Platforms = Dict[str, Tuple[Optional[str], Optional[str]]]
+# Details that need `docker image inspect`, per image ID:
+# (architecture, os, command, working_dir). They never change for an image ID.
+ImageDetails = Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]
+KnownDetails = Dict[str, ImageDetails]
 
 
 def _unix_to_iso(value: Any) -> Optional[str]:
@@ -74,32 +77,43 @@ def mask_options(options: Optional[Dict[str, Any]]) -> Dict[str, str]:
     return result
 
 
-def _platform(client: Any, image_id: str) -> Tuple[Optional[str], Optional[str]]:
-    """Architecture and OS need one inspect call per image."""
+def _as_list(value: Any) -> List[str]:
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return [str(value)] if value else []
+
+
+def _inspect_details(client: Any, image_id: str) -> ImageDetails:
+    """Architecture, OS, command and working dir: one inspect call per image."""
     try:
         attrs = client.api.inspect_image(image_id)
     except NotFound:
-        return None, None  # removed between the list and the inspect
-    return attrs.get("Architecture"), attrs.get("Os")
+        return None, None, None, None  # removed between the list and the inspect
+    config = attrs.get("Config") or {}
+    command = _as_list(config.get("Entrypoint")) + _as_list(config.get("Cmd"))
+    return (
+        attrs.get("Architecture"),
+        attrs.get("Os"),
+        shlex.join(command),              # "" if the image has no command
+        config.get("WorkingDir") or "",
+    )
 
 
-def collect_images(client: Any, known_platforms: Platforms) -> List[ImageSnapshot]:
+def collect_images(client: Any, known: KnownDetails) -> List[ImageSnapshot]:
     """
     All top-level images (`docker image ls`, without intermediate layers).
 
-    `known_platforms` comes from the database. An image ID is a hash of the
-    image content, so its architecture never changes: only new images are
-    inspected, not all of them on every pass.
+    `known` comes from the database. An image ID is a hash of the image
+    content, so these details never change: only new images are inspected,
+    not all of them on every pass.
     """
     images: List[ImageSnapshot] = []
     for row in client.api.images():
         image_id = row.get("Id")
         if not image_id:
             continue
-        if image_id in known_platforms:
-            architecture, os_name = known_platforms[image_id]
-        else:
-            architecture, os_name = _platform(client, image_id)
+        details = known.get(image_id) or _inspect_details(client, image_id)
+        architecture, os_name, command, working_dir = details
         images.append(ImageSnapshot(
             id=image_id,
             tags=sorted(t for t in row.get("RepoTags") or [] if t != NONE_TAG),
@@ -109,6 +123,8 @@ def collect_images(client: Any, known_platforms: Platforms) -> List[ImageSnapsho
             labels=row.get("Labels") or {},
             architecture=architecture,
             os=os_name,
+            command=command,
+            working_dir=working_dir,
         ))
     return images
 
