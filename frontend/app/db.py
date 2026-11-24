@@ -94,3 +94,22 @@ def fetch_images(db_path: Path) -> Optional[List[Dict[str, Any]]]:
             item[key] = json.loads(item[key])
         result.append(item)
     return result
+
+
+def fetch_volumes(db_path: Path) -> Optional[List[Dict[str, Any]]]:
+    """All volume rows, or None if the collector has not created the table yet."""
+    rows = _fetch_rows(
+        db_path,
+        "SELECT name, driver, scope, created_at, labels, options, anonymous, compose_project, "
+        "last_seen_at FROM volumes",
+    )
+    if rows is None:
+        return None
+    result = []
+    for r in rows:
+        item = dict(r)
+        item["labels"] = json.loads(item["labels"])
+        item["options"] = json.loads(item["options"])
+        item["anonymous"] = bool(item["anonymous"])
+        result.append(item)
+    return result

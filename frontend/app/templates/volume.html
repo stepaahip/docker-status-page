@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import copy_command %}
+{% set active = "volumes" %}
+{% block title %}{{ volume.display_name if volume else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/volumes">Volumes</a> /</p>
+
+{% if not volume %}
+  <p class="notice">Volume <code>{{ volume_name }}</code> was not found. It may have been removed.</p>
+{% else %}
+{% set v = volume %}
+<h2 class="detail-title">
+  <span class="mono">{{ v.display_name }}</span>
+  {% if v.anonymous %}<span class="status status-dangling">anonymous</span>{% endif %}
+  {% if not v.containers %}<span class="status">unused</span>{% endif %}
+</h2>
+
+<div class="cards">
+  <section class="card">
+    <h3>Overview</h3>
+    <dl>
+      <dt>Name</dt><dd class="mono wrap">{{ v.name }}</dd>
+      <dt>Driver</dt><dd>{{ v.driver or "—" }}</dd>
+      <dt>Scope</dt><dd>{{ v.scope or "—" }}</dd>
+      <dt>Created</dt><dd title="{{ v.created_at or '' }}">{{ v.created_at | age }}</dd>
+      {% if v.compose_project %}<dt>Compose</dt><dd>project {{ v.compose_project }}</dd>{% endif %}
+      <dt>Remove</dt>
+      <dd>{% if v.remove_command %}{{ copy_command(v.remove_command) }}
+          <span class="sub">deletes the data permanently</span>
+          {% else %}<span class="muted">in use: remove its containers first</span>{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h3>Driver options</h3>
+    {% if v.options %}
+    <dl>
+      {% for key, value in v.options | dictsort %}<dt class="mono">{{ key }}</dt><dd class="mono wrap">{{ value }}</dd>{% endfor %}
+    </dl>
+    <p class="hint">Values that look like credentials are masked as <code>***</code> by the collector.</p>
+    {% else %}<p class="muted">No driver options.</p>{% endif %}
+  </section>
+</div>
+
+<section>
+  <h3>Mounted by <span class="muted">{{ v.containers | length }}</span></h3>
+  {% if v.mounts %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Container</th><th>Status</th><th>Destination</th><th>Mode</th></tr></thead>
+      <tbody>
+        {% for u in v.mounts %}
+        <tr>
+          <td><a class="name" href="/containers/{{ u.container.id | urlencode }}">{{ u.container.name }}</a></td>
+          <td><span class="status status-{{ u.container.status }}">{{ u.container.status }}</span></td>
+          <td class="mono">{{ u.destination or "—" }}</td>
+          <td>{{ "read-only" if u.read_only else "read-write" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No container mounts this volume.</p>{% endif %}
+</section>
+
+<section>
+  <h3>Labels</h3>
+  {% if v.labels %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Key</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for key, value in v.labels | dictsort %}
+        <tr><td class="mono">{{ key }}</td><td class="mono wrap">{% if value == "" %}<span class="muted">(empty)</span>{% else %}{{ value }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No labels.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
