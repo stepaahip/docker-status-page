@@ -1,9 +1,10 @@
 """
 All SQLite access for the collector.
 
-Storage model: one row per container ID holding its latest snapshot.
-Every collector run writes rows with the same `last_seen_at` timestamp;
-rows that were not refreshed in a run belong to removed containers.
+Storage model: one row per container ID (and per image ID, per volume name)
+holding its latest snapshot. Every collector run writes rows with the same
+`last_seen_at` timestamp; rows that were not refreshed in a run belong to
+objects removed from Docker.
 """
 
 from __future__ import annotations
@@ -11,9 +12,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
-from app.models import ContainerSnapshot
+from app.models import ContainerSnapshot, ImageSnapshot, VolumeSnapshot
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS containers (
@@ -41,7 +42,36 @@ CREATE TABLE IF NOT EXISTS containers (
     finished_at     TEXT,
     restart_count   INTEGER NOT NULL DEFAULT 0,
     oom_killed      INTEGER NOT NULL DEFAULT 0,
-    ports           TEXT NOT NULL DEFAULT '[]'   -- JSON array
+    ports           TEXT NOT NULL DEFAULT '[]',  -- JSON array
+    image_id        TEXT             -- "sha256:...", links to images.id
+)
+"""
+
+IMAGES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS images (
+    id            TEXT PRIMARY KEY,  -- "sha256:..."
+    tags          TEXT NOT NULL,     -- JSON array, empty = dangling
+    digests       TEXT NOT NULL,     -- JSON array
+    created_at    TEXT,
+    size_bytes    INTEGER,
+    labels        TEXT NOT NULL,     -- JSON object
+    architecture  TEXT,
+    os            TEXT,
+    last_seen_at  TEXT NOT NULL
+)
+"""
+
+VOLUMES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS volumes (
+    name             TEXT PRIMARY KEY,
+    driver           TEXT,
+    scope            TEXT,
+    created_at       TEXT,
+    labels           TEXT NOT NULL,     -- JSON object
+    options          TEXT NOT NULL,     -- JSON object, secrets masked
+    anonymous        INTEGER NOT NULL,
+    compose_project  TEXT,
+    last_seen_at     TEXT NOT NULL
 )
 """
 
@@ -57,6 +87,7 @@ ADDED_COLUMNS = {
     "restart_count": "ALTER TABLE containers ADD COLUMN restart_count INTEGER NOT NULL DEFAULT 0",
     "oom_killed": "ALTER TABLE containers ADD COLUMN oom_killed INTEGER NOT NULL DEFAULT 0",
     "ports": "ALTER TABLE containers ADD COLUMN ports TEXT NOT NULL DEFAULT '[]'",
+    "image_id": "ALTER TABLE containers ADD COLUMN image_id TEXT",
 }
 
 UPSERT = """
@@ -65,13 +96,13 @@ INSERT INTO containers (
     labels, networks, is_compose, compose_project, compose_service,
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at,
     mounts, size_rw_bytes, size_root_fs_bytes,
-    health, exit_code, finished_at, restart_count, oom_killed, ports
+    health, exit_code, finished_at, restart_count, oom_killed, ports, image_id
 ) VALUES (
     :id, :name, :image, :status, :created_at, :started_at,
     :labels, :networks, :is_compose, :compose_project, :compose_service,
     :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at,
     :mounts, :size_rw_bytes, :size_root_fs_bytes,
-    :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports
+    :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports, :image_id
 )
 ON CONFLICT(id) DO UPDATE SET
     name            = excluded.name,
@@ -97,8 +128,44 @@ ON CONFLICT(id) DO UPDATE SET
     finished_at     = excluded.finished_at,
     restart_count   = excluded.restart_count,
     oom_killed      = excluded.oom_killed,
-    ports           = excluded.ports
+    ports           = excluded.ports,
+    image_id        = excluded.image_id
 """
+
+UPSERT_IMAGE = """
+INSERT INTO images (id, tags, digests, created_at, size_bytes, labels, architecture, os, last_seen_at)
+VALUES (:id, :tags, :digests, :created_at, :size_bytes, :labels, :architecture, :os, :last_seen_at)
+ON CONFLICT(id) DO UPDATE SET
+    tags         = excluded.tags,
+    digests      = excluded.digests,
+    created_at   = excluded.created_at,
+    size_bytes   = excluded.size_bytes,
+    labels       = excluded.labels,
+    architecture = excluded.architecture,
+    os           = excluded.os,
+    last_seen_at = excluded.last_seen_at
+"""
+
+UPSERT_VOLUME = """
+INSERT INTO volumes (name, driver, scope, created_at, labels, options, anonymous, compose_project, last_seen_at)
+VALUES (:name, :driver, :scope, :created_at, :labels, :options, :anonymous, :compose_project, :last_seen_at)
+ON CONFLICT(name) DO UPDATE SET
+    driver          = excluded.driver,
+    scope           = excluded.scope,
+    created_at      = excluded.created_at,
+    labels          = excluded.labels,
+    options         = excluded.options,
+    anonymous       = excluded.anonymous,
+    compose_project = excluded.compose_project,
+    last_seen_at    = excluded.last_seen_at
+"""
+
+# One constant statement per table: table names cannot be query parameters
+DELETE_MISSING = {
+    "containers": "DELETE FROM containers WHERE last_seen_at < ?",
+    "images": "DELETE FROM images WHERE last_seen_at < ?",
+    "volumes": "DELETE FROM volumes WHERE last_seen_at < ?",
+}
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
@@ -111,10 +178,12 @@ def connect(db_path: Path) -> sqlite3.Connection:
 
 def init_schema(conn: sqlite3.Connection) -> None:
     """
-    Create the table if it does not exist and add columns introduced in
+    Create the tables if they do not exist and add columns introduced in
     later versions. Safe to call on every start.
     """
     conn.execute(SCHEMA)
+    conn.execute(IMAGES_SCHEMA)
+    conn.execute(VOLUMES_SCHEMA)
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(containers)")}
     for column, statement in ADDED_COLUMNS.items():
         if column not in existing:
@@ -146,16 +215,62 @@ def mark_seen(conn: sqlite3.Connection, container_id: str, seen_at: str) -> None
     )
 
 
-def delete_missing(conn: sqlite3.Connection, run_started_at: str) -> int:
+def delete_missing(conn: sqlite3.Connection, run_started_at: str, table: str = "containers") -> int:
     """
-    Delete rows not refreshed during the current run (containers removed
+    Delete rows not refreshed during the current run (objects removed
     from Docker). Returns the number of deleted rows.
     """
-    cursor = conn.execute(
-        "DELETE FROM containers WHERE last_seen_at < ?",
-        (run_started_at,),
-    )
+    cursor = conn.execute(DELETE_MISSING[table], (run_started_at,))
     return cursor.rowcount
+
+
+def upsert_image(conn: sqlite3.Connection, image: ImageSnapshot, seen_at: str) -> None:
+    row = image.to_dict()
+    row["tags"] = json.dumps(row["tags"])
+    row["digests"] = json.dumps(row["digests"])
+    row["labels"] = json.dumps(row["labels"], sort_keys=True)
+    row["last_seen_at"] = seen_at
+    conn.execute(UPSERT_IMAGE, row)
+
+
+def upsert_volume(conn: sqlite3.Connection, volume: VolumeSnapshot, seen_at: str) -> None:
+    row = volume.to_dict()
+    row["labels"] = json.dumps(row["labels"], sort_keys=True)
+    row["options"] = json.dumps(row["options"], sort_keys=True)
+    row["anonymous"] = int(row["anonymous"])
+    row["last_seen_at"] = seen_at
+    conn.execute(UPSERT_VOLUME, row)
+
+
+def fetch_image_platforms(conn: sqlite3.Connection) -> Dict[str, Tuple[Optional[str], Optional[str]]]:
+    """(architecture, os) of already known images, so they are not inspected again."""
+    rows = conn.execute(
+        "SELECT id, architecture, os FROM images WHERE architecture IS NOT NULL"
+    ).fetchall()
+    return {r["id"]: (r["architecture"], r["os"]) for r in rows}
+
+
+def fetch_images(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM images ORDER BY id").fetchall()
+    result = []
+    for r in rows:
+        item = dict(r)
+        for key in ("tags", "digests", "labels"):
+            item[key] = json.loads(item[key])
+        result.append(item)
+    return result
+
+
+def fetch_volumes(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM volumes ORDER BY name").fetchall()
+    result = []
+    for r in rows:
+        item = dict(r)
+        item["labels"] = json.loads(item["labels"])
+        item["options"] = json.loads(item["options"])
+        item["anonymous"] = bool(item["anonymous"])
+        result.append(item)
+    return result
 
 
 def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:

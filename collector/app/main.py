@@ -25,6 +25,7 @@ from docker import DockerClient
 from app import config, db, logs, trigger
 from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
+from app.inventory import collect_images, collect_volumes
 from app.models import ContainerSnapshot
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,8 @@ class PassStats:
     failed: int
     removed: int
     duration_seconds: float
+    images: int = 0
+    volumes: int = 0
 
 
 def _bytes_to_mb(x: int | None) -> str:
@@ -92,6 +95,10 @@ def run_once(
     results = collect_snapshots(containers, max_workers)
     sizes = fetch_container_sizes(client) if collect_size else {}
 
+    # Images and volumes: one list call each (plus an inspect for new images)
+    images = collect_images(client, db.fetch_image_platforms(conn))
+    volumes = collect_volumes(client)
+
     saved = failed = 0
     # `with conn` = one transaction: commit on success, rollback on error
     with conn:
@@ -111,12 +118,21 @@ def run_once(
 
         removed = db.delete_missing(conn, run_started_at)
 
+        for image in images:
+            db.upsert_image(conn, image, run_started_at)
+        db.delete_missing(conn, run_started_at, "images")
+        for volume in volumes:
+            db.upsert_volume(conn, volume, run_started_at)
+        db.delete_missing(conn, run_started_at, "volumes")
+
     return PassStats(
         found=len(containers),
         saved=saved,
         failed=failed,
         removed=removed,
         duration_seconds=time.monotonic() - started,
+        images=len(images),
+        volumes=len(volumes),
     )
 
 
@@ -154,8 +170,9 @@ def _safe_pass(
         return None, False
 
     logger.info(
-        "Pass done: found=%d saved=%d failed=%d removed=%d duration=%.1fs",
-        stats.found, stats.saved, stats.failed, stats.removed, stats.duration_seconds,
+        "Pass done: found=%d saved=%d failed=%d removed=%d images=%d volumes=%d duration=%.1fs",
+        stats.found, stats.saved, stats.failed, stats.removed,
+        stats.images, stats.volumes, stats.duration_seconds,
     )
     return client, True
 

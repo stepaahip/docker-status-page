@@ -142,6 +142,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         id=_safe_get(attrs, "Id") or container.id,
         name=container.name,
         image=_safe_get(attrs, "Config", "Image"),
+        image_id=_safe_get(attrs, "Image"),
         status=_safe_get(attrs, "State", "Status"),
         created_at=_normalize_docker_time(_safe_get(attrs, "Created")),
         started_at=_normalize_docker_time(_safe_get(attrs, "State", "StartedAt")),

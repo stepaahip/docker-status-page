@@ -136,3 +136,22 @@ def test_old_database_gets_new_columns(tmp_path):
     assert row["mounts"] == []          # default for the new column
     assert row["size_rw_bytes"] is None
     old.close()
+
+
+def test_init_schema_adds_image_id_to_old_database(tmp_path):
+    old = db.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE containers (id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT, status TEXT, "
+                "created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL, "
+                "is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT, cpu_percent REAL, "
+                "mem_usage_bytes INTEGER, mem_limit_bytes INTEGER, mem_percent REAL, last_seen_at TEXT NOT NULL)")
+    db.init_schema(old)
+    columns = {r["name"] for r in old.execute("PRAGMA table_info(containers)")}
+    tables = {r["name"] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert "image_id" in columns
+    assert {"images", "volumes"} <= tables
+    old.close()
+
+
+def test_delete_missing_rejects_unknown_table(conn):
+    with pytest.raises(KeyError):
+        db.delete_missing(conn, "2026", "users; DROP TABLE containers")
