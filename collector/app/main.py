@@ -22,7 +22,7 @@ from typing import Optional
 
 from docker import DockerClient
 
-from app import config, db, trigger
+from app import config, db, logs, trigger
 from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
 from app.models import ContainerSnapshot
@@ -233,6 +233,17 @@ def main() -> int:
 
     trigger_dir = config.get_trigger_dir()
     heartbeat_file = config.get_heartbeat_file()
+
+    # Container logs requested from the dashboard are served in their own
+    # thread, so they do not wait for a collection pass to finish.
+    logs_thread = threading.Thread(
+        target=logs.serve_forever,
+        args=(stop, trigger_dir, config.get_logs_max_bytes()),
+        name="logs",
+        daemon=True,
+    )
+    logs_thread.start()
+
     logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
     while not stop.is_set():
         # Remember whether a manual request was already waiting when the pass
@@ -248,6 +259,7 @@ def main() -> int:
             trigger.clear(trigger_dir)
         wait_for_next_pass(stop, interval, trigger_dir)
 
+    logs_thread.join(timeout=10)
     conn.close()
     logger.info("Collector stopped")
     return 0

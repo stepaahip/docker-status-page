@@ -250,3 +250,25 @@ td.ports a, p.ports a { white-space: nowrap; }
 th a { color: inherit; text-decoration: none; }
 th a:hover { color: var(--link); }
 th.sorted { color: var(--text); }
+
+/* Container logs */
+.log-links { margin: -8px 0 16px; color: var(--muted); }
+.log-links .chip { background: var(--surface); }
+.logs-toolbar button.chip { font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.logs-toolbar button.chip:disabled { opacity: .55; cursor: progress; }
+.logs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.logs-wrap { color: var(--muted); font-size: 13px; }
+.logs-output {
+  margin: 0;
+  max-height: 75vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+}
+.logs-output.wrap-lines { white-space: pre-wrap; overflow-wrap: anywhere; }

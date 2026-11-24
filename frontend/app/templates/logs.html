@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% set active = "containers" %}
+
+{% block title %}Logs: {{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/">Containers</a> /
+  {% if container %}<a href="/containers/{{ container.id | urlencode }}">{{ container.name }}</a> /{% endif %}</p>
+
+{% if not container %}
+  <p class="notice">Container <code>{{ container_id }}</code> was not found. It may have been removed.</p>
+{% else %}
+<h2 class="detail-title">Logs: {{ container.name }}</h2>
+
+<div class="toolbar logs-toolbar" id="logs"
+     data-container-id="{{ container.id }}"
+     data-container-name="{{ container.name }}"
+     data-initial-lines="{{ initial_lines }}">
+  <div class="chips" aria-label="Number of lines">
+    {% for n in choices %}
+    <button class="chip" type="button" data-lines="{{ n }}">{{ "All" if n == "all" else "Last " ~ n }}</button>
+    {% endfor %}
+  </div>
+  <div class="logs-actions">
+    <span id="logs-status" class="refresh-message" role="status">Choose how many lines to load.</span>
+    <label class="logs-wrap"><input type="checkbox" id="logs-wrap"> Wrap lines</label>
+    <button class="button" type="button" id="logs-download" disabled>Download .txt</button>
+  </div>
+</div>
+
+<pre id="logs-output" class="logs-output" tabindex="0" hidden></pre>
+
+<p class="hint">
+  Logs are read from Docker on each load (stdout and stderr together, with timestamps) and are not stored.
+  "All" keeps only the newest part of very large logs. Logs may contain secrets.
+</p>
+<noscript><p class="notice">Loading logs needs JavaScript.</p></noscript>
+<script src="{{ url_for('static', path='js/logs.js') }}" defer></script>
+{% endif %}
+{% endblock %}

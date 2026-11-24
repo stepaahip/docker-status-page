@@ -1,0 +1,109 @@
+"""
+Container logs on demand: requests to the collector and their results.
+
+Protocol (shared with collector/app/logs.py), files in `<trigger dir>/logs/`:
+- dashboard writes `<id>.request`  JSON {"container_id": "...", "lines": 100 | "all"};
+- collector writes `<id>.log` (text) and then `<id>.json` (status, truncated flag);
+- dashboard serves the text once and deletes both files.
+
+`<id>` is a random 128-bit token, so one browser tab cannot guess another
+tab's result. Logs are read fresh from Docker for every request and are
+never stored in the database.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Union
+
+LOGS_SUBDIR = "logs"
+# Line counts offered on the page; "all" is capped by size in the collector
+LINE_CHOICES = ("100", "500", "1000", "all")
+# Protects the shared volume from filling up with unanswered requests
+MAX_PENDING_REQUESTS = 5
+# Same value as in the collector: older requests are dropped there
+REQUEST_TTL_SECONDS = 120
+
+REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+@dataclass(frozen=True)
+class LogResult:
+    state: str                      # "pending", "ok", "error" or "unknown"
+    log_path: Optional[Path] = None
+    truncated: bool = False
+    message: str = ""
+
+
+def logs_dir(trigger_dir: Path) -> Path:
+    return trigger_dir / LOGS_SUBDIR
+
+
+def parse_lines(raw: str) -> Optional[Union[int, str]]:
+    """'100' -> 100, 'all' -> 'all', anything else -> None."""
+    if raw not in LINE_CHOICES:
+        return None
+    return raw if raw == "all" else int(raw)
+
+
+def pending_count(directory: Path, now: Optional[float] = None) -> int:
+    now = time.time() if now is None else now
+    count = 0
+    for path in directory.glob("*.request"):
+        try:
+            if now - path.stat().st_mtime < REQUEST_TTL_SECONDS:
+                count += 1
+        except FileNotFoundError:
+            pass  # the collector just picked it up
+    return count
+
+
+def create_request(trigger_dir: Path, container_id: str, lines: Union[int, str]) -> Optional[str]:
+    """Write a request for the collector. Returns its id, or None if too many are pending."""
+    directory = logs_dir(trigger_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    if pending_count(directory) >= MAX_PENDING_REQUESTS:
+        return None
+    request_id = secrets.token_hex(16)
+    data = json.dumps({"container_id": container_id, "lines": lines})
+    # Write under a temporary name first: the collector only looks at
+    # *.request files, so it never reads a half-written one
+    tmp = directory / f"{request_id}.tmp"
+    tmp.write_text(data, encoding="utf-8")
+    os.replace(tmp, directory / f"{request_id}.request")
+    return request_id
+
+
+def get_result(trigger_dir: Path, request_id: str) -> LogResult:
+    """State of one request. Unknown ids (and invalid ones) are 'unknown'."""
+    if not REQUEST_ID_RE.match(request_id):
+        return LogResult("unknown")
+    directory = logs_dir(trigger_dir)
+    result_path = directory / f"{request_id}.json"
+    try:
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if (directory / f"{request_id}.request").exists():
+            return LogResult("pending")
+        return LogResult("unknown")
+    except ValueError:
+        return LogResult("error", message="Invalid result from the collector")
+
+    if result.get("status") == "ok":
+        return LogResult("ok", directory / f"{request_id}.log", bool(result.get("truncated")))
+    return LogResult("error", message=str(result.get("message") or "Unknown error"))
+
+
+def delete_result(trigger_dir: Path, request_id: str) -> None:
+    """Logs are shown once; a new request reads them fresh from Docker."""
+    if not REQUEST_ID_RE.match(request_id):
+        return
+    directory = logs_dir(trigger_dir)
+    for suffix in (".log", ".json"):
+        (directory / f"{request_id}{suffix}").unlink(missing_ok=True)
