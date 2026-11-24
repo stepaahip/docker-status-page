@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% set active = "images" %}
+{% block title %}{{ image.display_name if image else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/images">Images</a> /</p>
+
+{% if not image %}
+  <p class="notice">Image <code>{{ image_id }}</code> was not found. It may have been removed.</p>
+{% else %}
+{% set i = image %}
+<h2 class="detail-title">
+  <span class="mono">{{ i.display_name }}</span>
+  {% if i.dangling %}<span class="status status-dangling">dangling</span>{% endif %}
+  {% if not i.containers %}<span class="status">unused</span>{% endif %}
+</h2>
+
+<div class="cards">
+  <section class="card">
+    <h3>Overview</h3>
+    <dl>
+      <dt>ID</dt><dd class="mono wrap">{{ i.id }}</dd>
+      <dt>Size</dt><dd>{{ i.size_bytes | bytes }}</dd>
+      <dt>Created</dt><dd title="{{ i.created_at or '' }}">{{ i.created_at | age }}</dd>
+      <dt>Platform</dt><dd>{% if i.os or i.architecture %}{{ i.os or "?" }}/{{ i.architecture or "?" }}{% else %}—{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h3>Tags and digests</h3>
+    <dl>
+      <dt>Tags</dt>
+      <dd class="mono wrap">{% for t in i.tags %}{{ t }}<br>{% else %}<span class="muted">none (dangling)</span>{% endfor %}</dd>
+      <dt>Digests</dt>
+      <dd class="mono wrap">{% for d in i.digests %}{{ d | breakable }}<br>{% else %}<span class="muted">none (built locally or not pushed)</span>{% endfor %}</dd>
+    </dl>
+  </section>
+</div>
+
+<section>
+  <h3>Containers <span class="muted">{{ i.containers | length }}</span></h3>
+  {% if i.containers %}
+    {% include "_container_table.html" %}
+  {% else %}
+    <p class="muted">No container was created from this image.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h3>Image labels</h3>
+  {% if i.labels %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Key</th><th>Value</th></tr></thead>
+      <tbody>
+        {% for key, value in i.labels | dictsort %}
+        <tr><td class="mono">{{ key }}</td><td class="mono wrap">{% if value == "" %}<span class="muted">(empty)</span>{% else %}{{ value }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No labels.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

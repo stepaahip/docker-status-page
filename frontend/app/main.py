@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.routes import containers, labels, logs, metrics, networks, refresh
+from app.routes import containers, images, labels, logs, metrics, networks, refresh
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -29,6 +29,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(containers.router)
 app.include_router(networks.router)
 app.include_router(labels.router)
+app.include_router(images.router)
 app.include_router(metrics.router)
 app.include_router(refresh.router)
 app.include_router(logs.router)

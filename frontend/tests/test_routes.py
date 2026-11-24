@@ -22,7 +22,15 @@ CREATE TABLE containers (
     mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER,
     health TEXT, exit_code INTEGER, finished_at TEXT,
     restart_count INTEGER NOT NULL DEFAULT 0, oom_killed INTEGER NOT NULL DEFAULT 0,
-    ports TEXT NOT NULL DEFAULT '[]'
+    ports TEXT NOT NULL DEFAULT '[]', image_id TEXT
+)
+"""
+
+# Same columns as the collector's `images` table
+IMAGES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS images (
+    id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, created_at TEXT,
+    size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, last_seen_at TEXT NOT NULL
 )
 """
 
@@ -54,6 +62,7 @@ def add_row(db_path, **overrides):
             {"container_port": 80, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 8080},
             {"container_port": 80, "protocol": "tcp", "host_ip": "::", "host_port": 8080},
         ]),
+        "image_id": "sha256:" + "1" * 64,
     }
     row.update(overrides)
     with sqlite3.connect(db_path) as conn:
