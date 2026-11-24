@@ -354,3 +354,12 @@ def test_labels_search(db_path, client):
 def test_metrics_link_in_header(db_path, client):
     add_row(db_path)
     assert 'href="/metrics"' in client.get("/").text
+
+
+def test_search_clear_link(db_path, client):
+    add_row(db_path)
+    assert "search-clear" not in client.get("/").text
+    html = client.get("/", params={"q": "web", "state": "running"}).text
+    assert 'class="search-clear" href="/?state=running"' in html   # other filters are kept
+    assert 'class="search-clear" href="/networks"' in client.get("/networks", params={"q": "x"}).text
+    assert 'class="search-clear" href="/labels"' in client.get("/labels", params={"q": "x"}).text
