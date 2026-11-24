@@ -85,3 +85,72 @@ def test_endpoint_content_type(tmp_path, monkeypatch):
     response = TestClient(app).get("/metrics")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain; version=0.0.4")
+
+
+# --- images and volumes ----------------------------------------------------
+
+def joined_image(image_id, size, tags=("app:1",), used=False):
+    return {"id": image_id, "tags": list(tags), "size_bytes": size, "dangling": not tags,
+            "containers": [{"name": "web"}] if used else []}
+
+
+def joined_volume(name, size=None, used=False, anonymous=False):
+    return {"name": name, "size_bytes": size, "anonymous": anonymous,
+            "containers": [{"name": "web"}] if used else []}
+
+
+INVENTORY = dict(
+    images=[joined_image("sha256:a", 100, used=True), joined_image("sha256:b", 50),
+            joined_image("sha256:c", 30, tags=())],
+    volumes=[joined_volume("data", 2048, used=True), joined_volume("f" * 64, 512, anonymous=True),
+             joined_volume("nfs_share")],
+    host_usage={"image_layers_bytes": {"value": 150, "measured_at": "2027-01-15T08:00:00+00:00"}},
+)
+
+
+def test_image_and_volume_totals():
+    text = render_metrics([container()], now=NOW, **INVENTORY)
+    for expected in (
+        "docker_status_images 3",
+        "docker_status_images_size_bytes 180",
+        "docker_status_images_disk_usage_bytes 150",
+        "docker_status_images_unused 2",
+        "docker_status_images_unused_size_bytes 80",
+        "docker_status_images_dangling 1",
+        "docker_status_images_dangling_size_bytes 30",
+        "docker_status_volumes 3",
+        "docker_status_volumes_unused 2",
+        "docker_status_volumes_anonymous 1",
+        "docker_status_volumes_size_bytes 2560",
+        "docker_status_volumes_unused_size_bytes 512",
+        'docker_status_volume_size_bytes{name="data"} 2048',
+    ):
+        assert expected in text.splitlines(), expected
+    assert "docker_status_disk_usage_measured_timestamp_seconds " in text
+    # Not measured (e.g. NFS driver): no sample instead of 0
+    assert 'volume_size_bytes{name="nfs_share"}' not in text
+    for line in lines_of(text):
+        assert SAMPLE.match(line), line
+
+
+def test_inventory_without_data_has_no_samples():
+    text = render_metrics([container()], now=NOW)
+    assert "# TYPE docker_status_images gauge" in text
+    assert not any(line.startswith(("docker_status_images", "docker_status_volume")) for line in lines_of(text))
+
+
+def test_endpoint_exports_images_and_volumes(tmp_path, monkeypatch):
+    from tests.test_images import setup_images
+    from tests.test_volumes import add_volume
+
+    db_path = tmp_path / "docker_status.db"
+    monkeypatch.setenv("DASHBOARD_DB_PATH", str(db_path))
+    setup_images(db_path)                       # 3 images, container "web" uses one
+    add_volume(db_path, "shop_static", size=2048)  # mounted by "web"
+    add_volume(db_path, "old_data", size=100)
+
+    text = TestClient(app).get("/metrics").text
+    lines = text.splitlines()
+    assert "docker_status_images 3" in lines and "docker_status_images_unused 2" in lines
+    assert "docker_status_volumes_unused 1" in lines
+    assert 'docker_status_volume_size_bytes{name="old_data"} 100' in lines

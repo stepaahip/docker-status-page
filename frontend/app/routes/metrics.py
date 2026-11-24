@@ -5,6 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 
+from app import config
+from app.db import fetch_host_usage, fetch_images, fetch_volumes
+from app.inventory import attach_containers, attach_volume_usage
 from app.metrics import render_metrics
 from app.routes.common import load_containers
 
@@ -16,4 +19,15 @@ CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 @router.get("/metrics", response_class=PlainTextResponse)
 def metrics() -> PlainTextResponse:
-    return PlainTextResponse(render_metrics(load_containers()), media_type=CONTENT_TYPE)
+    db_path = config.get_db_path()
+    containers = load_containers()
+    images = fetch_images(db_path)
+    volumes = fetch_volumes(db_path)
+    text = render_metrics(
+        containers,
+        # "unused" needs to know which containers use each image / volume
+        images=attach_containers(images, containers or []) if images is not None else None,
+        volumes=attach_volume_usage(volumes, containers or []) if volumes is not None else None,
+        host_usage=fetch_host_usage(db_path),
+    )
+    return PlainTextResponse(text, media_type=CONTENT_TYPE)
