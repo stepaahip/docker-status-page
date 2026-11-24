@@ -6,6 +6,7 @@ from app.routes.common import (
     group_networks,
     matches_query,
     parse_label_filter,
+    search_labels,
     sort_containers,
 )
 
@@ -32,9 +33,16 @@ def test_filter_by_label():
 def test_group_networks():
     items = [c("a", networks=["back", "front"]), c("b", networks=["back"], status="exited")]
     assert group_networks(items) == [
-        {"name": "back", "total": 2, "running": 1},
-        {"name": "front", "total": 1, "running": 1},
+        {"name": "back", "total": 2, "running": 1, "containers": ["a", "b"]},
+        {"name": "front", "total": 1, "running": 1, "containers": ["a"]},
     ]
+
+
+def test_search_labels_recounts_matching_values():
+    labels = group_labels([c("a", {"env": "prod"}), c("b", {"env": "prod"}), c("d", {"env": "dev"})])
+    assert search_labels(labels, "PROD") == [{"key": "env", "total": 2, "values": [("prod", 2)]}]
+    assert search_labels(labels, "env") == labels
+    assert search_labels(labels, "nothing") == []
 
 
 def test_group_labels():

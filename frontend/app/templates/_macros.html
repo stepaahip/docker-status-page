@@ -10,3 +10,19 @@
   {% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.bind }}">{{ p.label }}</a>{% else %}<span title="{{ p.bind }}">{{ p.label }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}
 {%- else %}—{% endfor %}
 {%- endmacro %}
+
+{# Search box for the index pages (GET form, works without JavaScript) #}
+{% macro search_form(action, query, placeholder, found, noun) -%}
+<div class="toolbar">
+  <form class="search" method="get" action="{{ action }}" role="search">
+    <input type="search" name="q" value="{{ query }}" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+    <button class="button" type="submit">Search</button>
+  </form>
+</div>
+{% if query %}
+<p class="filter">
+  Search: <code>{{ query }}</code> <a href="{{ action }}" aria-label="Remove search">×</a>
+  · {{ found }} {{ noun }}{{ "s" if found != 1 }}
+</p>
+{% endif %}
+{%- endmacro %}
