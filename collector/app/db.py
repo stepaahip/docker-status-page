@@ -57,7 +57,9 @@ CREATE TABLE IF NOT EXISTS images (
     labels        TEXT NOT NULL,     -- JSON object
     architecture  TEXT,
     os            TEXT,
-    last_seen_at  TEXT NOT NULL
+    last_seen_at  TEXT NOT NULL,
+    command       TEXT,              -- ENTRYPOINT + CMD; NULL = not inspected yet
+    working_dir   TEXT
 )
 """
 
@@ -77,6 +79,12 @@ CREATE TABLE IF NOT EXISTS volumes (
 
 # Columns added after the first release. Existing databases get them via
 # ALTER TABLE on start-up (the statements are constants, not user input).
+# Images table: columns added after it was introduced.
+ADDED_IMAGE_COLUMNS = {
+    "command": "ALTER TABLE images ADD COLUMN command TEXT",
+    "working_dir": "ALTER TABLE images ADD COLUMN working_dir TEXT",
+}
+
 ADDED_COLUMNS = {
     "mounts": "ALTER TABLE containers ADD COLUMN mounts TEXT NOT NULL DEFAULT '[]'",
     "size_rw_bytes": "ALTER TABLE containers ADD COLUMN size_rw_bytes INTEGER",
@@ -133,8 +141,10 @@ ON CONFLICT(id) DO UPDATE SET
 """
 
 UPSERT_IMAGE = """
-INSERT INTO images (id, tags, digests, created_at, size_bytes, labels, architecture, os, last_seen_at)
-VALUES (:id, :tags, :digests, :created_at, :size_bytes, :labels, :architecture, :os, :last_seen_at)
+INSERT INTO images (id, tags, digests, created_at, size_bytes, labels, architecture, os,
+                    command, working_dir, last_seen_at)
+VALUES (:id, :tags, :digests, :created_at, :size_bytes, :labels, :architecture, :os,
+        :command, :working_dir, :last_seen_at)
 ON CONFLICT(id) DO UPDATE SET
     tags         = excluded.tags,
     digests      = excluded.digests,
@@ -143,6 +153,8 @@ ON CONFLICT(id) DO UPDATE SET
     labels       = excluded.labels,
     architecture = excluded.architecture,
     os           = excluded.os,
+    command      = excluded.command,
+    working_dir  = excluded.working_dir,
     last_seen_at = excluded.last_seen_at
 """
 
@@ -184,6 +196,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(SCHEMA)
     conn.execute(IMAGES_SCHEMA)
     conn.execute(VOLUMES_SCHEMA)
+    existing_images = {row["name"] for row in conn.execute("PRAGMA table_info(images)")}
+    for column, statement in ADDED_IMAGE_COLUMNS.items():
+        if column not in existing_images:
+            conn.execute(statement)
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(containers)")}
     for column, statement in ADDED_COLUMNS.items():
         if column not in existing:
@@ -242,12 +258,17 @@ def upsert_volume(conn: sqlite3.Connection, volume: VolumeSnapshot, seen_at: str
     conn.execute(UPSERT_VOLUME, row)
 
 
-def fetch_image_platforms(conn: sqlite3.Connection) -> Dict[str, Tuple[Optional[str], Optional[str]]]:
-    """(architecture, os) of already known images, so they are not inspected again."""
+def fetch_image_details(conn: sqlite3.Connection) -> Dict[str, Tuple[Any, Any, Any, Any]]:
+    """
+    (architecture, os, command, working_dir) of already inspected images, so
+    they are not inspected again. Rows from older versions (command NULL)
+    are left out and get inspected once more.
+    """
     rows = conn.execute(
-        "SELECT id, architecture, os FROM images WHERE architecture IS NOT NULL"
+        "SELECT id, architecture, os, command, working_dir FROM images "
+        "WHERE architecture IS NOT NULL AND command IS NOT NULL"
     ).fetchall()
-    return {r["id"]: (r["architecture"], r["os"]) for r in rows}
+    return {r["id"]: (r["architecture"], r["os"], r["command"], r["working_dir"]) for r in rows}
 
 
 def fetch_images(conn: sqlite3.Connection) -> List[Dict[str, Any]]:

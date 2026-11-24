@@ -155,3 +155,24 @@ def test_init_schema_adds_image_id_to_old_database(tmp_path):
 def test_delete_missing_rejects_unknown_table(conn):
     with pytest.raises(KeyError):
         db.delete_missing(conn, "2026", "users; DROP TABLE containers")
+
+
+def test_old_image_rows_are_inspected_again(conn):
+    """Rows saved before `command` existed (NULL) are not treated as known."""
+    from app.models import ImageSnapshot
+    old = ImageSnapshot("sha256:old", ["a:1"], [], None, 1, {}, "amd64", "linux")
+    new = ImageSnapshot("sha256:new", ["b:1"], [], None, 1, {}, "amd64", "linux", "run", "")
+    db.upsert_image(conn, old, "2026")
+    db.upsert_image(conn, new, "2026")
+    assert db.fetch_image_details(conn) == {"sha256:new": ("amd64", "linux", "run", "")}
+
+
+def test_init_schema_adds_command_to_old_images_table(tmp_path):
+    old = db.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE images (id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, "
+                "created_at TEXT, size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, "
+                "last_seen_at TEXT NOT NULL)")
+    db.init_schema(old)
+    columns = {r["name"] for r in old.execute("PRAGMA table_info(images)")}
+    assert {"command", "working_dir"} <= columns
+    old.close()

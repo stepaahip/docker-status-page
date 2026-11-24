@@ -81,7 +81,8 @@ def fetch_images(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     """All image rows, or None if the collector has not created the table yet."""
     rows = _fetch_rows(
         db_path,
-        "SELECT id, tags, digests, created_at, size_bytes, labels, architecture, os, last_seen_at "
+        "SELECT id, tags, digests, created_at, size_bytes, labels, architecture, os, "
+        "command, working_dir, last_seen_at "
         "FROM images",
     )
     if rows is None:
