@@ -25,7 +25,7 @@ from docker import DockerClient
 from app import config, db, logs, trigger
 from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
-from app.inventory import collect_images, collect_volumes
+from app.inventory import collect_images, collect_volumes, fetch_disk_usage
 from app.models import ContainerSnapshot
 
 logger = logging.getLogger(__name__)
@@ -177,6 +177,25 @@ def _safe_pass(
     return client, True
 
 
+def measure_disk_usage(client: DockerClient, conn: sqlite3.Connection) -> bool:
+    """
+    Volume sizes and real image disk usage (`docker system df`). Optional
+    data: a failure is logged and does not affect the collection pass.
+    """
+    started = time.monotonic()
+    try:
+        usage = fetch_disk_usage(client)
+        db.save_disk_usage(conn, usage, datetime.now(timezone.utc).isoformat())
+    except Exception:
+        logger.warning("Could not measure disk usage; will retry later", exc_info=True)
+        return False
+    logger.info(
+        "Disk usage measured: volumes=%d duration=%.1fs",
+        len(usage.volume_sizes), time.monotonic() - started,
+    )
+    return True
+
+
 def wait_for_next_pass(
     stop: threading.Event,
     interval: float,
@@ -234,6 +253,8 @@ def main() -> int:
 
     if args.once:
         client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
+        if ok and collect_size:
+            measure_disk_usage(client, conn)
         conn.close()
         return 0 if ok else 1
 
@@ -261,6 +282,9 @@ def main() -> int:
     )
     logs_thread.start()
 
+    usage_interval = config.get_disk_usage_interval_seconds()
+    next_usage_at = 0.0  # measure right after the first successful pass
+
     logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
     while not stop.is_set():
         # Remember whether a manual request was already waiting when the pass
@@ -274,6 +298,11 @@ def main() -> int:
             # Cleared even if the pass failed, so the button does not hang;
             # the dashboard then shows its stale-data warning.
             trigger.clear(trigger_dir)
+        # After clearing the manual request, so the Refresh button is not delayed
+        if ok and collect_size and time.monotonic() >= next_usage_at:
+            measure_disk_usage(client, conn)
+            # Also after a failure: do not retry the slow call on every pass
+            next_usage_at = time.monotonic() + usage_interval
         wait_for_next_pass(stop, interval, trigger_dir)
 
     logs_thread.join(timeout=10)

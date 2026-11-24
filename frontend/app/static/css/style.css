@@ -298,3 +298,7 @@ a.plain:hover { text-decoration: underline; }
   border: 1px dashed var(--border); border-radius: 8px; font-size: 13px;
 }
 .sub.ellipsis { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bulk-command { flex-direction: column; align-items: flex-start; gap: 4px; }
+.bulk-command-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hints { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; }

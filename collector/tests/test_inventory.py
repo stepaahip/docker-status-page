@@ -99,3 +99,29 @@ def test_collect_volumes_empty_response():
 ])
 def test_mask_options(options, expected):
     assert inventory.mask_options(options) == expected
+
+
+class FakeDfClient:
+    def __init__(self, df):
+        self._df = df
+
+    def df(self):
+        return self._df
+
+
+def test_fetch_disk_usage():
+    usage = inventory.fetch_disk_usage(FakeDfClient({
+        "LayersSize": 3000,
+        "Volumes": [
+            {"Name": "data", "UsageData": {"Size": 1024, "RefCount": 1}},
+            {"Name": "nfs", "UsageData": {"Size": -1, "RefCount": 0}},   # not measurable
+            {"Name": "broken"},
+        ],
+    }))
+    assert usage.volume_sizes == {"data": 1024, "nfs": None, "broken": None}
+    assert usage.image_layers_bytes == 3000
+
+
+def test_fetch_disk_usage_empty():
+    usage = inventory.fetch_disk_usage(FakeDfClient({"Volumes": None}))
+    assert usage.volume_sizes == {} and usage.image_layers_bytes is None
