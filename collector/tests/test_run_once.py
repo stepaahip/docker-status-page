@@ -257,3 +257,14 @@ def test_container_image_id_saved(conn):
     container.attrs["Image"] = "sha256:abc"
     run_once(FakeClient([container]), conn, max_workers=1)
     assert db.fetch_containers(conn)[0]["image_id"] == "sha256:abc"
+
+
+def test_measure_disk_usage_failure_is_not_fatal(conn, caplog):
+    from app.main import measure_disk_usage
+
+    class BrokenClient:
+        def df(self):
+            raise ConnectionError("docker gone")
+
+    assert measure_disk_usage(BrokenClient(), conn) is False
+    assert "Could not measure disk usage" in caplog.text

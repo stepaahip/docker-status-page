@@ -23,6 +23,7 @@
       <dt>Name</dt><dd class="mono wrap">{{ v.name }}</dd>
       <dt>Driver</dt><dd>{{ v.driver or "—" }}</dd>
       <dt>Scope</dt><dd>{{ v.scope or "—" }}</dd>
+      <dt>Size</dt><dd>{{ v.size_bytes | bytes }}{% if v.size_measured_at %} <span class="muted" title="{{ v.size_measured_at }}">(measured {{ v.size_measured_at | age }})</span>{% endif %}</dd>
       <dt>Created</dt><dd title="{{ v.created_at or '' }}">{{ v.created_at | age }}</dd>
       {% if v.compose_project %}<dt>Compose</dt><dd>project {{ v.compose_project }}</dd>{% endif %}
       <dt>Remove</dt>

@@ -73,7 +73,7 @@ def attach_containers(images: List[Image], containers: List[Container]) -> List[
     Return copies of the images with extra keys:
     `containers` (containers created from the image), `dangling`,
     `display_name` (first tag; for dangling images the repository from the
-    digest or '<none>'), `similar_to` (tags of images with the same command:
+    digest or '<untagged>'), `similar_to` (tags of images with the same command:
     a dangling one is then most likely an older build), `remove_command`,
     `short_id`, `url_id`.
     """
@@ -98,7 +98,8 @@ def attach_containers(images: List[Image], containers: List[Container]) -> List[
             **image,
             "containers": sorted(by_image.get(image["id"], []), key=lambda c: c["name"]),
             "dangling": dangling,
-            "display_name": tags[0] if tags else (repository_from_digest(image["digests"]) or "<none>"),
+            # "<untagged>" like the newer `docker image ls` output
+            "display_name": tags[0] if tags else (repository_from_digest(image["digests"]) or "<untagged>"),
             "similar_to": sorted(tagged_by_key.get(key, [])) if dangling and key else [],
             "short_id": short_id(image["id"]),
             "url_id": url_id(image["id"]),
@@ -167,8 +168,8 @@ def total_size(images: List[Image]) -> int:
 Volume = Dict[str, Any]
 
 VOLUME_FILTERS = ("all", "used", "unused", "anonymous")
-VOLUME_SORT_KEYS = ("name", "created", "containers")
-VOLUMES_DESCENDING_BY_DEFAULT = {"created", "containers"}
+VOLUME_SORT_KEYS = ("name", "size", "created", "containers")
+VOLUMES_DESCENDING_BY_DEFAULT = {"size", "created", "containers"}
 
 # `-a` (Docker 23+): all unused volumes; without it only anonymous ones
 PRUNE_UNUSED_VOLUMES = "docker volume prune -a"
@@ -240,6 +241,8 @@ def matches_volume(volume: Volume, query: str) -> bool:
 def sort_volumes(volumes: List[Volume], key: str, descending: bool) -> List[Volume]:
     """Sort by a column; named volumes before anonymous ones by name; None last."""
     def value(v: Volume) -> Any:
+        if key == "size":
+            return v.get("size_bytes")
         if key == "created":
             # Volume times carry the host's UTC offset: compare real moments, not text
             return parse_time(v.get("created_at"))
@@ -251,3 +254,15 @@ def sort_volumes(volumes: List[Volume], key: str, descending: bool) -> List[Volu
     unknown = [v for v in volumes if value(v) is None]
     known.sort(key=value, reverse=descending)
     return known + sorted(unknown, key=lambda v: v["name"])
+
+
+def total_volume_size(volumes: List[Volume]) -> Optional[int]:
+    """Sum of measured sizes; None if no volume has been measured yet."""
+    sizes = [v["size_bytes"] for v in volumes if v.get("size_bytes") is not None]
+    return sum(sizes) if sizes else None
+
+
+def sizes_measured_at(volumes: List[Volume]) -> Optional[str]:
+    """Time of the latest `docker system df` measurement."""
+    times = [v["size_measured_at"] for v in volumes if v.get("size_measured_at")]
+    return max(times) if times else None

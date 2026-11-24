@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import config
-from app.db import fetch_images
+from app.db import fetch_host_usage, fetch_images
 from app.inventory import (
     IMAGE_FILTERS,
     IMAGE_SORT_KEYS,
@@ -78,6 +78,8 @@ def image_list(
             "state": state,
             "sort": sort,
             "order": order,
+            # Real disk usage (shared layers counted once), from `docker system df`
+            "layers_usage": fetch_host_usage(config.get_db_path()).get("image_layers_bytes"),
             "prune_unused": PRUNE_UNUSED_IMAGES,
             "prune_dangling": PRUNE_DANGLING_IMAGES,
         },

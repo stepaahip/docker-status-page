@@ -88,3 +88,10 @@ class VolumeSnapshot:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class DiskUsage:
+    """Result of `docker system df` (only the parts the dashboard shows)."""
+    volume_sizes: Dict[str, Optional[int]]   # volume name -> bytes (None = unknown)
+    image_layers_bytes: Optional[int]        # real disk usage of all images, shared layers counted once

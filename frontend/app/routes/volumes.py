@@ -19,7 +19,9 @@ from app.inventory import (
     filter_volumes,
     find_volume,
     matches_volume,
+    sizes_measured_at,
     sort_volumes,
+    total_volume_size,
     volume_counts,
 )
 from app.routes.common import load_containers, page_context
@@ -69,6 +71,9 @@ def volume_list(
             "no_volumes": volumes is None,
             "volume_total": len(all_volumes),
             "unused_total": len(filter_volumes(all_volumes, "unused")),
+            "volume_size": total_volume_size(all_volumes),
+            "unused_size": total_volume_size(filter_volumes(all_volumes, "unused")),
+            "measured_at": sizes_measured_at(all_volumes),
             "counts": counts,
             "query": query,
             "state": state,
