@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import copy_command, bulk_command %}
+{% from "_macros.html" import copy_button, bulk_command %}
 {% set active = "volumes" %}
 {% block title %}Volumes · Docker Status Page{% endblock %}
 
@@ -15,7 +15,11 @@
 {% if no_volumes %}
 <p class="notice">No volume data yet. It appears after the next collector pass (collector version with volume support).</p>
 {% else %}
-<p class="summary-line">{{ volume_total }} volume{{ "s" if volume_total != 1 }} · unused: {{ unused_total }}</p>
+<p class="summary-line">
+  {{ volume_total }} volume{{ "s" if volume_total != 1 }}{% if volume_size is not none %} · {{ volume_size | bytes }}{% endif %} ·
+  unused: {{ unused_total }}{% if unused_size is not none %} ({{ unused_size | bytes }}){% endif %}
+  {% if measured_at %}· <span title="{{ measured_at }}">sizes measured {{ measured_at | age }}</span>{% endif %}
+</p>
 
 <div class="toolbar">
   <form class="search" method="get" action="/volumes" role="search">
@@ -54,9 +58,10 @@
       <tr>
         {{ th("name", "Volume") }}
         <th>Driver</th>
+        {{ th("size", "Size", "num") }}
         {{ th("created", "Created") }}
         {{ th("containers", "Containers", "num") }}
-        <th>Remove command</th>
+        <th>Remove</th>
       </tr>
     </thead>
     <tbody>
@@ -69,12 +74,13 @@
           {% if v.mounts %}<span class="sub">{% for u in v.mounts %}{{ u.container.name }}:{{ u.destination }}{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
         </td>
         <td>{{ v.driver or "—" }}</td>
+        <td class="num">{{ v.size_bytes | bytes }}</td>
         <td title="{{ v.created_at or '' }}">{{ v.created_at | age }}</td>
         <td class="num">
           {% if v.containers %}{{ v.containers | length }}{% else %}<span class="muted">unused</span>{% endif %}
         </td>
         <td>
-          {% if v.remove_command %}{{ copy_command(v.remove_command) }}
+          {% if v.remove_command %}{{ copy_button(v.remove_command) }}
           {% else %}<span class="muted" title="Remove its containers first">in use</span>{% endif %}
         </td>
       </tr>
@@ -88,10 +94,12 @@
 <p class="notice">No volumes on this host.</p>
 {% endif %}
 
-<p class="hint">
-  "Unused" = not mounted by any container (running or stopped). Anonymous volumes are created by Docker
-  without a name, e.g. for a <code>VOLUME</code> in a Dockerfile. Removing a volume deletes its data permanently.
-  The dashboard is read-only: it only shows commands to copy and run on the host yourself.
-</p>
+<ul class="hints">
+  <li>"Unused" = not mounted by any container (running or stopped).</li>
+  <li>Anonymous volumes are created by Docker with a random name, e.g. for a <code>VOLUME</code> line in a Dockerfile or <code>docker run -v /path</code> without a name.</li>
+  <li>Sizes come from <code>docker system df</code>, measured every few minutes; "—" = not measured yet or not supported by the driver.</li>
+  <li>"Copy" copies a <code>docker volume rm</code> command (hover to see it). Removing a volume deletes its data permanently.</li>
+  <li>The dashboard is read-only: it only shows commands to copy and run on the host yourself.</li>
+</ul>
 {% endif %}
 {% endblock %}

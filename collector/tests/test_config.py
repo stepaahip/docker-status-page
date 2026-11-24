@@ -60,3 +60,11 @@ def test_logs_max_bytes(monkeypatch):
     assert config.get_logs_max_bytes() == 50 * 1024 * 1024
     monkeypatch.setenv("COLLECTOR_LOGS_MAX_MB", "5")
     assert config.get_logs_max_bytes() == 5 * 1024 * 1024
+
+
+def test_disk_usage_interval(monkeypatch):
+    monkeypatch.delenv("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", raising=False)
+    assert config.get_disk_usage_interval_seconds() == 300
+    monkeypatch.setenv("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", "0")
+    with pytest.raises(ValueError):
+        config.get_disk_usage_interval_seconds()

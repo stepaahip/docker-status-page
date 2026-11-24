@@ -39,8 +39,12 @@
 {# Bulk remove command for the active quick filter, shown right under the filter chips #}
 {% macro bulk_command(text, command, warning="") -%}
 <div class="bulk-command" role="note">
-  <span>{{ text }}</span>
-  {{ copy_command(command) }}
-  {% if warning %}<span class="muted">{{ warning }}</span>{% endif %}
+  <div class="bulk-command-line"><span>{{ text }}</span> {{ copy_command(command) }}</div>
+  {% if warning %}<div class="muted">{{ warning }}</div>{% endif %}
 </div>
+{%- endmacro %}
+
+{# Only a Copy button; the command is in the tooltip (for long per-row commands) #}
+{% macro copy_button(command) -%}
+<button type="button" class="copy-button" data-copy="{{ command }}" title="{{ command }}" aria-label="Copy: {{ command }}">Copy</button>
 {%- endmacro %}

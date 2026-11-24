@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import copy_command, bulk_command %}
+{% from "_macros.html" import copy_button, bulk_command %}
 {% set active = "images" %}
 {% block title %}Images · Docker Status Page{% endblock %}
 
@@ -18,6 +18,10 @@
 <p class="summary-line">
   {{ image_total }} image{{ "s" if image_total != 1 }} · {{ image_size | bytes }} ·
   unused: {{ unused_total }} ({{ unused_size | bytes }})
+  {% if layers_usage and layers_usage.value is not none %}
+  · on disk: {{ layers_usage.value | bytes }}
+  <span title="Measured {{ layers_usage.measured_at }}">(shared layers counted once, measured {{ layers_usage.measured_at | age }})</span>
+  {% endif %}
 </p>
 
 <div class="toolbar">
@@ -60,7 +64,7 @@
         {{ th("size", "Size", "num") }}
         {{ th("created", "Created") }}
         {{ th("containers", "Containers", "num") }}
-        <th>Remove command</th>
+        <th>Remove</th>
       </tr>
     </thead>
     <tbody>
@@ -81,7 +85,7 @@
           {% else %}<span class="muted">unused</span>{% endif %}
         </td>
         <td>
-          {% if i.remove_command %}{{ copy_command(i.remove_command) }}
+          {% if i.remove_command %}{{ copy_button(i.remove_command) }}
           {% else %}<span class="muted" title="Remove its containers first">in use</span>{% endif %}
         </td>
       </tr>
@@ -95,11 +99,12 @@
 <p class="notice">No images on this host.</p>
 {% endif %}
 
-<p class="hint">
-  Sizes include layers shared between images, so the total can be larger than the real disk usage.
-  "Unused" = no container (running or stopped) was created from the image.
-  Dangling = untagged: an image loses its tag when a newer build or pull takes it over; Docker does not keep the old name.
-  The dashboard is read-only: it only shows commands to copy and run on the host yourself.
-</p>
+<ul class="hints">
+  <li>Image sizes include layers shared between images, so their sum is larger than the real disk usage ("on disk").</li>
+  <li>"Unused" = no container (running or stopped) was created from the image.</li>
+  <li>Dangling (&lt;untagged&gt;) = an image lost its tag when a newer build or pull took it over; Docker does not keep the old name.</li>
+  <li>"Copy" copies a <code>docker rmi</code> command for that image (hover to see it).</li>
+  <li>The dashboard is read-only: it only shows commands to copy and run on the host yourself.</li>
+</ul>
 {% endif %}
 {% endblock %}

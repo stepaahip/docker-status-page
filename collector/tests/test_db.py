@@ -176,3 +176,16 @@ def test_init_schema_adds_command_to_old_images_table(tmp_path):
     columns = {r["name"] for r in old.execute("PRAGMA table_info(images)")}
     assert {"command", "working_dir"} <= columns
     old.close()
+
+
+def test_volume_size_survives_regular_upserts(conn):
+    from app.models import DiskUsage, VolumeSnapshot
+    volume = VolumeSnapshot("data", "local", "local", None, {}, {}, False, None)
+    db.upsert_volume(conn, volume, "2026-11-24T10:00:00")
+    db.save_disk_usage(conn, DiskUsage({"data": 2048, "gone": 1}, 5000), "2026-11-24T10:00:01")
+
+    db.upsert_volume(conn, volume, "2026-11-24T10:00:30")    # next pass, no new measurement
+    (row,) = db.fetch_volumes(conn)
+    assert (row["size_bytes"], row["size_measured_at"]) == (2048, "2026-11-24T10:00:01")
+    usage = conn.execute("SELECT value FROM host_usage WHERE key = 'image_layers_bytes'").fetchone()
+    assert usage["value"] == 5000

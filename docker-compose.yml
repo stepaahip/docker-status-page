@@ -14,6 +14,7 @@ services:
       COLLECTOR_LOG_LEVEL: ${COLLECTOR_LOG_LEVEL:-INFO}
       COLLECTOR_COLLECT_SIZE: ${COLLECTOR_COLLECT_SIZE:-true}
       COLLECTOR_LOGS_MAX_MB: ${COLLECTOR_LOGS_MAX_MB:-50}
+      COLLECTOR_DISK_USAGE_INTERVAL_SECONDS: ${COLLECTOR_DISK_USAGE_INTERVAL_SECONDS:-300}
     # Membership in the socket's group gives the non-root user Docker API access
     group_add:
       - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
