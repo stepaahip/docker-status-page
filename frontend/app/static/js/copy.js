@@ -30,7 +30,8 @@
     if (!button) return;
     copy(button.dataset.copy).then(
       function () { flash(button, "Copied ✓"); },
-      function () { flash(button, "Select and copy manually"); }
+      // Short text (fits the fixed button width); the command stays in the tooltip
+      function () { flash(button, "Failed ✗"); }
     );
   });
 
