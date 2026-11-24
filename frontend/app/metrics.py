@@ -7,7 +7,10 @@ Rules followed here:
 - unknown values (e.g. CPU of a stopped container) are omitted, never 0;
 - labels stay small (name, short id) to keep cardinality low; image and
   Compose data go to one `_info` metric;
-- Docker labels are NOT exported (they may contain secrets).
+- Docker labels are NOT exported (they may contain secrets);
+- images and volumes are exported as totals (count and size per group);
+  only volumes also get one size series each (few, stable names), so a
+  growing volume can be alerted on. Images have none: tags change often.
 """
 
 from __future__ import annotations
@@ -67,7 +70,77 @@ def _timestamp(value: Optional[str]) -> Optional[float]:
     return moment.timestamp() if moment else None
 
 
-def render_metrics(containers: Optional[List[Dict[str, Any]]], now: Optional[float] = None) -> str:
+def _size_sum(items: List[Dict[str, Any]], key: str = "size_bytes") -> Optional[int]:
+    """Sum of known sizes; None (no sample) if none is known."""
+    sizes = [i[key] for i in items if i.get(key) is not None]
+    return sum(sizes) if sizes else None
+
+
+def _inventory_families(
+    images: Optional[List[Dict[str, Any]]],
+    volumes: Optional[List[Dict[str, Any]]],
+    host_usage: Dict[str, Dict[str, Any]],
+) -> List[MetricFamily]:
+    """
+    Images and volumes. Expects the dashboard's joined data (with
+    `containers` per item, see app/inventory.py). None = no data yet: the
+    families are rendered without samples.
+    """
+    f = {
+        "images": MetricFamily("images", "Number of images (docker image ls)."),
+        "images_size": MetricFamily(
+            "images_size_bytes", "Sum of image sizes; shared layers are counted once per image."),
+        "images_disk": MetricFamily(
+            "images_disk_usage_bytes", "Real disk usage of all images, shared layers counted once (docker system df)."),
+        "images_unused": MetricFamily("images_unused", "Images no container (running or stopped) was created from."),
+        "images_unused_size": MetricFamily("images_unused_size_bytes", "Sum of sizes of unused images."),
+        "images_dangling": MetricFamily("images_dangling", "Untagged images (a subset of the unused ones if not in use)."),
+        "images_dangling_size": MetricFamily("images_dangling_size_bytes", "Sum of sizes of untagged images."),
+        "volumes": MetricFamily("volumes", "Number of volumes."),
+        "volumes_unused": MetricFamily("volumes_unused", "Volumes no container (running or stopped) mounts."),
+        "volumes_anonymous": MetricFamily("volumes_anonymous", "Volumes with a random name created by Docker."),
+        "volumes_size": MetricFamily("volumes_size_bytes", "Sum of measured volume sizes (docker system df)."),
+        "volumes_unused_size": MetricFamily("volumes_unused_size_bytes", "Sum of measured sizes of unused volumes."),
+        "volume_size": MetricFamily("volume_size_bytes", "Measured size of one volume (docker system df)."),
+        "measured": MetricFamily(
+            "disk_usage_measured_timestamp_seconds", "Unix time of the last docker system df measurement."),
+    }
+
+    if images is not None:
+        unused = [i for i in images if not i["containers"]]
+        dangling = [i for i in images if i["dangling"]]
+        f["images"].add({}, len(images))
+        f["images_size"].add({}, _size_sum(images))
+        f["images_unused"].add({}, len(unused))
+        f["images_unused_size"].add({}, _size_sum(unused))
+        f["images_dangling"].add({}, len(dangling))
+        f["images_dangling_size"].add({}, _size_sum(dangling))
+
+    layers = host_usage.get("image_layers_bytes")
+    if layers:
+        f["images_disk"].add({}, layers["value"])
+        f["measured"].add({}, _timestamp(layers["measured_at"]))
+
+    if volumes is not None:
+        unused_volumes = [v for v in volumes if not v["containers"]]
+        f["volumes"].add({}, len(volumes))
+        f["volumes_unused"].add({}, len(unused_volumes))
+        f["volumes_anonymous"].add({}, sum(1 for v in volumes if v["anonymous"]))
+        f["volumes_size"].add({}, _size_sum(volumes))
+        f["volumes_unused_size"].add({}, _size_sum(unused_volumes))
+        for v in sorted(volumes, key=lambda v: v["name"]):
+            f["volume_size"].add({"name": v["name"]}, v.get("size_bytes"))
+
+    return list(f.values())
+
+
+def render_metrics(
+    containers: Optional[List[Dict[str, Any]]],
+    now: Optional[float] = None,
+    images: Optional[List[Dict[str, Any]]] = None,
+    volumes: Optional[List[Dict[str, Any]]] = None,
+    host_usage: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> str:
     now = time.time() if now is None else now
     data = containers or []
 
@@ -137,6 +210,8 @@ def render_metrics(containers: Optional[List[Dict[str, Any]]], now: Optional[flo
         families["created"].add(ids, _timestamp(c.get("created_at")))
 
     lines: List[str] = []
-    for family in (data_available, last_pass, data_age, by_status, attention_total, *families.values()):
+    inventory = _inventory_families(images, volumes, host_usage or {})
+    for family in (data_available, last_pass, data_age, by_status, attention_total,
+                   *families.values(), *inventory):
         lines.extend(family.render())
     return "\n".join(lines) + "\n"
