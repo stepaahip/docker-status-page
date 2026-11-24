@@ -346,7 +346,10 @@ sequenceDiagram
 - `state`: quick filters `all`, `running`, `stopped`, `problems` (with counts).
 - `sort`: click a column header (`name`, `status`, `cpu`, `memory`, `disk`, `started`); click again to reverse. Metrics sort biggest first by default; unknown values (e.g. CPU of a stopped container) always go last.
 
-**Images:** "In use" means used by any container, running or stopped (Docker would not prune it either). Image sizes include layers shared with other images, so the total can be larger than the real disk usage. The page is read-only and only suggests `docker image prune` as text. The container table and detail page link each container to its image.
+**Images:** "In use" means used by any container, running or stopped (Docker would not prune it either). Image sizes include layers shared with other images, so the total can be larger than the real disk usage. The container table and detail page link each container to its image.
+
+- *Dangling* images have no tag: a newer build or pull took it over, and Docker does not keep the old name. To help recognise them, the page shows the repository from the image digest (pulled images), or "likely an older build of X" when a tagged image has the same command, workdir and platform, or else the image command.
+- **Copyable remove commands** (the dashboard never runs them): each unused image has a `docker rmi …` command with a **Copy** button (all tags are listed, because removing one tag keeps the image while other tags point to it; images used by a container have none). With the **Unused** filter the page offers `docker image prune -a`, with **Dangling** `docker image prune`; both act on the whole host, not only on the rows shown.
 
 **"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 

@@ -13,13 +13,13 @@ DANGLING = "sha256:" + "3" * 64
 NGINX_SHORT, OLD_SHORT, DANGLING_SHORT = "1" * 12, "2" * 12, "3" * 12
 
 
-def add_image(db_path, image_id, tags=(), size=1000, labels=None, digests=()):
+def add_image(db_path, image_id, tags=(), size=1000, labels=None, digests=(), command="run"):
     with sqlite3.connect(db_path) as conn:
         conn.execute(IMAGES_SCHEMA)
         conn.execute(
-            "INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (image_id, json.dumps(list(tags)), json.dumps(list(digests)), iso(3600), size,
-             json.dumps(labels or {}), "amd64", "linux", iso(5)),
+             json.dumps(labels or {}), "amd64", "linux", iso(5), command, "/app"),
         )
 
 
@@ -32,9 +32,10 @@ def setup_images(db_path):
 
 # --- helpers ---------------------------------------------------------------
 
-def image(image_id, tags, size=None, created=None):
-    return {"id": image_id, "tags": tags, "digests": [], "labels": {}, "size_bytes": size,
-            "created_at": created, "architecture": None, "os": None}
+def image(image_id, tags, size=None, created=None, command=None, digests=()):
+    return {"id": image_id, "tags": tags, "digests": list(digests), "labels": {}, "size_bytes": size,
+            "created_at": created, "architecture": "amd64", "os": "linux",
+            "command": command, "working_dir": "/app"}
 
 
 def test_attach_containers_and_flags():
@@ -116,3 +117,46 @@ def test_images_page_before_collector_upgrade(db_path, client):
     add_row(db_path)  # containers table only, no images table yet
     html = client.get("/images").text
     assert "No image data yet" in html
+
+
+
+# --- origin of dangling images and remove commands -------------------------
+
+def test_dangling_image_named_from_digest_or_similar_build():
+    images = inventory.attach_containers([
+        image("sha256:new", ["myapp:local"], command="uvicorn app.main:app"),
+        image("sha256:old", [], command="uvicorn app.main:app"),
+        image("sha256:pulled", [], digests=["httpd@sha256:abc"]),
+        image("sha256:other", [], command="python -m other"),
+    ], [])
+    new, old, pulled, other = images
+    assert old["similar_to"] == ["myapp:local"] and old["display_name"] == "<none>"
+    assert new["similar_to"] == []                  # only dangling images get the hint
+    assert pulled["display_name"] == "httpd"
+    assert other["similar_to"] == []
+
+
+def test_remove_commands():
+    images = inventory.attach_containers([
+        image("sha256:" + "a" * 64, ["nginx:1.27", "nginx:latest"]),
+        image("sha256:" + "b" * 64, []),
+        image("sha256:" + "c" * 64, ["used:1"]),
+    ], [{"name": "web", "image_id": "sha256:" + "c" * 64}])
+    tagged, dangling, used = images
+    # All tags: `docker rmi <one tag>` would only untag while others remain
+    assert tagged["remove_command"] == "docker rmi nginx:1.27 nginx:latest"
+    assert dangling["remove_command"] == "docker rmi " + "b" * 12
+    assert used["remove_command"] is None
+
+
+def test_images_page_copy_buttons_and_bulk_commands(db_path, client):
+    setup_images(db_path)
+    html = client.get("/images").text
+    assert 'data-copy="docker rmi redis:7"' in html
+    assert 'data-copy="docker rmi ' + DANGLING_SHORT + '"' in html
+    assert "docker rmi nginx" not in html       # used by a container: no command
+    assert "docker image prune" not in html      # bulk commands only with their filter
+
+    assert 'data-copy="docker image prune -a"' in client.get("/images", params={"state": "unused"}).text
+    dangling = client.get("/images", params={"state": "dangling"}).text
+    assert 'data-copy="docker image prune"' in dangling and "prune -a" not in dangling

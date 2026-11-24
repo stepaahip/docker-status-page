@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import copy_command, bulk_command %}
 {% set active = "images" %}
 {% block title %}Images · Docker Status Page{% endblock %}
 
@@ -37,6 +38,14 @@
   </div>
 </div>
 
+{% if state == "unused" %}
+{{ bulk_command("Remove all unused images on the host:", prune_unused,
+                "Includes dangling images. Not only the ones shown: any image no container uses.") }}
+{% elif state == "dangling" %}
+{{ bulk_command("Remove all dangling images on the host:", prune_dangling,
+                "Untagged images that no container uses.") }}
+{% endif %}
+
 {% if query %}
 <p class="filter">Search: <code>{{ query }}</code> <a href="{{ url_with(request, q=none) }}" aria-label="Remove search">×</a> · {{ images | length }} match{{ "es" if images | length != 1 }}</p>
 {% endif %}
@@ -51,15 +60,18 @@
         {{ th("size", "Size", "num") }}
         {{ th("created", "Created") }}
         {{ th("containers", "Containers", "num") }}
+        <th>Remove command</th>
       </tr>
     </thead>
     <tbody>
       {% for i in images %}
       <tr>
         <td class="mono image">
-          <a class="name" href="/images/{{ i.url_id | urlencode }}">{% if i.dangling %}&lt;none&gt;{% else %}{{ i.tags[0] | breakable }}{% endif %}</a>
-          {% if i.tags | length > 1 %}<span class="sub">{{ i.tags[1:] | join(", ") }}</span>{% endif %}
+          <a class="name" href="/images/{{ i.url_id | urlencode }}">{{ i.display_name | breakable }}</a>
           {% if i.dangling %}<span class="status status-dangling">dangling</span>{% endif %}
+          {% if i.tags | length > 1 %}<span class="sub">{{ i.tags[1:] | join(", ") }}</span>{% endif %}
+          {% if i.similar_to %}<span class="sub">likely an older build of {{ i.similar_to | join(", ") }}</span>
+          {% elif i.dangling and i.command %}<span class="sub ellipsis" title="{{ i.command }}">cmd: {{ i.command }}</span>{% endif %}
         </td>
         <td class="mono">{{ i.short_id }}</td>
         <td class="num">{{ i.size_bytes | bytes }}</td>
@@ -67,6 +79,10 @@
         <td class="num">
           {% if i.containers %}<span title="{{ i.containers | map(attribute='name') | join(', ') }}">{{ i.containers | length }}</span>
           {% else %}<span class="muted">unused</span>{% endif %}
+        </td>
+        <td>
+          {% if i.remove_command %}{{ copy_command(i.remove_command) }}
+          {% else %}<span class="muted" title="Remove its containers first">in use</span>{% endif %}
         </td>
       </tr>
       {% endfor %}
@@ -82,8 +98,8 @@
 <p class="hint">
   Sizes include layers shared between images, so the total can be larger than the real disk usage.
   "Unused" = no container (running or stopped) was created from the image.
-  The dashboard is read-only; to free space on the host use <code>docker image prune</code> (dangling)
-  or <code>docker image prune -a</code> (all unused).
+  Dangling = untagged: an image loses its tag when a newer build or pull takes it over; Docker does not keep the old name.
+  The dashboard is read-only: it only shows commands to copy and run on the host yourself.
 </p>
 {% endif %}
 {% endblock %}
