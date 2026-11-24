@@ -13,6 +13,8 @@ from app.inventory import (
     IMAGE_FILTERS,
     IMAGE_SORT_KEYS,
     IMAGES_DESCENDING_BY_DEFAULT,
+    PRUNE_DANGLING_IMAGES,
+    PRUNE_UNUSED_IMAGES,
     attach_containers,
     filter_images,
     find_image,
@@ -76,6 +78,8 @@ def image_list(
             "state": state,
             "sort": sort,
             "order": order,
+            "prune_unused": PRUNE_UNUSED_IMAGES,
+            "prune_dangling": PRUNE_DANGLING_IMAGES,
         },
     )
 

@@ -57,6 +57,11 @@ class ImageSnapshot:
     labels: Dict[str, str]
     architecture: Optional[str] = None  # from `docker image inspect`, e.g. amd64
     os: Optional[str] = None
+    # Default command (ENTRYPOINT + CMD) and WORKDIR, also from inspect. They help
+    # to recognise a dangling image: an old build has the same command as the
+    # current tagged one. "" = image has none; None = not inspected.
+    command: Optional[str] = None
+    working_dir: Optional[str] = None
 
     @property
     def dangling(self) -> bool:

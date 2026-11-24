@@ -20,7 +20,9 @@ class FakeApi:
         self.inspected.append(image_id)
         if image_id in self._missing:
             raise NotFound("gone")
-        return {"Architecture": "arm64", "Os": "linux"}
+        return {"Architecture": "arm64", "Os": "linux",
+                "Config": {"Entrypoint": ["docker-entrypoint.sh"], "Cmd": ["nginx", "-g", "daemon off;"],
+                           "WorkingDir": "/app"}}
 
     def volumes(self):
         return self._volumes
@@ -38,12 +40,15 @@ def test_collect_images_normalizes_fields():
         {"Id": "sha256:b", "RepoTags": ["<none>:<none>"], "RepoDigests": ["<none>@<none>"],
          "Created": 1795489952, "Size": 500, "Labels": None},
     ])
-    a, b = inventory.collect_images(client, known_platforms={})
+    a, b = inventory.collect_images(client, known={})
 
     assert a.tags == ["nginx:1.27", "nginx:latest"]
     assert a.created_at is None and a.size_bytes is None   # 0 / -1 mean "unknown"
     assert a.labels == {"maintainer": "me"}
     assert (a.architecture, a.os) == ("arm64", "linux")
+    # Shell-quoted, so arguments with spaces stay readable
+    assert a.command == "docker-entrypoint.sh nginx -g 'daemon off;'"
+    assert a.working_dir == "/app"
     assert a.dangling is False
 
     assert b.tags == [] and b.digests == [] and b.dangling is True
@@ -53,15 +58,15 @@ def test_collect_images_normalizes_fields():
 
 def test_known_images_are_not_inspected():
     client = FakeClient(images=[{"Id": "sha256:a"}, {"Id": "sha256:new"}])
-    a, new = inventory.collect_images(client, known_platforms={"sha256:a": ("amd64", "linux")})
+    a, new = inventory.collect_images(client, known={"sha256:a": ("amd64", "linux", "run", "/")})
     assert client.api.inspected == ["sha256:new"]
-    assert a.architecture == "amd64"
+    assert (a.architecture, a.command, a.working_dir) == ("amd64", "run", "/")
 
 
 def test_image_removed_before_inspect_is_kept_without_platform():
     client = FakeClient(images=[{"Id": "sha256:a"}], missing={"sha256:a"})
-    (image,) = inventory.collect_images(client, known_platforms={})
-    assert (image.architecture, image.os) == (None, None)
+    (image,) = inventory.collect_images(client, known={})
+    assert (image.architecture, image.os, image.command) == (None, None, None)
 
 
 def test_collect_volumes():

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import copy_command %}
 {% set active = "images" %}
 {% block title %}{{ image.display_name if image else "Not found" }} · Docker Status Page{% endblock %}
 
@@ -23,6 +24,14 @@
       <dt>Size</dt><dd>{{ i.size_bytes | bytes }}</dd>
       <dt>Created</dt><dd title="{{ i.created_at or '' }}">{{ i.created_at | age }}</dd>
       <dt>Platform</dt><dd>{% if i.os or i.architecture %}{{ i.os or "?" }}/{{ i.architecture or "?" }}{% else %}—{% endif %}</dd>
+      <dt>Command</dt><dd class="mono wrap">{{ i.command or "—" }}</dd>
+      <dt>Workdir</dt><dd class="mono">{{ i.working_dir or "—" }}</dd>
+      {% if i.similar_to %}<dt>Likely</dt><dd>an older build of
+        {% for t in i.similar_to %}<span class="mono">{{ t }}</span>{{ ", " if not loop.last }}{% endfor %}
+        <span class="muted">(same command, workdir and platform)</span></dd>{% endif %}
+      <dt>Remove</dt>
+      <dd>{% if i.remove_command %}{{ copy_command(i.remove_command) }}
+          {% else %}<span class="muted">in use: remove its containers first</span>{% endif %}</dd>
     </dl>
   </section>
 
