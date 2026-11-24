@@ -70,16 +70,38 @@ def filter_by_label(
     ]
 
 
+def words_match(text: str, query: str) -> bool:
+    """True if every word of the query occurs in the text (case-insensitive)."""
+    text = text.lower()
+    return all(word in text for word in query.lower().split())
+
+
 def group_networks(containers: List[Container]) -> List[Dict[str, Any]]:
-    """[{"name", "total", "running"}] sorted by network name."""
-    total: Counter = Counter()
+    """[{"name", "total", "running", "containers": [names]}] sorted by network name."""
+    members: Dict[str, List[str]] = defaultdict(list)
     running: Counter = Counter()
     for c in containers:
         for net in c["networks"]:
-            total[net] += 1
+            members[net].append(c["name"])
             if c["status"] == "running":
                 running[net] += 1
-    return [{"name": n, "total": total[n], "running": running[n]} for n in sorted(total)]
+    return [
+        {
+            "name": n,
+            "total": len(members[n]),
+            "running": running[n],
+            "containers": sorted(members[n]),
+        }
+        for n in sorted(members)
+    ]
+
+
+def search_networks(networks: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
+    """Keep networks whose name or attached container names match the query."""
+    return [
+        n for n in networks
+        if words_match("\n".join([n["name"], *n["containers"]]), query)
+    ]
 
 
 def group_labels(containers: List[Container]) -> List[Dict[str, Any]]:
@@ -96,6 +118,27 @@ def group_labels(containers: List[Container]) -> List[Dict[str, Any]]:
         }
         for key, counter in sorted(values.items())
     ]
+
+
+def search_labels(labels: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
+    """
+    Keep labels matching the query. Each value is checked as "key=value",
+    so a query can match the key, the value or both ("env=prod").
+    Only matching values are kept; counts are recalculated for them.
+    """
+    result = []
+    for label in labels:
+        values = [
+            (value, count) for value, count in label["values"]
+            if words_match(f"{label['key']}={value}", query)
+        ]
+        if values:
+            result.append({
+                "key": label["key"],
+                "total": sum(count for _, count in values),
+                "values": values,
+            })
+    return result
 
 
 # --- Search, quick filters and sorting for the container table -------------
@@ -127,8 +170,7 @@ def matches_query(c: Container, query: str) -> bool:
     ports, mounts). Example: "nginx prod" finds nginx containers with "prod"
     in any field.
     """
-    text = _search_text(c)
-    return all(word in text for word in query.lower().split())
+    return words_match(_search_text(c), query)
 
 
 def filter_by_state(containers: List[Container], state: str) -> List[Container]:

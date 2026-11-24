@@ -138,6 +138,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Container state (health, exit code, restarts, OOM), published ports, "Needs attention" block.
 - [x] Search, quick state filters, network filter and column sorting on the main table.
 - [x] Prometheus `/metrics` endpoint (format checked against the exposition format rules in tests and on live output).
+- [x] Search on the Networks and Labels pages; Metrics button in the header.
 
 ### In progress / not yet verified
 
@@ -278,10 +279,10 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
-| `/networks` | Networks in use with container counts |
+| `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
 | `/networks/<name>` | Containers attached to a network |
-| `/labels` | All label keys and values; each links to the filtered table |
-| `/metrics` | Prometheus metrics (text exposition format) |
+| `/labels?q=…` | All label keys and values, each linking to the filtered table; search by key, value or `key=value` |
+| `/metrics` | Prometheus metrics (text exposition format); also linked from the **Metrics ↗** button in the header |
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -357,7 +358,7 @@ Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
 
 - Per-container series use only `name` and a 12-character `id` as labels; Docker labels are not exported (cardinality and possible secrets).
 - Unknown values (e.g. CPU of a stopped container) are omitted, not reported as `0`.
-- Values are as fresh as the last collector pass; a scrape interval equal to `COLLECTOR_INTERVAL_SECONDS` is enough.
+- Metrics are built from the database on every request, so they are as fresh as the last collector pass (every `COLLECTOR_INTERVAL_SECONDS`, default 30 s, or after a manual Refresh). A scrape interval equal to `COLLECTOR_INTERVAL_SECONDS` is enough.
 
 Example scrape config (Prometheus on the same host; the dashboard listens on `127.0.0.1:8000`):
 
