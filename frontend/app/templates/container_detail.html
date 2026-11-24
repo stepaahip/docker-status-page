@@ -35,7 +35,11 @@
     <h3>Overview</h3>
     <dl>
       <dt>ID</dt><dd class="mono wrap">{{ c.id }}</dd>
-      <dt>Image</dt><dd class="mono wrap">{{ c.image or "—" }}</dd>
+      <dt>Image</dt>
+      <dd class="mono wrap">
+        {% if c.image_id %}<a href="/images/{{ c.image_id | replace('sha256:', '') | urlencode }}">{{ c.image or c.image_id }}</a>
+        {% else %}{{ c.image or "—" }}{% endif %}
+      </dd>
       <dt>Created</dt><dd title="{{ c.created_at or '' }}">{{ c.created_at | age }}</dd>
       <dt>Started</dt><dd title="{{ c.started_at or '' }}">{{ c.started_at | age }}</dd>
       {% if c.is_compose %}
