@@ -101,7 +101,7 @@ def fetch_volumes(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     rows = _fetch_rows(
         db_path,
         "SELECT name, driver, scope, created_at, labels, options, anonymous, compose_project, "
-        "last_seen_at FROM volumes",
+        "last_seen_at, size_bytes, size_measured_at FROM volumes",
     )
     if rows is None:
         return None
@@ -113,3 +113,13 @@ def fetch_volumes(db_path: Path) -> Optional[List[Dict[str, Any]]]:
         item["anonymous"] = bool(item["anonymous"])
         result.append(item)
     return result
+
+
+def fetch_host_usage(db_path: Path) -> Dict[str, Dict[str, Any]]:
+    """
+    Host-wide values from `docker system df`, e.g.
+    {"image_layers_bytes": {"value": 123, "measured_at": "..."}}.
+    Empty if not measured yet (or sizes are disabled in the collector).
+    """
+    rows = _fetch_rows(db_path, "SELECT key, value, measured_at FROM host_usage")
+    return {r["key"]: {"value": r["value"], "measured_at": r["measured_at"]} for r in rows or []}

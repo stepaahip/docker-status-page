@@ -151,7 +151,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] E2: Images pages (list, details, filters, links from containers).
 - [x] E3: Volumes pages (list, details, filters, links from mounts).
 - [x] Dangling images named from their digest or as a likely older build; copyable remove commands for images and volumes.
-- [ ] E4: Volume sizes via `docker system df`, every 5 minutes.
+- [x] E4: Volume sizes and real image disk usage via `docker system df`, every 5 minutes.
 - [ ] E5: Image and volume metrics in `/metrics`, documentation.
 
 
@@ -183,6 +183,8 @@ CPU and memory values are point-in-time observations, not historical averages. C
 **Images** (`images` table, one row per image ID): tags, digests, creation time, size, image labels, architecture and OS. An image without tags is *dangling*. Architecture and OS need one `inspect` call per image; an image ID is a hash of its content, so this is done only once per new image.
 
 **Volumes** (`volumes` table, one row per name): driver, scope, creation time, labels, driver options, anonymous flag (hash name or Docker's anonymous label) and Compose project. The volume's host path (`Mountpoint`) is not stored. Driver option values that look like credentials (e.g. `password=` in CIFS mount options) are masked as `***`.
+
+**Volume sizes and real image disk usage** come from `docker system df`, measured right after the first pass and then every `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` (default 5 minutes), because Docker walks through volume contents for it (1.4 s on a test host with 103 volumes). Sizes are kept between measurements; a failed measurement is only logged. The image figure (`LayersSize`) counts shared layers once, unlike the sum of image sizes. Volumes of drivers that cannot be measured show `—`. `COLLECTOR_COLLECT_SIZE=false` turns this off too.
 
 Which containers use an image or a volume is not stored separately; the dashboard derives it from the container rows (`image_id`, `mounts`).
 
@@ -262,6 +264,7 @@ The collector currently runs directly on the host for easier Python development 
 | `COLLECTOR_TRIGGER_DIR` | `db/trigger` | Shared directory for manual refresh requests from the dashboard |
 | `COLLECTOR_COLLECT_SIZE` | `true` | Collect container disk usage (`true`/`false`) |
 | `COLLECTOR_LOGS_MAX_MB` | `50` | Size cap for container logs opened from the dashboard |
+| `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | How often volume sizes and real image disk usage are measured (`docker system df`) |
 
 Invalid numeric values stop the collector at startup with a clear error.
 
@@ -351,10 +354,10 @@ sequenceDiagram
 
 **Images:** "In use" means used by any container, running or stopped (Docker would not prune it either). Image sizes include layers shared with other images, so the total can be larger than the real disk usage. The container table and detail page link each container to its image.
 
-- *Dangling* images have no tag: a newer build or pull took it over, and Docker does not keep the old name. To help recognise them, the page shows the repository from the image digest (pulled images), or "likely an older build of X" when a tagged image has the same command, workdir and platform, or else the image command.
-- **Copyable remove commands** (the dashboard never runs them): each unused image has a `docker rmi …` command with a **Copy** button (all tags are listed, because removing one tag keeps the image while other tags point to it; images used by a container have none). With the **Unused** filter the page offers `docker image prune -a`, with **Dangling** `docker image prune`; both act on the whole host, not only on the rows shown.
+- *Dangling* images have no tag (shown as `<untagged>`, like newer `docker image ls`): a newer build or pull took it over, and Docker does not keep the old name. To help recognise them, the page shows the repository from the image digest (pulled images), or "likely an older build of X" when a tagged image has the same command, workdir and platform, or else the image command.
+- **Copyable remove commands** (the dashboard never runs them): each unused image has a **Copy** button for its `docker rmi …` command (shown on hover) (all tags are listed, because removing one tag keeps the image while other tags point to it; images used by a container have none). With the **Unused** filter the page offers `docker image prune -a`, with **Dangling** `docker image prune`; both act on the whole host, not only on the rows shown.
 
-**Volumes:** "Unused" means not mounted by any container, running or stopped. Each unused volume has a copyable `docker volume rm …` command; the **Unused** filter offers `docker volume prune -a` (all unused volumes, Docker 23+), the **Anonymous** filter `docker volume prune` (unused anonymous volumes only). Removing a volume deletes its data, and the page says so. Container detail pages link mounted volumes to their volume page.
+**Volumes:** "Unused" means not mounted by any container, running or stopped. *Anonymous* volumes get a random 64-character name from Docker (e.g. for a `VOLUME` line in a Dockerfile or `docker run -v /path` without a name); they are easy to forget and pile up. Sizes are shown per volume and in the summary (with the measurement age), and the table can be sorted by size. Each unused volume has a **Copy** button for its `docker volume rm …` command; the **Unused** filter offers `docker volume prune -a` (all unused volumes, Docker 23+), the **Anonymous** filter `docker volume prune` (unused anonymous volumes only). Removing a volume deletes its data, and the page says so. Container detail pages link mounted volumes to their volume page.
 
 **"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 

@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from docker.errors import NotFound
 
-from app.models import ImageSnapshot, VolumeSnapshot
+from app.models import DiskUsage, ImageSnapshot, VolumeSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -152,3 +152,19 @@ def collect_volumes(client: Any) -> List[VolumeSnapshot]:
             compose_project=labels.get(COMPOSE_PROJECT_LABEL),
         ))
     return volumes
+
+
+
+def fetch_disk_usage(client: Any) -> DiskUsage:
+    """
+    One `docker system df` call. Docker walks through every volume's files to
+    size it, so this is slow on big volumes and runs only every few minutes.
+    Volumes of other drivers (e.g. NFS) report -1: kept as None.
+    """
+    df = client.df()
+    sizes: Dict[str, Optional[int]] = {}
+    for row in df.get("Volumes") or []:
+        name = row.get("Name")
+        if name:
+            sizes[name] = _positive_int((row.get("UsageData") or {}).get("Size"))
+    return DiskUsage(volume_sizes=sizes, image_layers_bytes=_positive_int(df.get("LayersSize")))

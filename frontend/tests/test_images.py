@@ -46,7 +46,7 @@ def test_attach_containers_and_flags():
     nginx, dangling = images
     assert [c["name"] for c in nginx["containers"]] == ["a", "b"]
     assert nginx["short_id"] == "1" * 12 and nginx["url_id"] == "1" * 64
-    assert dangling["dangling"] is True and dangling["display_name"] == "<none>"
+    assert dangling["dangling"] is True and dangling["display_name"] == "<untagged>"
     assert inventory.image_counts(images) == {"all": 2, "used": 1, "unused": 1, "dangling": 1}
 
 
@@ -130,7 +130,7 @@ def test_dangling_image_named_from_digest_or_similar_build():
         image("sha256:other", [], command="python -m other"),
     ], [])
     new, old, pulled, other = images
-    assert old["similar_to"] == ["myapp:local"] and old["display_name"] == "<none>"
+    assert old["similar_to"] == ["myapp:local"] and old["display_name"] == "<untagged>"
     assert new["similar_to"] == []                  # only dangling images get the hint
     assert pulled["display_name"] == "httpd"
     assert other["similar_to"] == []
@@ -160,3 +160,19 @@ def test_images_page_copy_buttons_and_bulk_commands(db_path, client):
     assert 'data-copy="docker image prune -a"' in client.get("/images", params={"state": "unused"}).text
     dangling = client.get("/images", params={"state": "dangling"}).text
     assert 'data-copy="docker image prune"' in dangling and "prune -a" not in dangling
+
+
+def test_images_real_disk_usage_from_host_usage(db_path, client):
+    setup_images(db_path)
+    assert "on disk:" not in client.get("/images").text         # not measured yet
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE host_usage (key TEXT PRIMARY KEY, value INTEGER, measured_at TEXT NOT NULL)")
+        conn.execute("INSERT INTO host_usage VALUES ('image_layers_bytes', 600, ?)", (iso(30),))
+    assert "on disk: 600 B" in client.get("/images").text
+
+
+def test_untagged_name_and_copy_only_button(db_path, client):
+    setup_images(db_path)
+    html = client.get("/images").text
+    assert "&lt;untagged&gt;" in html and "&lt;none&gt;" not in html
+    assert "<code>docker rmi redis:7</code>" not in html        # per-row: only the button

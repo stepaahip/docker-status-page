@@ -14,6 +14,7 @@ DEFAULT_INTERVAL_SECONDS = 30
 DEFAULT_MAX_WORKERS = 8
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_LOGS_MAX_MB = 50
+DEFAULT_DISK_USAGE_INTERVAL_SECONDS = 300
 
 
 def get_db_path() -> Path:
@@ -85,3 +86,13 @@ def get_logs_max_bytes() -> int:
     (COLLECTOR_LOGS_MAX_MB, default 50). Bigger logs keep only the newest part.
     """
     return _get_positive_int("COLLECTOR_LOGS_MAX_MB", DEFAULT_LOGS_MAX_MB) * 1024 * 1024
+
+
+def get_disk_usage_interval_seconds() -> int:
+    """
+    How often volume sizes and real image disk usage are measured with
+    `docker system df` (COLLECTOR_DISK_USAGE_INTERVAL_SECONDS, default 300).
+    Docker scans volume contents for this, so it runs less often than a pass.
+    Turned off together with the other sizes by COLLECTOR_COLLECT_SIZE=false.
+    """
+    return _get_positive_int("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", DEFAULT_DISK_USAGE_INTERVAL_SECONDS)

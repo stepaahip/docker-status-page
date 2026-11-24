@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.models import ContainerSnapshot, ImageSnapshot, VolumeSnapshot
+from app.models import ContainerSnapshot, DiskUsage, ImageSnapshot, VolumeSnapshot
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS containers (
@@ -73,16 +73,38 @@ CREATE TABLE IF NOT EXISTS volumes (
     options          TEXT NOT NULL,     -- JSON object, secrets masked
     anonymous        INTEGER NOT NULL,
     compose_project  TEXT,
-    last_seen_at     TEXT NOT NULL
+    last_seen_at     TEXT NOT NULL,
+    size_bytes       INTEGER,           -- from `docker system df`, NULL = not measured
+    size_measured_at TEXT
+)
+"""
+
+# Host-wide values measured by `docker system df`, e.g. image_layers_bytes
+HOST_USAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS host_usage (
+    key          TEXT PRIMARY KEY,
+    value        INTEGER,
+    measured_at  TEXT NOT NULL
 )
 """
 
 # Columns added after the first release. Existing databases get them via
 # ALTER TABLE on start-up (the statements are constants, not user input).
-# Images table: columns added after it was introduced.
-ADDED_IMAGE_COLUMNS = {
-    "command": "ALTER TABLE images ADD COLUMN command TEXT",
-    "working_dir": "ALTER TABLE images ADD COLUMN working_dir TEXT",
+# Images and volumes tables: columns added after they were introduced.
+ADDED_TABLE_COLUMNS = {
+    "images": {
+        "command": "ALTER TABLE images ADD COLUMN command TEXT",
+        "working_dir": "ALTER TABLE images ADD COLUMN working_dir TEXT",
+    },
+    "volumes": {
+        "size_bytes": "ALTER TABLE volumes ADD COLUMN size_bytes INTEGER",
+        "size_measured_at": "ALTER TABLE volumes ADD COLUMN size_measured_at TEXT",
+    },
+}
+# PRAGMA cannot take the table name as a parameter: constant statements
+TABLE_INFO = {
+    "images": "PRAGMA table_info(images)",
+    "volumes": "PRAGMA table_info(volumes)",
 }
 
 ADDED_COLUMNS = {
@@ -196,10 +218,12 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(SCHEMA)
     conn.execute(IMAGES_SCHEMA)
     conn.execute(VOLUMES_SCHEMA)
-    existing_images = {row["name"] for row in conn.execute("PRAGMA table_info(images)")}
-    for column, statement in ADDED_IMAGE_COLUMNS.items():
-        if column not in existing_images:
-            conn.execute(statement)
+    conn.execute(HOST_USAGE_SCHEMA)
+    for table, columns in ADDED_TABLE_COLUMNS.items():
+        existing_columns = {row["name"] for row in conn.execute(TABLE_INFO[table])}
+        for column, statement in columns.items():
+            if column not in existing_columns:
+                conn.execute(statement)
     existing = {row["name"] for row in conn.execute("PRAGMA table_info(containers)")}
     for column, statement in ADDED_COLUMNS.items():
         if column not in existing:
@@ -308,3 +332,22 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
         item["is_compose"] = bool(item["is_compose"])
         result.append(item)
     return result
+
+
+
+def save_disk_usage(conn: sqlite3.Connection, usage: DiskUsage, measured_at: str) -> None:
+    """
+    Store volume sizes and image disk usage. Volume rows are updated only
+    here, so the regular upsert (every pass) keeps the last measured size.
+    """
+    with conn:
+        for name, size in usage.volume_sizes.items():
+            conn.execute(
+                "UPDATE volumes SET size_bytes = ?, size_measured_at = ? WHERE name = ?",
+                (size, measured_at, name),
+            )
+        conn.execute(
+            "INSERT INTO host_usage (key, value, measured_at) VALUES ('image_layers_bytes', ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value, measured_at = excluded.measured_at",
+            (usage.image_layers_bytes, measured_at),
+        )
