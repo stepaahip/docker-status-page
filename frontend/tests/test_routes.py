@@ -318,3 +318,39 @@ def test_sort_links_keep_other_filters(db_path, client):
     three_containers(db_path)
     html = client.get("/", params={"q": "shop", "state": "running"}).text
     assert 'href="/?q=shop&amp;state=running&amp;sort=cpu"' in html
+
+
+def test_networks_search(db_path, client):
+    add_row(db_path, id="a", name="web", networks=json.dumps(["front", "back"]))
+    add_row(db_path, id="b", name="db", networks=json.dumps(["back"]))
+
+    by_network = client.get("/networks", params={"q": "FRONT"}).text
+    assert 'href="/networks/front"' in by_network
+    assert 'href="/networks/back"' not in by_network
+
+    # Container names attached to a network are searchable too
+    by_container = client.get("/networks", params={"q": "db"}).text
+    assert 'href="/networks/back"' in by_container
+    assert 'href="/networks/front"' not in by_container
+
+    assert "No networks match" in client.get("/networks", params={"q": "zzz"}).text
+
+
+def test_labels_search(db_path, client):
+    add_row(db_path, id="a", name="web", labels=json.dumps({"env": "prod", "tier": "front"}))
+    add_row(db_path, id="b", name="db", labels=json.dumps({"env": "dev"}))
+
+    html = client.get("/labels", params={"q": "env=prod"}).text
+    assert "/?label=env%3Dprod" in html
+    assert "/?label=env%3Ddev" not in html   # non-matching values are hidden
+    assert "/?label=tier" not in html
+
+    by_key = client.get("/labels", params={"q": "tier"}).text
+    assert "/?label=tier" in by_key and "/?label=env" not in by_key
+
+    assert "No labels match" in client.get("/labels", params={"q": "zzz"}).text
+
+
+def test_metrics_link_in_header(db_path, client):
+    add_row(db_path)
+    assert 'href="/metrics"' in client.get("/").text
