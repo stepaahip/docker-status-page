@@ -108,7 +108,7 @@
         <tr>
           <td>{{ m.type or "—" }}</td>
           <td class="mono">
-            {% if m.type == "volume" %}{{ m.name }}
+            {% if m.type == "volume" %}<a href="/volumes/{{ m.name | urlencode }}">{{ m.name }}</a>
             {% elif m.type == "bind" %}{{ m.source }}
             {% else %}—{% endif %}
           </td>
