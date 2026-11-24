@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% set active = "images" %}
+{% block title %}Images · Docker Status Page{% endblock %}
+
+{% macro th(key, title, cls="") -%}
+  {%- set is_current = sort == key -%}
+  {%- set next_order = ("asc" if order == "desc" else "desc") if is_current else none -%}
+  <th class="{{ cls }}{% if is_current %} sorted{% endif %}"{% if is_current %} aria-sort="{{ 'descending' if order == 'desc' else 'ascending' }}"{% endif %}>
+    <a href="{{ url_with(request, sort=key, order=next_order) }}">{{ title }}{% if is_current %} {{ "↓" if order == "desc" else "↑" }}{% endif %}</a>
+  </th>
+{%- endmacro %}
+
+{% block content %}
+{% if no_images %}
+<p class="notice">No image data yet. It appears after the next collector pass (collector version with image support).</p>
+{% else %}
+<p class="summary-line">
+  {{ image_total }} image{{ "s" if image_total != 1 }} · {{ image_size | bytes }} ·
+  unused: {{ unused_total }} ({{ unused_size | bytes }})
+</p>
+
+<div class="toolbar">
+  <form class="search" method="get" action="/images" role="search">
+    <span class="search-field">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search tag, ID, label, container…" aria-label="Search images">
+      {% if query %}<a class="search-clear" href="{{ url_with(request, q=none) }}" title="Clear search" aria-label="Clear search">×</a>{% endif %}
+    </span>
+    {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+    {% if sort != "name" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <button class="button" type="submit">Search</button>
+  </form>
+  <div class="chips" aria-label="Quick filters">
+    {% for key, title in [("all", "All"), ("used", "In use"), ("unused", "Unused"), ("dangling", "Dangling")] %}
+    <a class="chip{% if state == key %} active{% endif %}"
+       href="{{ url_with(request, state=(none if key == 'all' else key)) }}">{{ title }} <span class="muted">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if query %}
+<p class="filter">Search: <code>{{ query }}</code> <a href="{{ url_with(request, q=none) }}" aria-label="Remove search">×</a> · {{ images | length }} match{{ "es" if images | length != 1 }}</p>
+{% endif %}
+
+{% if images %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        {{ th("name", "Image") }}
+        <th>ID</th>
+        {{ th("size", "Size", "num") }}
+        {{ th("created", "Created") }}
+        {{ th("containers", "Containers", "num") }}
+      </tr>
+    </thead>
+    <tbody>
+      {% for i in images %}
+      <tr>
+        <td class="mono image">
+          <a class="name" href="/images/{{ i.url_id | urlencode }}">{% if i.dangling %}&lt;none&gt;{% else %}{{ i.tags[0] | breakable }}{% endif %}</a>
+          {% if i.tags | length > 1 %}<span class="sub">{{ i.tags[1:] | join(", ") }}</span>{% endif %}
+          {% if i.dangling %}<span class="status status-dangling">dangling</span>{% endif %}
+        </td>
+        <td class="mono">{{ i.short_id }}</td>
+        <td class="num">{{ i.size_bytes | bytes }}</td>
+        <td title="{{ i.created_at or '' }}">{{ i.created_at | age }}</td>
+        <td class="num">
+          {% if i.containers %}<span title="{{ i.containers | map(attribute='name') | join(', ') }}">{{ i.containers | length }}</span>
+          {% else %}<span class="muted">unused</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif query or state != "all" %}
+<p class="notice">No images match the current filters. <a href="/images">Show all</a></p>
+{% else %}
+<p class="notice">No images on this host.</p>
+{% endif %}
+
+<p class="hint">
+  Sizes include layers shared between images, so the total can be larger than the real disk usage.
+  "Unused" = no container (running or stopped) was created from the image.
+  The dashboard is read-only; to free space on the host use <code>docker image prune</code> (dangling)
+  or <code>docker image prune -a</code> (all unused).
+</p>
+{% endif %}
+{% endblock %}

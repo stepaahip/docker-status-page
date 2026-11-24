@@ -37,7 +37,7 @@
           {% endif %}
         </td>
         <td>{{ status_badges(c) }}</td>
-        <td class="mono image">{{ c.image | breakable }}</td>
+        <td class="mono image">{% if c.image_id %}<a class="plain" href="/images/{{ c.image_id | replace('sha256:', '') | urlencode }}">{{ c.image | breakable }}</a>{% else %}{{ c.image | breakable }}{% endif %}</td>
         <td class="num">{{ c.cpu_percent | percent }}</td>
         <td class="num">
           {% if c.mem_usage_bytes is none %}—{% else %}

@@ -27,7 +27,7 @@ COLUMNS = """
     labels, networks, mounts, is_compose, compose_project, compose_service,
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent,
     size_rw_bytes, size_root_fs_bytes, last_seen_at,
-    health, exit_code, finished_at, restart_count, oom_killed, ports
+    health, exit_code, finished_at, restart_count, oom_killed, ports, image_id
 """
 SELECT_ALL = "SELECT" + COLUMNS + "FROM containers ORDER BY name"
 
@@ -62,3 +62,34 @@ def fetch_containers(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     finally:
         conn.close()
     return [_decode(r) for r in rows]
+
+
+def _fetch_rows(db_path: Path, sql: str) -> Optional[List[sqlite3.Row]]:
+    """Run a constant SELECT; None if the file or table does not exist yet."""
+    if not db_path.exists():
+        return None
+    conn = _connect_read_only(db_path)
+    try:
+        return conn.execute(sql).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        conn.close()
+
+
+def fetch_images(db_path: Path) -> Optional[List[Dict[str, Any]]]:
+    """All image rows, or None if the collector has not created the table yet."""
+    rows = _fetch_rows(
+        db_path,
+        "SELECT id, tags, digests, created_at, size_bytes, labels, architecture, os, last_seen_at "
+        "FROM images",
+    )
+    if rows is None:
+        return None
+    result = []
+    for r in rows:
+        item = dict(r)
+        for key in ("tags", "digests", "labels"):
+            item[key] = json.loads(item[key])
+        result.append(item)
+    return result

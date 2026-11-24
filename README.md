@@ -94,9 +94,10 @@ docker-status-page/
 │   │   ├── main.py             # FastAPI app
 │   │   ├── config.py           # Settings from environment
 │   │   ├── db.py               # Read-only SQLite access
+│   │   ├── inventory.py        # Images (and volumes): join with containers, filter, sort
 │   │   ├── logs.py             # Log request/result files shared with the collector
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
-│   │   ├── routes/             # containers, networks, labels, logs, metrics, refresh, common helpers
+│   │   ├── routes/             # containers, networks, labels, images, logs, metrics, refresh, common helpers
 │   │   ├── templates/
 │   │   └── static/css/
 │   └── tests/
@@ -147,7 +148,7 @@ The frontend and database access files are shown as the intended layout, not as 
 ### In progress / not yet verified
 
 - [x] E1: collect images and volumes (new `images` and `volumes` tables, `image_id` for containers).
-- [ ] E2: Images pages (list, details, filters, links from containers).
+- [x] E2: Images pages (list, details, filters, links from containers).
 - [ ] E3: Volumes pages (list, details, filters, links from mounts).
 - [ ] E4: Volume sizes via `docker system df`, every 5 minutes.
 - [ ] E5: Image and volume metrics in `/metrics`, documentation.
@@ -301,6 +302,8 @@ Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript i
 | `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
 | `/networks/<name>` | Containers attached to a network |
 | `/labels?q=…` | All label keys and values, each linking to the filtered table; search by key, value or `key=value` |
+| `/images?q=…&state=…&sort=…` | Images: tags, short ID, size, created, container count; filters All / In use / Unused / Dangling, search (tag, digest, ID, label, container name), sorting; summary with total and unused size |
+| `/images/<id>` | Image details: ID, size, platform, tags, digests, containers created from it, image labels |
 | `/metrics` | Prometheus metrics (text exposition format); also linked from the **Metrics ↗** button in the header |
 
 | Variable | Default | Meaning |
@@ -342,6 +345,8 @@ sequenceDiagram
 - `q`: case-insensitive search in name, image, ID, status, health, Compose project/service, networks, label keys and values (`key=value` works too), ports and mounts. Several words must all match.
 - `state`: quick filters `all`, `running`, `stopped`, `problems` (with counts).
 - `sort`: click a column header (`name`, `status`, `cpu`, `memory`, `disk`, `started`); click again to reverse. Metrics sort biggest first by default; unknown values (e.g. CPU of a stopped container) always go last.
+
+**Images:** "In use" means used by any container, running or stopped (Docker would not prune it either). Image sizes include layers shared with other images, so the total can be larger than the real disk usage. The page is read-only and only suggests `docker image prune` as text. The container table and detail page link each container to its image.
 
 **"Needs attention"** lists containers that are: unhealthy, restarting, dead, killed by OOM, stopped with an exit code other than `0` or `143` (`143` = SIGTERM, a normal `docker stop`), or restarted 3+ times by their restart policy. Such rows are also marked in the table. Exit codes are explained on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
 
