@@ -75,7 +75,7 @@ a.button { display: inline-block; text-decoration: none; }
 
 .button:disabled { opacity: .55; cursor: progress; }
 
-h1 { font-size: 20px; margin: 0 0 4px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
 
 .summary { margin: 0 0 16px; color: var(--muted); }
 
@@ -140,7 +140,7 @@ td.image { white-space: normal; min-width: 160px; }
 
 a { color: inherit; }
 a:hover { color: var(--link); }
-.home { text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.home { text-decoration: none; display: inline-flex; align-items: center; gap: 12px; }
 .logo { flex: none; display: block; }
 a.name { text-decoration: none; }
 a.name:hover { text-decoration: underline; }
