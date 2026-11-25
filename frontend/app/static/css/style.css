@@ -75,7 +75,7 @@ a.button { display: inline-block; text-decoration: none; }
 
 .button:disabled { opacity: .55; cursor: progress; }
 
-h1 { font-size: 20px; margin: 0 0 4px; }
+h1 { font-size: 24px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
 
 .summary { margin: 0 0 16px; color: var(--muted); }
 
@@ -140,7 +140,16 @@ td.image { white-space: normal; min-width: 160px; }
 
 a { color: inherit; }
 a:hover { color: var(--link); }
-.home { text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+/* Brand badge: logo + title on the logo's navy background, one link to the home page.
+   Fixed brand colours, the same in light and dark themes. */
+.home {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 4px 18px 4px 4px; border-radius: 14px;
+  background: #12233f; color: #ffffff; text-decoration: none;
+  transition: background-color .15s;
+}
+.home:hover { background: #1b3460; color: #ffffff; }
+.home:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .logo { flex: none; display: block; }
 a.name { text-decoration: none; }
 a.name:hover { text-decoration: underline; }
