@@ -16,6 +16,8 @@ from app import config
 
 # Allow a few missed passes (slow stats, short Docker hiccups)
 MISSED_PASSES_ALLOWED = 3
+# Lower bound for very short intervals: a single pass itself can take
+# several seconds, so "3 x 5 s" would be too strict
 MIN_MAX_AGE_SECONDS = 60
 
 

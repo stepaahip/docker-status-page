@@ -54,6 +54,13 @@ def test_cpu_percent_falls_back_to_percpu_length():
     assert _calculate_cpu_percent(stats) == 20.0
 
 
+def test_cpu_percent_unknown_cpu_count_returns_none():
+    # No online_cpus and no per-CPU list (cgroup v2): unknown, not 0%
+    stats = _cpu_stats(total=150, pre_total=100, system=2000, pre_system=1000,
+                       online_cpus=None)
+    assert _calculate_cpu_percent(stats) is None
+
+
 def test_cpu_percent_empty_stats_returns_none():
     assert _calculate_cpu_percent({}) is None
 

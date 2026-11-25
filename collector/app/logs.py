@@ -5,9 +5,10 @@ The dashboard has no Docker access, so it asks the collector through files
 in `<trigger dir>/logs/` (same idea as the Refresh button):
 
 1. dashboard writes `<id>.request`  JSON {"container_id": "...", "lines": 100 | "all"}
-2. collector reads the logs and writes `<id>.log` (the text), then
-   `<id>.json` (the result: ok/error, truncated flag). The JSON is written
-   last, so its presence means "done".
+2. collector reads the logs and writes `<id>.log` (the text, only on
+   success), then `<id>.json` (the result: ok/error, truncated flag) and
+   deletes the request. The JSON is written last, so its presence means
+   "done".
 3. dashboard serves the text once and deletes both files.
 
 `<id>` is a random token chosen by the dashboard. Nothing is stored in the
@@ -41,6 +42,7 @@ from app.docker_client import get_client
 logger = logging.getLogger(__name__)
 
 LOGS_SUBDIR = "logs"
+# How often the logs thread looks for new request files
 POLL_SECONDS = 0.5
 # Results the dashboard did not pick up (tab closed) are removed after this
 RESULT_TTL_SECONDS = 300
@@ -48,7 +50,9 @@ RESULT_TTL_SECONDS = 300
 REQUEST_TTL_SECONDS = 120
 
 ALLOWED_LINES = {100, 500, 1000}  # or "all"
+# 32 hex characters = the dashboard's secrets.token_hex(16)
 REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+# Short (12) or full (64) hex container ID: no names, paths or other input
 CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{12,64}$")
 
 
@@ -133,6 +137,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def write_result(directory: Path, request_id: str, result: dict, text: bytes = b"") -> None:
+    """Write the log text (only for an "ok" result) and then the result JSON."""
     if result.get("status") == "ok":
         _write_atomic(directory / f"{request_id}.log", text)
     # Written last: tells the dashboard the result is complete
@@ -140,7 +145,11 @@ def write_result(directory: Path, request_id: str, result: dict, text: bytes = b
 
 
 def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes: int) -> None:
-    """Serve one request file and delete it. Docker errors become an error result."""
+    """
+    Serve one request file and delete it. Docker errors become an error
+    result for the dashboard; connection errors are also re-raised so that
+    serve_forever() reconnects.
+    """
     request = parse_request(path)
     try:
         if request is None:
@@ -158,7 +167,8 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
                          {"status": "error", "message": f"Docker could not return logs: {exc.explanation}"})
             return
         except Exception:
-            # Connection problem: report it and let the caller reconnect
+            # Anything else is most likely a connection problem: report it
+            # and let the caller reconnect
             write_result(directory, request.request_id,
                          {"status": "error", "message": "Docker is unavailable, try again later"})
             raise
@@ -197,7 +207,11 @@ def serve_forever(stop: threading.Event, trigger_dir: Path, max_bytes: int) -> N
     client: Optional[DockerClient] = None
     last_cleanup = 0.0
     while not stop.is_set():
-        requests = sorted(directory.glob("*.request"), key=lambda p: p.stat().st_mtime)
+        try:
+            requests = sorted(directory.glob("*.request"), key=lambda p: p.stat().st_mtime)
+        except OSError:
+            # A request file disappeared between glob() and stat(): try again later
+            requests = []
         for path in requests:
             if stop.is_set():
                 break
@@ -210,6 +224,7 @@ def serve_forever(stop: threading.Event, trigger_dir: Path, max_bytes: int) -> N
                 if client is not None:
                     client.close()
                 client = None
+        # Stale files do not need to be removed quickly: check every 30 s
         if time.monotonic() - last_cleanup > 30:
             cleanup(directory)
             last_cleanup = time.monotonic()

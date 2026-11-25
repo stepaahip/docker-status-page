@@ -27,4 +27,5 @@ def request_refresh(x_requested_by: str | None = Header(default=None)) -> dict:
 
 @router.get("/status")
 def refresh_status() -> dict:
+    """Polled by static/js/refresh.js; pending=false: the pass is done (or the request expired)."""
     return {"pending": trigger.is_pending(config.get_trigger_dir())}

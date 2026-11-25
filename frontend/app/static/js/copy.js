@@ -25,16 +25,19 @@
     return copyWithTextarea(text);
   }
 
+  // One listener for the whole page (event delegation) instead of one per button
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-copy]");
     if (!button) return;
     copy(button.dataset.copy).then(
       function () { flash(button, "Copied ✓"); },
-      // Short text (fits the fixed button width); the command stays in the tooltip
+      // On failure the text stays short to fit the fixed button width;
+      // the user can still read the command in the tooltip and copy it by hand
       function () { flash(button, "Failed ✗"); }
     );
   });
 
+  // Show feedback on the button for 1.5 s, then restore its label
   function flash(button, text) {
     var original = button.dataset.label || button.textContent;
     button.dataset.label = original;

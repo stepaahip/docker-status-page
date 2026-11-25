@@ -1,5 +1,6 @@
-{# Reusable container table. Expects `containers` (list).
-   If `sort` is set (main page), column headers are sort links. #}
+{# Reusable container table (main page, network, image and Compose project pages).
+   Expects `containers` (list). If `sort` is set (main page only), column
+   headers are sort links. #}
 {% macro th(key, title, cls="") -%}
   {%- if sort is defined and sort -%}
     {%- set is_current = sort == key -%}

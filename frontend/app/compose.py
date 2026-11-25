@@ -75,6 +75,7 @@ def project_commands(project: Project) -> List[Dict[str, str]]:
 
 
 def _services(containers: List[Container]) -> List[Dict[str, Any]]:
+    """Containers of one project grouped by service (several = replicas or `run` containers)."""
     by_service: Dict[str, List[Container]] = {}
     for c in containers:
         by_service.setdefault(c.get("compose_service") or "(no service)", []).append(c)
