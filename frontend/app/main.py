@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.routes import compose, containers, images, labels, logs, metrics, networks, refresh, volumes
@@ -27,6 +28,15 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# Browsers ask for /favicon.ico on their own, e.g. when /metrics (plain text,
+# no <link rel="icon">) is opened in a tab. Serve the icon instead of a 404.
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "img" / "favicon.ico", media_type="image/x-icon")
+
+
 app.include_router(containers.router)
 app.include_router(compose.router)
 app.include_router(networks.router)
