@@ -470,7 +470,7 @@ Still required before exposing the dashboard beyond a trusted environment:
 
 - Add authentication (e.g. a reverse proxy with auth and TLS); the dashboard has none.
 - Labels and container logs are displayed in full; if containers carry secrets in labels or print them to logs, they are visible to anyone who can open the dashboard.
-- Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive; avoid exposing secrets in the UI or logs.
+- Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive. They are shown in full in the UI, and label filters and search queries appear in the frontend access log (`docker compose logs frontend`).
 - Pin and regularly review dependencies and container image versions.
 - Use dependency and static security scanning in CI.
 
