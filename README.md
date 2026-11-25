@@ -540,6 +540,16 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 
 **Incremental delivery:** Each feature is developed and tested separately before being merged into `main`. CI and more advanced operational features are deferred until the basic data path works end to end.
 
+## How this project was built
+
+This project was designed and directed by me (a DevOps engineer) and implemented with AI assistants.
+
+- **My part:** requirements, architecture (separate collector and read-only frontend, Docker socket only in the collector, file-based communication between them), security decisions and container hardening, deciding what the dashboard shows, scope and roadmap, reviewing every change, and testing it on a real Docker host.
+- **ChatGPT:** helped shape the initial project idea, plan the architecture and the roadmap.
+- **[Claude Code](https://claude.com/claude-code):** wrote most of the Python code, tests, templates and documentation under my direction, following the working rules in [CLAUDE.md](CLAUDE.md).
+
+Every feature was developed in a feature branch, checked with automated tests and on a live Docker host, and merged only after my review.
+
 ## License
 
 See [LICENSE](LICENSE) for the repository's license terms.
