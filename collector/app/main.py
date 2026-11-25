@@ -41,6 +41,7 @@ TRIGGER_POLL_SECONDS = 1.0
 @dataclass(frozen=True)
 class PassStats:
     """Summary of one collection pass."""
+
     found: int
     saved: int
     failed: int
@@ -148,7 +149,8 @@ def _connect_docker(max_workers: int) -> DockerClient:
     version = client.version()
     logger.info(
         "Connected to Docker Engine %s (API %s)",
-        version.get("Version"), version.get("ApiVersion"),
+        version.get("Version"),
+        version.get("ApiVersion"),
     )
     return client
 
@@ -177,8 +179,13 @@ def _safe_pass(
 
     logger.info(
         "Pass done: found=%d saved=%d failed=%d removed=%d images=%d volumes=%d duration=%.1fs",
-        stats.found, stats.saved, stats.failed, stats.removed,
-        stats.images, stats.volumes, stats.duration_seconds,
+        stats.found,
+        stats.saved,
+        stats.failed,
+        stats.removed,
+        stats.images,
+        stats.volumes,
+        stats.duration_seconds,
     )
     return client, True
 
@@ -197,7 +204,8 @@ def measure_disk_usage(client: DockerClient, conn: sqlite3.Connection) -> bool:
         return False
     logger.info(
         "Disk usage measured: volumes=%d duration=%.1fs",
-        len(usage.volume_sizes), time.monotonic() - started,
+        len(usage.volume_sizes),
+        time.monotonic() - started,
     )
     return True
 

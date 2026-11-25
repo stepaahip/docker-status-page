@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from docker.errors import NotFound
 from docker.models.containers import Container
@@ -81,13 +81,15 @@ def _extract_mounts(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not isinstance(m, dict):
             continue
         mount_type = m.get("Type")
-        result.append({
-            "type": mount_type,                                    # bind, volume, tmpfs, ...
-            "name": m.get("Name") if mount_type == "volume" else None,
-            "source": m.get("Source") if mount_type == "bind" else None,
-            "destination": m.get("Destination"),
-            "read_only": not m.get("RW", True),
-        })
+        result.append(
+            {
+                "type": mount_type,  # bind, volume, tmpfs, ...
+                "name": m.get("Name") if mount_type == "volume" else None,
+                "source": m.get("Source") if mount_type == "bind" else None,
+                "destination": m.get("Destination"),
+                "read_only": not m.get("RW", True),
+            }
+        )
     return result
 
 
@@ -105,12 +107,14 @@ def _extract_ports(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
         container_port, _, protocol = spec.partition("/")
         for b in bindings:
             host_port = b.get("HostPort")
-            result.append({
-                "container_port": int(container_port) if container_port.isdigit() else container_port,
-                "protocol": protocol or "tcp",
-                "host_ip": b.get("HostIp") or "",
-                "host_port": int(host_port) if host_port and host_port.isdigit() else host_port,
-            })
+            result.append(
+                {
+                    "container_port": int(container_port) if container_port.isdigit() else container_port,
+                    "protocol": protocol or "tcp",
+                    "host_ip": b.get("HostIp") or "",
+                    "host_port": int(host_port) if host_port and host_port.isdigit() else host_port,
+                }
+            )
     return result
 
 
@@ -151,9 +155,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
             mem_usage, mem_limit, mem_percent = _extract_memory(stats)
         except Exception:
             # Stats are optional: keep the snapshot, but leave a trace in the log.
-            logger.warning(
-                "Could not read stats for container %s", container.name, exc_info=True
-            )
+            logger.warning("Could not read stats for container %s", container.name, exc_info=True)
 
     return ContainerSnapshot(
         id=_safe_get(attrs, "Id") or container.id,
@@ -180,6 +182,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         oom_killed=bool(_safe_get(attrs, "State", "OOMKilled")),
         ports=_extract_ports(attrs),
     )
+
 
 def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
     """
@@ -253,6 +256,7 @@ class CollectResult:
     - gone is True: the container was removed while we were collecting;
     - neither: an unexpected error (the container still exists).
     """
+
     container_id: str
     name: str
     snapshot: Optional[ContainerSnapshot] = None

@@ -93,21 +93,38 @@ def _inventory_families(
     f = {
         "images": MetricFamily("images", "Number of images (docker image ls)."),
         "images_size": MetricFamily(
-            "images_size_bytes", "Sum of image sizes; a layer shared by several images is counted for each of them."),
+            "images_size_bytes",
+            "Sum of image sizes; a layer shared by several images is counted for each of them.",
+        ),
         "images_disk": MetricFamily(
-            "images_disk_usage_bytes", "Real disk usage of all images, shared layers counted once (docker system df)."),
-        "images_unused": MetricFamily("images_unused", "Images no container (running or stopped) was created from."),
+            "images_disk_usage_bytes",
+            "Real disk usage of all images, shared layers counted once (docker system df).",
+        ),
+        "images_unused": MetricFamily(
+            "images_unused", "Images no container (running or stopped) was created from."
+        ),
         "images_unused_size": MetricFamily("images_unused_size_bytes", "Sum of sizes of unused images."),
-        "images_dangling": MetricFamily("images_dangling", "Untagged (dangling) images, used by a container or not."),
-        "images_dangling_size": MetricFamily("images_dangling_size_bytes", "Sum of sizes of untagged images."),
+        "images_dangling": MetricFamily(
+            "images_dangling", "Untagged (dangling) images, used by a container or not."
+        ),
+        "images_dangling_size": MetricFamily(
+            "images_dangling_size_bytes", "Sum of sizes of untagged images."
+        ),
         "volumes": MetricFamily("volumes", "Number of volumes."),
         "volumes_unused": MetricFamily("volumes_unused", "Volumes no container (running or stopped) mounts."),
-        "volumes_anonymous": MetricFamily("volumes_anonymous", "Volumes with a random name created by Docker."),
-        "volumes_size": MetricFamily("volumes_size_bytes", "Sum of measured volume sizes (docker system df)."),
-        "volumes_unused_size": MetricFamily("volumes_unused_size_bytes", "Sum of measured sizes of unused volumes."),
+        "volumes_anonymous": MetricFamily(
+            "volumes_anonymous", "Volumes with a random name created by Docker."
+        ),
+        "volumes_size": MetricFamily(
+            "volumes_size_bytes", "Sum of measured volume sizes (docker system df)."
+        ),
+        "volumes_unused_size": MetricFamily(
+            "volumes_unused_size_bytes", "Sum of measured sizes of unused volumes."
+        ),
         "volume_size": MetricFamily("volume_size_bytes", "Measured size of one volume (docker system df)."),
         "measured": MetricFamily(
-            "disk_usage_measured_timestamp_seconds", "Unix time of the last docker system df measurement."),
+            "disk_usage_measured_timestamp_seconds", "Unix time of the last docker system df measurement."
+        ),
     }
 
     if images is not None:
@@ -170,8 +187,9 @@ def render_metrics(
     data_available = MetricFamily("data_available", "1 if the collector database has data.")
     data_available.add({}, containers is not None)
 
-    last_pass = MetricFamily("last_pass_timestamp_seconds",
-                             "Unix time of the last successful collector pass.")
+    last_pass = MetricFamily(
+        "last_pass_timestamp_seconds", "Unix time of the last successful collector pass."
+    )
     data_age = MetricFamily("data_age_seconds", "Seconds since the last successful collector pass.")
     if data:
         last = max(_timestamp(c["last_seen_at"]) or 0 for c in data)
@@ -182,40 +200,55 @@ def render_metrics(
     for status, count in sorted(Counter(c["status"] or "unknown" for c in data).items()):
         by_status.add({"status": status}, count)
 
-    attention_total = MetricFamily("containers_needing_attention",
-                                   "Containers in the dashboard's 'Needs attention' block.")
+    attention_total = MetricFamily(
+        "containers_needing_attention", "Containers in the dashboard's 'Needs attention' block."
+    )
     attention_total.add({}, sum(1 for c in data if attention_reasons(c)))
 
     families = {
         "info": MetricFamily("container_info", "Container metadata (value is always 1)."),
         "running": MetricFamily("container_running", "1 if the container is running."),
-        "health": MetricFamily("container_health_status",
-                               "Healthcheck state, one series per state (only containers with a healthcheck)."),
-        "attention": MetricFamily("container_needs_attention",
-                                  "1 if the container needs attention (unhealthy, crashed, OOM, restart loop)."),
-        "cpu": MetricFamily("container_cpu_percent",
-                            "CPU usage in percent of one core (100 = one full core); point-in-time."),
+        "health": MetricFamily(
+            "container_health_status",
+            "Healthcheck state, one series per state (only containers with a healthcheck).",
+        ),
+        "attention": MetricFamily(
+            "container_needs_attention",
+            "1 if the container needs attention (unhealthy, crashed, OOM, restart loop).",
+        ),
+        "cpu": MetricFamily(
+            "container_cpu_percent", "CPU usage in percent of one core (100 = one full core); point-in-time."
+        ),
         "mem": MetricFamily("container_memory_usage_bytes", "Memory usage (raw memory_stats.usage)."),
         "mem_limit": MetricFamily("container_memory_limit_bytes", "Memory limit (host memory if unlimited)."),
         "disk_rw": MetricFamily("container_disk_rw_bytes", "Size of the container writable layer."),
-        "disk_root": MetricFamily("container_disk_root_fs_bytes",
-                                  "Total container filesystem size including image layers."),
-        "restarts": MetricFamily("container_restart_count",
-                                 "Restarts by the restart policy (resets on manual start)."),
+        "disk_root": MetricFamily(
+            "container_disk_root_fs_bytes", "Total container filesystem size including image layers."
+        ),
+        "restarts": MetricFamily(
+            "container_restart_count", "Restarts by the restart policy (resets on manual start)."
+        ),
         "exit_code": MetricFamily("container_exit_code", "Last exit code."),
         "oom": MetricFamily("container_oom_killed", "1 if the last stop was caused by the OOM killer."),
-        "started": MetricFamily("container_started_timestamp_seconds", "Unix time the container last started."),
-        "created": MetricFamily("container_created_timestamp_seconds", "Unix time the container was created."),
+        "started": MetricFamily(
+            "container_started_timestamp_seconds", "Unix time the container last started."
+        ),
+        "created": MetricFamily(
+            "container_created_timestamp_seconds", "Unix time the container was created."
+        ),
     }
 
     for c in data:
         ids: Labels = {"name": c["name"], "id": c["id"][:12]}
-        families["info"].add({
-            **ids,
-            "image": c.get("image") or "",
-            "compose_project": c.get("compose_project") or "",
-            "compose_service": c.get("compose_service") or "",
-        }, 1)
+        families["info"].add(
+            {
+                **ids,
+                "image": c.get("image") or "",
+                "compose_project": c.get("compose_project") or "",
+                "compose_service": c.get("compose_service") or "",
+            },
+            1,
+        )
         families["running"].add(ids, c["status"] == "running")
         if c.get("health"):
             for state in HEALTH_STATES:
@@ -234,7 +267,15 @@ def render_metrics(
 
     lines: List[str] = []
     inventory = _inventory_families(images, volumes, host_usage or {})
-    for family in (data_available, last_pass, data_age, by_status, attention_total,
-                   *families.values(), *inventory, *_compose_families(projects)):
+    for family in (
+        data_available,
+        last_pass,
+        data_age,
+        by_status,
+        attention_total,
+        *families.values(),
+        *inventory,
+        *_compose_families(projects),
+    ):
         lines.extend(family.render())
     return "\n".join(lines) + "\n"

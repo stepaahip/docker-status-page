@@ -21,11 +21,15 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt   # runtime + test dependencies
 python3 -m app.main
 
-# Tests (same in frontend/)
-cd collector && python3 -m pytest tests/
+# Tests, lint and format (same in frontend/)
+cd collector && python3 -m pytest --cov
+ruff check . && ruff format .
 ```
 
-- Python 3.10+. Run modules from the service directory (`python3 -m app.<module>`).
+- CI (`.github/workflows/ci.yml`) fails on any ruff lint or formatting problem: run both
+  ruff commands before committing. Line length is 110 (`pyproject.toml`).
+
+- Python 3.11+. Run modules from the service directory (`python3 -m app.<module>`).
 - Default DB path: `db/data/docker_status.db`, override with `COLLECTOR_DB_PATH`.
 
 ## Architecture rules

@@ -4,8 +4,7 @@ from app.state import attention_reasons, display_ports, exit_code_meaning
 
 
 def c(**kw):
-    base = {"status": "running", "health": None, "exit_code": 0,
-            "oom_killed": False, "restart_count": 0}
+    base = {"status": "running", "health": None, "exit_code": 0, "oom_killed": False, "restart_count": 0}
     base.update(kw)
     return base
 
@@ -16,17 +15,17 @@ def test_healthy_running_container_is_fine():
 
 def test_normal_stops_are_fine():
     assert attention_reasons(c(status="exited", exit_code=0)) == []
-    assert attention_reasons(c(status="exited", exit_code=143)) == []   # docker stop
+    assert attention_reasons(c(status="exited", exit_code=143)) == []  # docker stop
     assert attention_reasons(c(status="created", exit_code=0)) == []
 
 
 def test_problems_detected():
     assert attention_reasons(c(health="unhealthy")) == ["healthcheck failing"]
     assert attention_reasons(c(status="restarting")) == ["restarting"]
-    assert attention_reasons(c(status="exited", exit_code=1)) == [
-        "exited with code 1 (application error)"]
+    assert attention_reasons(c(status="exited", exit_code=1)) == ["exited with code 1 (application error)"]
     assert "killed by OOM (out of memory)" in attention_reasons(
-        c(status="exited", exit_code=137, oom_killed=True))
+        c(status="exited", exit_code=137, oom_killed=True)
+    )
     assert attention_reasons(c(restart_count=3)) == ["restarted 3 times"]
     assert attention_reasons(c(restart_count=2)) == []
 

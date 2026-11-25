@@ -70,8 +70,7 @@ def test_upsert_twice_updates_instead_of_duplicating(conn):
 def test_missing_metrics_stored_as_null_not_zero(conn):
     db.upsert_snapshot(
         conn,
-        make_snapshot(cpu_percent=None, mem_usage_bytes=None,
-                      mem_limit_bytes=None, mem_percent=None),
+        make_snapshot(cpu_percent=None, mem_usage_bytes=None, mem_limit_bytes=None, mem_percent=None),
         T1,
     )
     [row] = db.fetch_containers(conn)
@@ -103,10 +102,8 @@ def test_mark_seen_protects_row_from_deletion(conn):
 
 
 def test_mounts_and_sizes_roundtrip(conn):
-    mounts = [{"type": "volume", "name": "data", "source": None,
-               "destination": "/data", "read_only": False}]
-    db.upsert_snapshot(conn, make_snapshot(mounts=mounts, size_rw_bytes=5,
-                                           size_root_fs_bytes=50), T1)
+    mounts = [{"type": "volume", "name": "data", "source": None, "destination": "/data", "read_only": False}]
+    db.upsert_snapshot(conn, make_snapshot(mounts=mounts, size_rw_bytes=5, size_root_fs_bytes=50), T1)
     [row] = db.fetch_containers(conn)
     assert row["mounts"] == mounts
     assert (row["size_rw_bytes"], row["size_root_fs_bytes"]) == (5, 50)
@@ -124,26 +121,31 @@ def test_old_database_gets_new_columns(tmp_path):
             cpu_percent REAL, mem_usage_bytes INTEGER, mem_limit_bytes INTEGER,
             mem_percent REAL, last_seen_at TEXT NOT NULL)
     """)
-    old.execute("""INSERT INTO containers VALUES
+    old.execute(
+        """INSERT INTO containers VALUES
         ('old1', 'legacy', NULL, 'running', NULL, NULL, '{}', '[]', 0, NULL, NULL,
-         NULL, NULL, NULL, NULL, ?)""", (T1,))
+         NULL, NULL, NULL, NULL, ?)""",
+        (T1,),
+    )
     old.commit()
 
     db.init_schema(old)
 
     [row] = db.fetch_containers(old)
-    assert row["name"] == "legacy"      # existing data kept
-    assert row["mounts"] == []          # default for the new column
+    assert row["name"] == "legacy"  # existing data kept
+    assert row["mounts"] == []  # default for the new column
     assert row["size_rw_bytes"] is None
     old.close()
 
 
 def test_init_schema_adds_image_id_to_old_database(tmp_path):
     old = db.connect(tmp_path / "old.db")
-    old.execute("CREATE TABLE containers (id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT, status TEXT, "
-                "created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL, "
-                "is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT, cpu_percent REAL, "
-                "mem_usage_bytes INTEGER, mem_limit_bytes INTEGER, mem_percent REAL, last_seen_at TEXT NOT NULL)")
+    old.execute(
+        "CREATE TABLE containers (id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT, status TEXT, "
+        "created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL, "
+        "is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT, cpu_percent REAL, "
+        "mem_usage_bytes INTEGER, mem_limit_bytes INTEGER, mem_percent REAL, last_seen_at TEXT NOT NULL)"
+    )
     db.init_schema(old)
     columns = {r["name"] for r in old.execute("PRAGMA table_info(containers)")}
     tables = {r["name"] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -160,6 +162,7 @@ def test_delete_missing_rejects_unknown_table(conn):
 def test_old_image_rows_are_inspected_again(conn):
     """Rows saved before `command` existed (NULL) are not treated as known."""
     from app.models import ImageSnapshot
+
     old = ImageSnapshot("sha256:old", ["a:1"], [], None, 1, {}, "amd64", "linux")
     new = ImageSnapshot("sha256:new", ["b:1"], [], None, 1, {}, "amd64", "linux", "run", "")
     db.upsert_image(conn, old, "2026")
@@ -169,9 +172,11 @@ def test_old_image_rows_are_inspected_again(conn):
 
 def test_init_schema_adds_command_to_old_images_table(tmp_path):
     old = db.connect(tmp_path / "old.db")
-    old.execute("CREATE TABLE images (id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, "
-                "created_at TEXT, size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, "
-                "last_seen_at TEXT NOT NULL)")
+    old.execute(
+        "CREATE TABLE images (id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, "
+        "created_at TEXT, size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, "
+        "last_seen_at TEXT NOT NULL)"
+    )
     db.init_schema(old)
     columns = {r["name"] for r in old.execute("PRAGMA table_info(images)")}
     assert {"command", "working_dir"} <= columns
@@ -180,11 +185,12 @@ def test_init_schema_adds_command_to_old_images_table(tmp_path):
 
 def test_volume_size_survives_regular_upserts(conn):
     from app.models import DiskUsage, VolumeSnapshot
+
     volume = VolumeSnapshot("data", "local", "local", None, {}, {}, False, None)
     db.upsert_volume(conn, volume, "2026-11-24T10:00:00")
     db.save_disk_usage(conn, DiskUsage({"data": 2048, "gone": 1}, 5000), "2026-11-24T10:00:01")
 
-    db.upsert_volume(conn, volume, "2026-11-24T10:00:30")    # next pass, no new measurement
+    db.upsert_volume(conn, volume, "2026-11-24T10:00:30")  # next pass, no new measurement
     (row,) = db.fetch_volumes(conn)
     assert (row["size_bytes"], row["size_measured_at"]) == (2048, "2026-11-24T10:00:01")
     usage = conn.execute("SELECT value FROM host_usage WHERE key = 'image_layers_bytes'").fetchone()

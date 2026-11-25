@@ -20,8 +20,8 @@ def test_parse_label_filter():
     assert parse_label_filter("  ") is None
     assert parse_label_filter("tier") == ("tier", None)
     assert parse_label_filter("tier=back") == ("tier", "back")
-    assert parse_label_filter("tier=") == ("tier", "")          # explicit empty value
-    assert parse_label_filter("url=a=b") == ("url", "a=b")      # split on the first "=" only
+    assert parse_label_filter("tier=") == ("tier", "")  # explicit empty value
+    assert parse_label_filter("url=a=b") == ("url", "a=b")  # split on the first "=" only
 
 
 def test_filter_by_label():
@@ -53,26 +53,40 @@ def test_group_labels():
     ]
 
 
-
 def full(name, **kw):
-    base = {"name": name, "id": name + "id", "image": "img", "status": "running", "health": None,
-            "compose_project": None, "compose_service": None, "networks": [], "labels": {},
-            "ports": [], "mounts": [], "cpu_percent": None}
+    base = {
+        "name": name,
+        "id": name + "id",
+        "image": "img",
+        "status": "running",
+        "health": None,
+        "compose_project": None,
+        "compose_service": None,
+        "networks": [],
+        "labels": {},
+        "ports": [],
+        "mounts": [],
+        "cpu_percent": None,
+    }
     base.update(kw)
     return base
 
 
 def test_matches_query_fields():
-    c1 = full("web", image="nginx:1.27", labels={"team": "Payments"},
-              ports=[{"host_port": 8080, "container_port": 80, "protocol": "tcp"}],
-              mounts=[{"name": "web_data", "source": None, "destination": "/data"}])
-    assert matches_query(c1, "NGINX")             # case-insensitive
-    assert matches_query(c1, "payments")          # label value
-    assert matches_query(c1, "team=payments")     # key=value
-    assert matches_query(c1, "8080")              # host port
+    c1 = full(
+        "web",
+        image="nginx:1.27",
+        labels={"team": "Payments"},
+        ports=[{"host_port": 8080, "container_port": 80, "protocol": "tcp"}],
+        mounts=[{"name": "web_data", "source": None, "destination": "/data"}],
+    )
+    assert matches_query(c1, "NGINX")  # case-insensitive
+    assert matches_query(c1, "payments")  # label value
+    assert matches_query(c1, "team=payments")  # key=value
+    assert matches_query(c1, "8080")  # host port
     assert matches_query(c1, "80/tcp")
-    assert matches_query(c1, "web_data")          # volume name
-    assert matches_query(c1, "web nginx")         # all words
+    assert matches_query(c1, "web_data")  # volume name
+    assert matches_query(c1, "web nginx")  # all words
     assert not matches_query(c1, "web postgres")
 
 

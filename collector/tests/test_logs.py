@@ -47,34 +47,43 @@ def read_result(directory):
 
 # --- parse_request ---------------------------------------------------------
 
+
 @pytest.mark.parametrize("lines", [100, 500, 1000, "all"])
 def test_valid_request(tmp_path, lines):
     path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": lines})
     assert logs.parse_request(path) == logs.LogRequest(REQUEST_ID, CONTAINER_ID, lines)
 
 
-@pytest.mark.parametrize("data", [
-    {"container_id": CONTAINER_ID, "lines": 50},          # not an allowed size
-    {"container_id": CONTAINER_ID, "lines": "100"},       # string instead of int
-    {"container_id": CONTAINER_ID, "lines": True},        # bool is an int in Python
-    {"container_id": "../../etc", "lines": 100},          # not a container ID
-    {"container_id": "web", "lines": 100},                # names are not accepted
-    {"lines": 100},
-    ["not", "a", "dict"],
-])
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"container_id": CONTAINER_ID, "lines": 50},  # not an allowed size
+        {"container_id": CONTAINER_ID, "lines": "100"},  # string instead of int
+        {"container_id": CONTAINER_ID, "lines": True},  # bool is an int in Python
+        {"container_id": "../../etc", "lines": 100},  # not a container ID
+        {"container_id": "web", "lines": 100},  # names are not accepted
+        {"lines": 100},
+        ["not", "a", "dict"],
+    ],
+)
 def test_invalid_request_fields(tmp_path, data):
     assert logs.parse_request(write_request(tmp_path, data)) is None
 
 
 def test_invalid_request_id_and_json(tmp_path):
-    assert logs.parse_request(write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100},
-                                            request_id="not-hex")) is None
+    assert (
+        logs.parse_request(
+            write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100}, request_id="not-hex")
+        )
+        is None
+    )
     path = tmp_path / f"{REQUEST_ID}.request"
     path.write_text("{broken")
     assert logs.parse_request(path) is None
 
 
 # --- keep_tail -------------------------------------------------------------
+
 
 def test_keep_tail_small_stream_is_unchanged():
     assert logs.keep_tail([b"a\n", b"b\n"], 100) == (b"a\nb\n", False)
@@ -86,10 +95,11 @@ def test_keep_tail_keeps_newest_full_lines():
     assert truncated is True
     assert len(data) <= 30
     assert data.endswith(b"line 99\n")
-    assert data.startswith(b"line ")   # cut at a line start, not mid-line
+    assert data.startswith(b"line ")  # cut at a line start, not mid-line
 
 
 # --- handle_request --------------------------------------------------------
+
 
 def test_handle_request_writes_log_and_result(tmp_path):
     container = FakeContainer([b"2026-11-23T10:00:00Z hello\n"])
@@ -116,7 +126,7 @@ def test_handle_request_container_not_found(tmp_path):
 
 def test_handle_request_docker_api_error(tmp_path):
     path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100})
-    error = APIError("500", explanation='configured logging driver does not support reading')
+    error = APIError("500", explanation="configured logging driver does not support reading")
     logs.handle_request(FakeClient(error=error), tmp_path, path, 1024)
 
     assert "logging driver" in read_result(tmp_path)["message"]
@@ -137,6 +147,7 @@ def test_handle_invalid_request_is_deleted_without_result(tmp_path):
 
 
 # --- cleanup ---------------------------------------------------------------
+
 
 def test_cleanup_removes_only_old_files(tmp_path):
     fresh = tmp_path / "fresh.log"

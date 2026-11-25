@@ -7,7 +7,7 @@ import time
 import pytest
 
 from app import logs
-from tests.test_routes import add_row, client, db_path  # noqa: F401 (fixtures)
+from tests.test_routes import add_row
 
 HEADERS = {"X-Requested-By": "dashboard"}
 CID = "a" * 64
@@ -32,7 +32,7 @@ def test_detail_page_links_to_logs_but_loads_nothing(db_path, client, trigger_di
     html = client.get(f"/containers/{CID}").text
     assert f'href="/containers/{CID}/logs?lines=100"' in html
     assert 'target="_blank"' in html
-    assert not logs_dir(trigger_dir).exists()   # no request just by opening the page
+    assert not logs_dir(trigger_dir).exists()  # no request just by opening the page
 
 
 def test_logs_page(db_path, client, trigger_dir):
@@ -40,8 +40,8 @@ def test_logs_page(db_path, client, trigger_dir):
     response = client.get(f"/containers/{CID}/logs", params={"lines": "500"})
     assert response.status_code == 200
     assert 'data-initial-lines="500"' in response.text
-    assert 'http-equiv="refresh"' not in response.text   # no auto-reload
-    assert not logs_dir(trigger_dir).exists()           # the page itself requests nothing
+    assert 'http-equiv="refresh"' not in response.text  # no auto-reload
+    assert not logs_dir(trigger_dir).exists()  # the page itself requests nothing
 
     bad = client.get(f"/containers/{CID}/logs", params={"lines": "999"})
     assert 'data-initial-lines=""' in bad.text
@@ -64,7 +64,7 @@ def test_full_flow_pending_ok_then_deleted(db_path, client, trigger_dir):
 
     request_file = logs_dir(trigger_dir) / f"{request_id}.request"
     assert json.loads(request_file.read_text()) == {"container_id": CID, "lines": "all"}
-    assert client.get(f"/logs/{request_id}").status_code == 202   # still pending
+    assert client.get(f"/logs/{request_id}").status_code == 202  # still pending
 
     finish(trigger_dir, request_id, b"2026-11-23T10:00:00Z <b>hello</b>\n")
     result = client.get(f"/logs/{request_id}")
