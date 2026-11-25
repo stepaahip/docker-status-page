@@ -140,7 +140,8 @@ td.image { white-space: normal; min-width: 160px; }
 
 a { color: inherit; }
 a:hover { color: var(--link); }
-.home { text-decoration: none; }
+.home { text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
+.logo { flex: none; display: block; }
 a.name { text-decoration: none; }
 a.name:hover { text-decoration: underline; }
 

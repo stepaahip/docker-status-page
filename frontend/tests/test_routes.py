@@ -231,6 +231,26 @@ def test_static_css_is_served(client):
     assert "text/css" in response.headers["content-type"]
 
 
+def test_logo_and_favicons_are_served(client):
+    for path, content_type in [
+        ("/static/img/logo.svg", "image/svg+xml"),
+        ("/static/img/favicon.ico", "image/"),
+        ("/static/img/apple-touch-icon.png", "image/png"),
+        ("/favicon.ico", "image/x-icon"),
+    ]:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert content_type in response.headers["content-type"], path
+
+
+def test_pages_link_logo_and_favicon(client):
+    html = client.get("/").text
+    # url_for() renders absolute URLs, so only the path ending is checked
+    assert '/static/img/logo.svg" type="image/svg+xml"' in html
+    assert '/static/img/apple-touch-icon.png"' in html
+    assert 'class="logo"' in html
+
+
 def test_healthz(client):
     response = client.get("/healthz")
     assert response.status_code == 200

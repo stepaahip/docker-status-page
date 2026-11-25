@@ -1,3 +1,5 @@
+<img src="frontend/app/static/img/logo.svg" alt="Docker Status Page logo" width="80">
+
 # Docker Status Page
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
@@ -163,7 +165,7 @@ docker-status-page/
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
 │   │   ├── routes/             # One module per page group
 │   │   ├── templates/          # Jinja2 HTML templates
-│   │   └── static/             # CSS and small plain JavaScript files
+│   │   └── static/             # CSS, small plain JavaScript files, logo and favicons
 │   └── tests/
 └── db/                         # Created on first run on the host (ignored by Git):
     ├── data/                   #   SQLite database
@@ -564,7 +566,7 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 
 **6.4 Version and branding**
 - [ ] Application version shown in the dashboard header (top right), in `/metrics` (`docker_status_build_info`) and in image labels (OCI).
-- [ ] Own logo next to the "Docker Status Page" title and as the browser tab icon (favicon).
+- [x] Own logo next to the "Docker Status Page" title and as the browser tab icon (favicon).
 - [ ] `CHANGELOG.md` (Keep a Changelog format).
 
 **6.5 Release workflow**

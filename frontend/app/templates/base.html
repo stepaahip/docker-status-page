@@ -8,12 +8,15 @@
   <meta http-equiv="refresh" content="{{ refresh_seconds }}">
   {% endif %}
   <title>{% block title %}Docker Status Page{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', path='img/logo.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 </head>
 <body>
   <header class="page-header">
     <div>
-      <h1><a href="/" class="home">Docker Status Page</a></h1>
+      <h1><a href="/" class="home"><img class="logo" src="{{ url_for('static', path='img/logo.svg') }}" alt="" width="28" height="28">Docker Status Page</a></h1>
       {% if not no_data %}
       <p class="summary">
         {{ total }} container{{ "s" if total != 1 }} · {{ running }} running ·
