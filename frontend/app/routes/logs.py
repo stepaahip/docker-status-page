@@ -65,8 +65,10 @@ def request_logs(
 
     request_id = log_requests.create_request(config.get_trigger_dir(), container["id"], parsed)
     if request_id is None:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                            detail="Too many log requests are waiting, try again shortly")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many log requests are waiting, try again shortly",
+        )
     return {"request_id": request_id}
 
 
@@ -82,8 +84,7 @@ def get_logs(request_id: str):
     if result.state == "pending":
         return JSONResponse({"pending": True}, status_code=status.HTTP_202_ACCEPTED)
     if result.state == "unknown":
-        return JSONResponse({"error": "Unknown or expired request"},
-                            status_code=status.HTTP_404_NOT_FOUND)
+        return JSONResponse({"error": "Unknown or expired request"}, status_code=status.HTTP_404_NOT_FOUND)
     if result.state == "error":
         log_requests.delete_result(trigger_dir, request_id)
         return JSONResponse({"error": result.message}, status_code=status.HTTP_502_BAD_GATEWAY)

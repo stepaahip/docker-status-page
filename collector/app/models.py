@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
 
@@ -10,12 +10,13 @@ class ContainerSnapshot:
     Latest known state of one container. Optional fields are None when the
     value is unknown (e.g. CPU of a stopped container), never 0.
     """
+
     id: str
     name: str
-    image: Optional[str]      # image name from the container config, e.g. "nginx:1.27"
-    status: Optional[str]     # e.g. running, exited, paused, restarting, created, dead
-    created_at: Optional[str] # ISO 8601 as returned by Docker
-    started_at: Optional[str] # None if the container was never started
+    image: Optional[str]  # image name from the container config, e.g. "nginx:1.27"
+    status: Optional[str]  # e.g. running, exited, paused, restarting, created, dead
+    created_at: Optional[str]  # ISO 8601 as returned by Docker
+    started_at: Optional[str]  # None if the container was never started
     labels: Dict[str, str]
     networks: List[str]
     cpu_percent: Optional[float]
@@ -35,11 +36,11 @@ class ContainerSnapshot:
     size_rw_bytes: Optional[int] = None
     size_root_fs_bytes: Optional[int] = None
     # Container state details from `docker inspect`
-    health: Optional[str] = None          # healthy / unhealthy / starting; None = no healthcheck
-    exit_code: Optional[int] = None       # last exit code (meaningful for stopped containers)
-    finished_at: Optional[str] = None     # when the container last stopped
-    restart_count: int = 0                # restarts done by the restart policy
-    oom_killed: bool = False              # last stop was caused by the OOM killer
+    health: Optional[str] = None  # healthy / unhealthy / starting; None = no healthcheck
+    exit_code: Optional[int] = None  # last exit code (meaningful for stopped containers)
+    finished_at: Optional[str] = None  # when the container last stopped
+    restart_count: int = 0  # restarts done by the restart policy
+    oom_killed: bool = False  # last stop was caused by the OOM killer
     # Published ports: [{"container_port", "protocol", "host_ip", "host_port"}]
     ports: List[Dict[str, Any]] = field(default_factory=list)
     # Image ID ("sha256:..."); unlike the name it still matches after a re-tag
@@ -53,10 +54,11 @@ class ContainerSnapshot:
 @dataclass(frozen=True)
 class ImageSnapshot:
     """One image on the host (from the image list)."""
-    id: str                       # "sha256:..."
-    tags: List[str]               # empty = dangling (untagged) image
-    digests: List[str]            # e.g. "nginx@sha256:..." for pulled images
-    created_at: Optional[str]     # ISO 8601 UTC
+
+    id: str  # "sha256:..."
+    tags: List[str]  # empty = dangling (untagged) image
+    digests: List[str]  # e.g. "nginx@sha256:..." for pulled images
+    created_at: Optional[str]  # ISO 8601 UTC
     size_bytes: Optional[int]
     labels: Dict[str, str]
     architecture: Optional[str] = None  # from `docker image inspect`, e.g. amd64
@@ -81,13 +83,14 @@ class VolumeSnapshot:
     One volume on the host. Its host path (Mountpoint) is deliberately not
     stored: it is an internal Docker directory (owner decision).
     """
+
     name: str
     driver: Optional[str]
     scope: Optional[str]
     created_at: Optional[str]
     labels: Dict[str, str]
-    options: Dict[str, str]       # driver options; secret-looking values are masked
-    anonymous: bool               # created by Docker without a name (hash name)
+    options: Dict[str, str]  # driver options; secret-looking values are masked
+    anonymous: bool  # created by Docker without a name (hash name)
     compose_project: Optional[str]
 
     def to_dict(self) -> Dict[str, Any]:
@@ -97,5 +100,6 @@ class VolumeSnapshot:
 @dataclass(frozen=True)
 class DiskUsage:
     """Result of `docker system df` (only the parts the dashboard shows)."""
-    volume_sizes: Dict[str, Optional[int]]   # volume name -> bytes (None = unknown)
-    image_layers_bytes: Optional[int]        # real disk usage of all images, shared layers counted once
+
+    volume_sizes: Dict[str, Optional[int]]  # volume name -> bytes (None = unknown)
+    image_layers_bytes: Optional[int]  # real disk usage of all images, shared layers counted once

@@ -8,8 +8,12 @@ from app import config
 
 
 def test_defaults(monkeypatch):
-    for name in ("COLLECTOR_DB_PATH", "COLLECTOR_INTERVAL_SECONDS",
-                 "COLLECTOR_MAX_WORKERS", "COLLECTOR_LOG_LEVEL"):
+    for name in (
+        "COLLECTOR_DB_PATH",
+        "COLLECTOR_INTERVAL_SECONDS",
+        "COLLECTOR_MAX_WORKERS",
+        "COLLECTOR_LOG_LEVEL",
+    ):
         monkeypatch.delenv(name, raising=False)
 
     assert config.get_db_path() == config.DEFAULT_DB_PATH
@@ -37,10 +41,18 @@ def test_invalid_interval_fails_clearly(monkeypatch, value):
         config.get_interval_seconds()
 
 
-@pytest.mark.parametrize("value, expected", [
-    (None, True), ("true", True), ("1", True), ("YES", True),
-    ("false", False), ("0", False), ("off", False),
-])
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, True),
+        ("true", True),
+        ("1", True),
+        ("YES", True),
+        ("false", False),
+        ("0", False),
+        ("off", False),
+    ],
+)
 def test_collect_size_flag(monkeypatch, value, expected):
     if value is None:
         monkeypatch.delenv("COLLECTOR_COLLECT_SIZE", raising=False)

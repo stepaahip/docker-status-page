@@ -1,5 +1,9 @@
 # Test dependencies (not installed in the Docker image)
 -r requirements.txt
 pytest==9.2.0
+# Test coverage report (pytest --cov)
+pytest-cov==7.1.0
+# Linter and formatter (ruff check / ruff format)
+ruff==0.17.6
 # HTTP client used by FastAPI's TestClient (Starlette now expects httpx2, not httpx)
 httpx2==2.16.2

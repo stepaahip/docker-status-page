@@ -82,14 +82,16 @@ def _services(containers: List[Container]) -> List[Dict[str, Any]]:
     services = []
     for name, members in sorted(by_service.items()):
         running = sum(1 for c in members if c["status"] == "running")
-        services.append({
-            "name": name,
-            "containers": members,
-            "running": running,
-            "total": len(members),
-            "images": sorted({c.get("image") or "" for c in members} - {""}),
-            "problems": sum(1 for c in members if attention_reasons(c)),
-        })
+        services.append(
+            {
+                "name": name,
+                "containers": members,
+                "running": running,
+                "total": len(members),
+                "images": sorted({c.get("image") or "" for c in members} - {""}),
+                "problems": sum(1 for c in members if attention_reasons(c)),
+            }
+        )
     return services
 
 
@@ -112,8 +114,12 @@ def group_projects(containers: List[Container], volumes: Optional[List[Volume]] 
     for name in sorted(set(by_project) | set(volumes_by_project)):
         members = sorted(by_project.get(name, []), key=lambda c: c["name"])
         running = sum(1 for c in members if c["status"] == "running")
-        mounted = {m["name"] for c in members for m in c.get("mounts", [])
-                   if m.get("type") == "volume" and m.get("name")}
+        mounted = {
+            m["name"]
+            for c in members
+            for m in c.get("mounts", [])
+            if m.get("type") == "volume" and m.get("name")
+        }
         config_files = _first_label(members, CONFIG_FILES_LABEL)
         project = {
             "name": name,
@@ -153,8 +159,13 @@ def project_counts(projects: List[Project]) -> Dict[str, int]:
 
 def matches_project(project: Project, query: str) -> bool:
     """Search in project, service, container, image, network and volume names and paths."""
-    parts = [project["name"], project["working_dir"] or "", *project["config_files"],
-             *project["networks"], *project["volumes"]]
+    parts = [
+        project["name"],
+        project["working_dir"] or "",
+        *project["config_files"],
+        *project["networks"],
+        *project["volumes"],
+    ]
     for s in project["services"]:
         parts += [s["name"], *s["images"]]
     parts += [c["name"] for c in project["containers"]]

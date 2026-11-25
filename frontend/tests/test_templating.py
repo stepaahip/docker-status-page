@@ -39,7 +39,7 @@ def test_format_bytes():
     assert format_bytes(512) == "512 B"
     assert format_bytes(1536) == "1.5 KiB"
     assert format_bytes(50 * 1024 * 1024) == "50.0 MiB"
-    assert format_bytes(3 * 1024 ** 4) == "3.0 TiB"
+    assert format_bytes(3 * 1024**4) == "3.0 TiB"
 
 
 def test_format_percent_none_is_not_zero():

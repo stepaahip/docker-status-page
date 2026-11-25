@@ -38,8 +38,7 @@ class FakeContainer:
     def stats(self, stream=False):
         self.stats_called = True
         return {
-            "cpu_stats": {"cpu_usage": {"total_usage": 200}, "system_cpu_usage": 2000,
-                          "online_cpus": 1},
+            "cpu_stats": {"cpu_usage": {"total_usage": 200}, "system_cpu_usage": 2000, "online_cpus": 1},
             "precpu_stats": {"cpu_usage": {"total_usage": 100}, "system_cpu_usage": 1000},
             "memory_stats": {"usage": 100, "limit": 400},
         }
@@ -69,8 +68,7 @@ class FakeApi:
 
 
 class FakeClient:
-    def __init__(self, containers=None, list_error=None, size_rows=None,
-                 image_rows=None, volume_rows=None):
+    def __init__(self, containers=None, list_error=None, size_rows=None, image_rows=None, volume_rows=None):
         self._containers = containers or []
         self._list_error = list_error
         self.containers = self  # so client.containers.list() works
@@ -163,7 +161,7 @@ def test_unexpected_error_keeps_previous_row(conn):
     assert ids(conn) == ["flaky", "ok1"]
     assert stats.failed == 1
     flaky = next(r for r in db.fetch_containers(conn) if r["id"] == "flaky")
-    assert flaky["status"] == "running"       # old data kept
+    assert flaky["status"] == "running"  # old data kept
     assert flaky["last_seen_at"] != OLD_TIME  # but marked as seen
 
 
@@ -184,8 +182,9 @@ def test_unavailable_stats_saved_as_null(conn):
 
 
 def test_sizes_saved_when_enabled(conn):
-    client = FakeClient([FakeContainer("a1", "web")],
-                        size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}])
+    client = FakeClient(
+        [FakeContainer("a1", "web")], size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}]
+    )
 
     run_once(client, conn, max_workers=2, collect_size=True)
 
@@ -194,8 +193,9 @@ def test_sizes_saved_when_enabled(conn):
 
 
 def test_sizes_not_requested_when_disabled(conn):
-    client = FakeClient([FakeContainer("a1", "web")],
-                        size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}])
+    client = FakeClient(
+        [FakeContainer("a1", "web")], size_rows=[{"Id": "a1", "SizeRw": 42, "SizeRootFs": 4200}]
+    )
 
     run_once(client, conn, max_workers=2, collect_size=False)
 
@@ -205,9 +205,14 @@ def test_sizes_not_requested_when_disabled(conn):
 
 def test_state_fields_saved(conn):
     c = FakeContainer("x1", "crashy", status="exited")
-    c.attrs["State"].update({"ExitCode": 137, "OOMKilled": True,
-                             "FinishedAt": "2026-11-23T11:00:00Z",
-                             "Health": {"Status": "unhealthy"}})
+    c.attrs["State"].update(
+        {
+            "ExitCode": 137,
+            "OOMKilled": True,
+            "FinishedAt": "2026-11-23T11:00:00Z",
+            "Health": {"Status": "unhealthy"},
+        }
+    )
     c.attrs["RestartCount"] = 4
     c.attrs["NetworkSettings"]["Ports"] = {"80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "8080"}]}
 
@@ -219,23 +224,39 @@ def test_state_fields_saved(conn):
     assert row["health"] == "unhealthy"
     assert row["restart_count"] == 4
     assert row["finished_at"] == "2026-11-23T11:00:00Z"
-    assert row["ports"] == [{"container_port": 80, "protocol": "tcp",
-                             "host_ip": "0.0.0.0", "host_port": 8080}]
+    assert row["ports"] == [
+        {"container_port": 80, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 8080}
+    ]
 
 
 def image_row(image_id, tags=("nginx:1.27",)):
-    return {"Id": image_id, "RepoTags": list(tags), "RepoDigests": [], "Created": 1795489952,
-            "Size": 1000, "Labels": None}
+    return {
+        "Id": image_id,
+        "RepoTags": list(tags),
+        "RepoDigests": [],
+        "Created": 1795489952,
+        "Size": 1000,
+        "Labels": None,
+    }
 
 
 def volume_row(name):
-    return {"Name": name, "Driver": "local", "Scope": "local", "Labels": None,
-            "Options": None, "CreatedAt": "2026-11-23T10:00:00Z", "Mountpoint": "/var/lib/docker/x"}
+    return {
+        "Name": name,
+        "Driver": "local",
+        "Scope": "local",
+        "Labels": None,
+        "Options": None,
+        "CreatedAt": "2026-11-23T10:00:00Z",
+        "Mountpoint": "/var/lib/docker/x",
+    }
 
 
 def test_images_and_volumes_saved_and_removed(conn):
-    client = FakeClient(image_rows=[image_row("sha256:a"), image_row("sha256:b", tags=[])],
-                        volume_rows=[volume_row("data"), volume_row("old")])
+    client = FakeClient(
+        image_rows=[image_row("sha256:a"), image_row("sha256:b", tags=[])],
+        volume_rows=[volume_row("data"), volume_row("old")],
+    )
     stats = run_once(client, conn, max_workers=2)
     assert (stats.images, stats.volumes) == (2, 2)
     assert sorted(client.api.inspected) == ["sha256:a", "sha256:b"]
@@ -249,7 +270,7 @@ def test_images_and_volumes_saved_and_removed(conn):
     assert images[0]["architecture"] == "amd64"
     volumes = db.fetch_volumes(conn)
     assert [v["name"] for v in volumes] == ["data"]
-    assert "mountpoint" not in volumes[0]    # host path is never stored
+    assert "mountpoint" not in volumes[0]  # host path is never stored
 
 
 def test_container_image_id_saved(conn):
