@@ -5,12 +5,14 @@ https://prometheus.io/docs/instrumenting/exposition_formats/
 
 Rules followed here:
 - unknown values (e.g. CPU of a stopped container) are omitted, never 0;
-- labels stay small (name, short id) to keep cardinality low; image and
-  Compose data go to one `_info` metric;
+- per-container series have only small labels (name, 12-character id) to
+  keep cardinality (the number of distinct series) low; the image and
+  Compose names of a container go to one `container_info` metric instead;
 - Docker labels are NOT exported (they may contain secrets);
 - images and volumes are exported as totals (count and size per group);
   only volumes also get one size series each (few, stable names), so a
-  growing volume can be alerted on. Images have none: tags change often.
+  growing volume can be alerted on. Images have none: tags change often;
+- Compose projects get container counts per project name.
 """
 
 from __future__ import annotations
@@ -29,11 +31,12 @@ Labels = Dict[str, str]
 
 
 def _escape(value: str) -> str:
-    """Label values: escape backslash, double quote and newline."""
+    """Escape a label value as the format requires: backslash, double quote and newline."""
     return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 def _format_value(value: float) -> str:
+    # bool first: True is also an int, and str(True) would print "True", not "1"
     if isinstance(value, bool):
         return "1" if value else "0"
     if isinstance(value, int):
@@ -66,6 +69,7 @@ class MetricFamily:
 
 
 def _timestamp(value: Optional[str]) -> Optional[float]:
+    """ISO time string -> Unix seconds; None if missing or unparsable."""
     moment = parse_time(value)
     return moment.timestamp() if moment else None
 
@@ -89,12 +93,12 @@ def _inventory_families(
     f = {
         "images": MetricFamily("images", "Number of images (docker image ls)."),
         "images_size": MetricFamily(
-            "images_size_bytes", "Sum of image sizes; shared layers are counted once per image."),
+            "images_size_bytes", "Sum of image sizes; a layer shared by several images is counted for each of them."),
         "images_disk": MetricFamily(
             "images_disk_usage_bytes", "Real disk usage of all images, shared layers counted once (docker system df)."),
         "images_unused": MetricFamily("images_unused", "Images no container (running or stopped) was created from."),
         "images_unused_size": MetricFamily("images_unused_size_bytes", "Sum of sizes of unused images."),
-        "images_dangling": MetricFamily("images_dangling", "Untagged images (a subset of the unused ones if not in use)."),
+        "images_dangling": MetricFamily("images_dangling", "Untagged (dangling) images, used by a container or not."),
         "images_dangling_size": MetricFamily("images_dangling_size_bytes", "Sum of sizes of untagged images."),
         "volumes": MetricFamily("volumes", "Number of volumes."),
         "volumes_unused": MetricFamily("volumes_unused", "Volumes no container (running or stopped) mounts."),
@@ -155,6 +159,11 @@ def render_metrics(
     host_usage: Optional[Dict[str, Dict[str, Any]]] = None,
     projects: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
+    """
+    Build the whole /metrics response. `containers` is None when the
+    collector has not created the database yet; the other arguments are
+    None (or empty) when that part has no data. `now` is for tests.
+    """
     now = time.time() if now is None else now
     data = containers or []
 

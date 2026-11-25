@@ -16,8 +16,9 @@ from app.routes import compose, containers, images, labels, logs, metrics, netwo
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-# Auto-generated API docs are disabled: the dashboard is a small read-only
-# HTML page and does not need to expose an API description.
+# Auto-generated API docs (/docs, /redoc, /openapi.json) are disabled: the
+# dashboard is a set of read-only HTML pages and does not need to publish a
+# description of its endpoints.
 app = FastAPI(
     title="Docker Status Page",
     docs_url=None,

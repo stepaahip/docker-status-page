@@ -6,12 +6,16 @@ from typing import Any, Dict, List, Optional
 
 @dataclass(frozen=True)
 class ContainerSnapshot:
+    """
+    Latest known state of one container. Optional fields are None when the
+    value is unknown (e.g. CPU of a stopped container), never 0.
+    """
     id: str
     name: str
     image: Optional[str]      # image name from the container config, e.g. "nginx:1.27"
-    status: Optional[str]
-    created_at: Optional[str]
-    started_at: Optional[str]
+    status: Optional[str]     # e.g. running, exited, paused, restarting, created, dead
+    created_at: Optional[str] # ISO 8601 as returned by Docker
+    started_at: Optional[str] # None if the container was never started
     labels: Dict[str, str]
     networks: List[str]
     cpu_percent: Optional[float]
@@ -42,7 +46,7 @@ class ContainerSnapshot:
     image_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to a plain dict (useful for JSON / DB)."""
+        """Convert to a plain dict (for --json output and db.upsert_snapshot)."""
         return asdict(self)
 
 

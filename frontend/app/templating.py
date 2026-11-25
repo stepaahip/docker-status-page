@@ -11,6 +11,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
+from app.logs import LINE_CHOICES
 from app.state import attention_reasons, display_ports, exit_code_meaning
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -58,9 +59,9 @@ def humanize_age(value: Optional[str], now: Optional[datetime] = None) -> str:
     days, hours = divmod(hours, 24)
     if days < 30:
         return f"{days}d {hours}h ago"
-    # Old images: hours no longer matter, approximate months/years are easier to read
+    # Old dates (e.g. images): hours no longer matter, approximate months/years are easier to read
     if days < 365:
-        return f"{days // 30} mo ago"
+        return f"{days // 30}mo ago"
     years, rest = divmod(days, 365)
     months = rest // 30
     return f"{years}y {months}mo ago" if months else f"{years}y ago"
@@ -113,11 +114,14 @@ def url_with(request: Request, **changes: Optional[str]) -> str:
     return f"{request.url.path}?{urlencode(params)}"
 
 
+# Shared Jinja2 environment: globals are callable from every template,
+# filters are used as {{ value | bytes }}
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals["url_with"] = url_with
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
 templates.env.globals["display_ports"] = display_ports
+templates.env.globals["log_line_choices"] = LINE_CHOICES
 templates.env.filters["exit_meaning"] = exit_code_meaning
 templates.env.filters["age"] = humanize_age
 templates.env.filters["bytes"] = format_bytes
