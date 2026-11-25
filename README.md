@@ -2,7 +2,31 @@
 
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
-> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A read-only dashboard shows a container table, container details, networks and labels. The whole stack runs with Docker Compose.
+> **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A read-only dashboard shows containers, Compose projects, networks, labels, images, volumes and container logs, and exports Prometheus metrics. The whole stack runs with Docker Compose.
+
+## Contents
+
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Repository layout](#repository-layout)
+- [Current progress](#current-progress)
+- [Collected data](#collected-data)
+- [Quick start (Docker Compose)](#quick-start-docker-compose)
+- [Local development](#local-development)
+  - [Prerequisites](#prerequisites)
+  - [Run the collector on the host](#run-the-collector-on-the-host)
+  - [Configuration](#configuration)
+  - [Runtime behavior](#runtime-behavior)
+  - [Run the tests](#run-the-tests)
+  - [Run the dashboard](#run-the-dashboard)
+  - [Prometheus metrics](#prometheus-metrics)
+  - [Database](#database)
+- [Security considerations](#security-considerations)
+- [Roadmap](#roadmap)
+- [Design decisions](#design-decisions)
+- [How this project was built](#how-this-project-was-built)
+- [License](#license)
 
 ## Overview
 
