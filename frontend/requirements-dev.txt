@@ -1,3 +1,5 @@
+# Test dependencies (not installed in the Docker image)
+-r requirements.txt
 pytest==9.2.0
-# Required by FastAPI's TestClient
-httpx==0.28.1
+# HTTP client used by FastAPI's TestClient (Starlette now expects httpx2, not httpx)
+httpx2==2.16.2

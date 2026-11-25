@@ -18,10 +18,10 @@ idiomatic, well-explained code over clever or heavily abstracted solutions.
 # Collector (runs on the host during development)
 cd collector
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + test dependencies
 python3 -m app.main
 
-# Tests
+# Tests (same in frontend/)
 cd collector && python3 -m pytest tests/
 ```
 
@@ -41,7 +41,7 @@ cd collector && python3 -m pytest tests/
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images and
-  volumes), `logs.py` (logs on demand). Keep SQL inside `db.py`.
+  volumes), `logs.py` (logs on demand), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
   No time-series history unless explicitly requested.

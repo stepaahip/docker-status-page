@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Dependencies first: this layer is cached until requirements.txt changes
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
@@ -25,8 +26,10 @@ ENV DASHBOARD_DB_PATH=/data/docker_status.db \
 
 EXPOSE 8000
 
-# slim image has no curl; use Python's standard library
+# The slim image has no curl, so the check uses Python's standard library
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
 
+# 0.0.0.0 inside the container is needed for port publishing to work;
+# docker-compose.yml publishes it on the host's 127.0.0.1 by default
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

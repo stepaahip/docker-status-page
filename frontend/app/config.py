@@ -22,12 +22,16 @@ def get_db_path() -> Path:
 
 
 def get_trigger_dir() -> Path:
-    """Directory shared with the collector for manual refresh requests (DASHBOARD_TRIGGER_DIR)."""
+    """
+    Directory shared with the collector for manual refresh and log requests
+    (DASHBOARD_TRIGGER_DIR).
+    """
     override = os.environ.get("DASHBOARD_TRIGGER_DIR")
     return Path(override) if override else DEFAULT_TRIGGER_DIR
 
 
 def _get_positive_int(name: str, default: int) -> int:
+    """Read a positive integer from the environment or fail with a clear message."""
     raw = os.environ.get(name)
     if raw is None or raw.strip() == "":
         return default

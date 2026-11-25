@@ -290,7 +290,7 @@ a.plain:hover { text-decoration: underline; }
   flex: none; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer;
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
 }
-/* Fixed width: "Copy" and "Copied ✓" take the same space, so the table does not shift */
+/* Fixed width: "Copy", "Copied ✓" and "Failed ✗" take the same space, so the table does not shift */
 .copy-button { min-width: 6.5em; text-align: center; }
 .copy-button:hover { border-color: var(--muted); }
 .copy-button.copied { color: var(--ok); border-color: var(--ok); }
@@ -301,6 +301,7 @@ a.plain:hover { text-decoration: underline; }
 }
 .sub.ellipsis { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Overrides the .bulk-command rule above: command line and warning stacked vertically */
 .bulk-command { flex-direction: column; align-items: flex-start; gap: 4px; }
 .bulk-command-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hints { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; }

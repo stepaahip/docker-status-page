@@ -25,7 +25,8 @@ router = APIRouter(prefix="/compose")
 
 
 def _load_projects(containers):
-    # Volumes are optional: they only add "down" projects and volume names
+    # Volumes are optional (None before the collector created the table):
+    # they only add "down" projects and volume names
     return group_projects(containers or [], fetch_volumes(config.get_db_path()))
 
 

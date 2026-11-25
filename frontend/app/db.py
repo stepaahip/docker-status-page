@@ -14,7 +14,8 @@ from typing import Any, Dict, List, Optional
 
 
 def _connect_read_only(db_path: Path) -> sqlite3.Connection:
-    # URI form is required for mode=ro; as_uri() escapes special characters
+    # mode=ro can only be passed in the URI form ("file:///path?mode=ro");
+    # as_uri() escapes special characters in the path
     conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
@@ -33,7 +34,7 @@ SELECT_ALL = "SELECT" + COLUMNS + "FROM containers ORDER BY name"
 
 
 def _decode(row: sqlite3.Row) -> Dict[str, Any]:
-    """Row -> dict with JSON columns decoded."""
+    """Container row -> dict with JSON columns decoded and 0/1 turned into bools."""
     item = dict(row)
     item["labels"] = json.loads(item["labels"])
     item["networks"] = json.loads(item["networks"])
