@@ -119,7 +119,7 @@ The initial SQLite experiment used `alpine/sqlite:3.49.2` as a CLI utility conta
 | Templates | Jinja2 | Server-rendered HTML without a JavaScript framework |
 | Styling | HTML + CSS | Minimal, readable table-oriented UI |
 | Deployment | Docker Compose | Reproducible local deployment with bind mounts and service configuration |
-| Quality (planned) | Tests, SonarQube, dependency scanning | Code quality and security checks |
+| Quality (planned) | Tests, ruff, GitHub Actions, Trivy, SonarQube | Code quality, security checks and releases |
 
 ## Repository layout
 
@@ -543,14 +543,38 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 - [x] Configure health checks, restart policies, and environment variables.
 - [x] Document installation, configuration, and upgrade procedures.
 
-### Phase 6 - Quality, security, and CI/CD
+### Phase 6 - Quality, security, releases
 
-- [ ] Add Python linting and formatting checks.
-- [ ] Expand automated unit and integration tests.
-- [ ] Integrate SonarQube and dependency vulnerability scanning.
-- [ ] Add GitHub Actions CI (or adapt to another CI platform if required).
-- [ ] Scan container images and document security limitations.
-- [ ] Publish a tagged release and usage examples.
+Each step is discussed before it starts. The first public release is `v1.0.0`.
+
+**6.1 Code quality and CI**
+- [ ] `pyproject.toml` per service as the single place for tool settings (ruff, pytest, coverage).
+- [ ] Python linting and formatting with ruff.
+- [ ] GitHub Actions CI: tests and lint on every push and pull request; test coverage report.
+
+**6.2 Dependency pinning**
+- [ ] Lock files with exact versions of all dependencies, including transitive ones.
+- [ ] Dependabot for Python packages, base images and GitHub Actions.
+- [ ] Pin base images by digest.
+
+**6.3 Security scanning**
+- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI.
+- [ ] Static code analysis (SonarQube Cloud, free for public repositories).
+- [ ] Document security limitations.
+
+**6.4 Version and branding**
+- [ ] Application version shown in the dashboard header (top right), in `/metrics` (`docker_status_build_info`) and in image labels (OCI).
+- [ ] Own logo next to the "Docker Status Page" title and as the browser tab icon (favicon).
+- [ ] `CHANGELOG.md` (Keep a Changelog format).
+
+**6.5 Release workflow**
+- [ ] Release = Git tag `vX.Y.Z` on `main` (no release branches): CI runs tests, publishes both images to GitHub Container Registry (`1.0.0`, `1.0`, `latest`) and creates a GitHub Release from `CHANGELOG.md`.
+- [ ] `docker-compose.yml` uses published images (`image: ghcr.io/...:<version>`); building locally stays possible for development.
+- [ ] Diagram of the branch, tag and release flow in the README.
+- [ ] Publish `v1.0.0` with usage examples.
+
+**6.6 For discussion later**
+- [ ] SBOM (list of everything inside an image) and image signing with cosign (free, keyless via GitHub).
 
 ## Design decisions
 
