@@ -84,9 +84,11 @@ def display_ports(ports: List[Dict[str, Any]], request_host: str) -> List[Dict[s
         link_host = request_host if (wildcard or loopback) else host_ip
         if ":" in link_host:
             link_host = f"[{link_host}]"  # IPv6 literal in a URL
-        result.append({
-            "label": f"{p['host_port']} → {p['container_port']}/{p['protocol']}",
-            "bind": "all interfaces" if wildcard else host_ip,
-            "url": f"http://{link_host}:{p['host_port']}" if p["protocol"] == "tcp" else None,
-        })
+        result.append(
+            {
+                "label": f"{p['host_port']} → {p['container_port']}/{p['protocol']}",
+                "bind": "all interfaces" if wildcard else host_ip,
+                "url": f"http://{link_host}:{p['host_port']}" if p["protocol"] == "tcp" else None,
+            }
+        )
     return result

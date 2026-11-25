@@ -1,4 +1,12 @@
+"""
+Shared pytest fixtures. pytest loads this file automatically, so every test
+module can ask for these fixtures by name without importing them.
+"""
+
 import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
 
 
 @pytest.fixture(autouse=True)
@@ -7,3 +15,17 @@ def trigger_dir(tmp_path, monkeypatch):
     path = tmp_path / "trigger"
     monkeypatch.setenv("DASHBOARD_TRIGGER_DIR", str(path))
     return path
+
+
+@pytest.fixture
+def db_path(tmp_path, monkeypatch):
+    """Path of a temporary database file; the dashboard is pointed at it."""
+    path = tmp_path / "docker_status.db"
+    monkeypatch.setenv("DASHBOARD_DB_PATH", str(path))
+    return path
+
+
+@pytest.fixture
+def client():
+    """HTTP client that calls the dashboard app directly, without a server."""
+    return TestClient(app)

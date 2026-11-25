@@ -5,16 +5,16 @@ from app.collector import (
     _compose_info,
     _extract_memory,
     _extract_mounts,
-    _extract_ports,
     _extract_networks,
+    _extract_ports,
     _normalize_docker_time,
     apply_sizes,
     fetch_container_sizes,
 )
 from tests.test_db import make_snapshot
 
-
 # --- CPU -------------------------------------------------------------------
+
 
 def _cpu_stats(total, pre_total, system, pre_system, online_cpus=2):
     return {
@@ -48,16 +48,14 @@ def test_cpu_percent_zero_system_delta_returns_none():
 
 
 def test_cpu_percent_falls_back_to_percpu_length():
-    stats = _cpu_stats(total=150, pre_total=100, system=2000, pre_system=1000,
-                       online_cpus=None)
+    stats = _cpu_stats(total=150, pre_total=100, system=2000, pre_system=1000, online_cpus=None)
     stats["cpu_stats"]["cpu_usage"]["percpu_usage"] = [1, 1, 1, 1]
     assert _calculate_cpu_percent(stats) == 20.0
 
 
 def test_cpu_percent_unknown_cpu_count_returns_none():
     # No online_cpus and no per-CPU list (cgroup v2): unknown, not 0%
-    stats = _cpu_stats(total=150, pre_total=100, system=2000, pre_system=1000,
-                       online_cpus=None)
+    stats = _cpu_stats(total=150, pre_total=100, system=2000, pre_system=1000, online_cpus=None)
     assert _calculate_cpu_percent(stats) is None
 
 
@@ -66,6 +64,7 @@ def test_cpu_percent_empty_stats_returns_none():
 
 
 # --- Memory ----------------------------------------------------------------
+
 
 def test_memory_normal_case():
     stats = {"memory_stats": {"usage": 256, "limit": 1024}}
@@ -85,14 +84,14 @@ def test_memory_zero_limit_returns_nones():
 
 # --- Networks --------------------------------------------------------------
 
+
 def test_networks_from_network_settings():
     attrs = {"NetworkSettings": {"Networks": {"bridge": {}, "app_net": {}}}}
     assert _extract_networks(attrs) == ["bridge", "app_net"]
 
 
 def test_networks_fallback_to_network_mode():
-    attrs = {"NetworkSettings": {"Networks": {}},
-             "HostConfig": {"NetworkMode": "myproj_default"}}
+    attrs = {"NetworkSettings": {"Networks": {}}, "HostConfig": {"NetworkMode": "myproj_default"}}
     assert _extract_networks(attrs) == ["myproj_default"]
 
 
@@ -107,9 +106,9 @@ def test_networks_missing_everything():
 
 # --- Compose ---------------------------------------------------------------
 
+
 def test_compose_labels_detected():
-    labels = {"com.docker.compose.project": "shop",
-              "com.docker.compose.service": "web"}
+    labels = {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}
     assert _compose_info(labels) == (True, "shop", "web")
 
 
@@ -118,6 +117,7 @@ def test_no_compose_labels():
 
 
 # --- Timestamps ------------------------------------------------------------
+
 
 def test_zero_docker_time_becomes_none():
     assert _normalize_docker_time("0001-01-01T00:00:00Z") is None
@@ -135,21 +135,38 @@ def test_missing_time_becomes_none():
 
 # --- Mounts ----------------------------------------------------------------
 
+
 def test_mounts_bind_volume_tmpfs():
-    attrs = {"Mounts": [
-        {"Type": "bind", "Source": "/srv/app/config", "Destination": "/config", "RW": False},
-        {"Type": "volume", "Name": "pgdata", "Source": "/var/lib/docker/volumes/pgdata/_data",
-         "Destination": "/var/lib/postgresql/data", "RW": True},
-        {"Type": "tmpfs", "Destination": "/tmp", "RW": True},
-    ]}
+    attrs = {
+        "Mounts": [
+            {"Type": "bind", "Source": "/srv/app/config", "Destination": "/config", "RW": False},
+            {
+                "Type": "volume",
+                "Name": "pgdata",
+                "Source": "/var/lib/docker/volumes/pgdata/_data",
+                "Destination": "/var/lib/postgresql/data",
+                "RW": True,
+            },
+            {"Type": "tmpfs", "Destination": "/tmp", "RW": True},
+        ]
+    }
     assert _extract_mounts(attrs) == [
-        {"type": "bind", "name": None, "source": "/srv/app/config",
-         "destination": "/config", "read_only": True},
+        {
+            "type": "bind",
+            "name": None,
+            "source": "/srv/app/config",
+            "destination": "/config",
+            "read_only": True,
+        },
         # internal Docker path of a volume is not kept
-        {"type": "volume", "name": "pgdata", "source": None,
-         "destination": "/var/lib/postgresql/data", "read_only": False},
-        {"type": "tmpfs", "name": None, "source": None,
-         "destination": "/tmp", "read_only": False},
+        {
+            "type": "volume",
+            "name": "pgdata",
+            "source": None,
+            "destination": "/var/lib/postgresql/data",
+            "read_only": False,
+        },
+        {"type": "tmpfs", "name": None, "source": None, "destination": "/tmp", "read_only": False},
     ]
 
 
@@ -159,6 +176,7 @@ def test_mounts_missing():
 
 
 # --- Sizes -----------------------------------------------------------------
+
 
 class _FakeApi:
     def __init__(self, rows=None, error=None):
@@ -176,11 +194,17 @@ class _FakeClient:
 
 
 def test_fetch_sizes():
-    api = _FakeApi([{"Id": "a", "SizeRw": 10, "SizeRootFs": 100},
-                    {"Id": "b"},                      # sizes missing
-                    {"Id": "c", "SizeRootFs": 300}])  # SizeRw omitted = 0
+    api = _FakeApi(
+        [
+            {"Id": "a", "SizeRw": 10, "SizeRootFs": 100},
+            {"Id": "b"},  # sizes missing
+            {"Id": "c", "SizeRootFs": 300},
+        ]
+    )  # SizeRw omitted = 0
     assert fetch_container_sizes(_FakeClient(api)) == {
-        "a": (10, 100), "b": (None, None), "c": (0, 300),
+        "a": (10, 100),
+        "b": (None, None),
+        "c": (0, 300),
     }
 
 
@@ -200,12 +224,15 @@ def test_apply_sizes():
 
 
 def test_ports_published_and_unpublished():
-    attrs = {"NetworkSettings": {"Ports": {
-        "5000/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5000"},
-                     {"HostIp": "::", "HostPort": "5000"}],
-        "80/tcp": None,                                    # exposed, not published
-        "53/udp": [{"HostIp": "127.0.0.1", "HostPort": "5353"}],
-    }}}
+    attrs = {
+        "NetworkSettings": {
+            "Ports": {
+                "5000/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5000"}, {"HostIp": "::", "HostPort": "5000"}],
+                "80/tcp": None,  # exposed, not published
+                "53/udp": [{"HostIp": "127.0.0.1", "HostPort": "5353"}],
+            }
+        }
+    }
     assert _extract_ports(attrs) == [
         {"container_port": 5000, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 5000},
         {"container_port": 5000, "protocol": "tcp", "host_ip": "::", "host_port": 5000},

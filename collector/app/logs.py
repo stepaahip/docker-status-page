@@ -111,7 +111,7 @@ def keep_tail(chunks: Iterable[bytes], max_bytes: int) -> tuple[bytes, bool]:
         # Start at a full line, not in the middle of one
         newline = data.find(b"\n")
         if newline != -1:
-            data = data[newline + 1:]
+            data = data[newline + 1 :]
     return data, truncated
 
 
@@ -158,25 +158,40 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
         try:
             data, truncated = read_logs(client, request, max_bytes)
         except NotFound:
-            write_result(directory, request.request_id,
-                         {"status": "error", "message": "Container not found (removed?)"})
+            write_result(
+                directory,
+                request.request_id,
+                {"status": "error", "message": "Container not found (removed?)"},
+            )
             return
         except APIError as exc:
             # Docker answered with an error, e.g. a logging driver that cannot be read
-            write_result(directory, request.request_id,
-                         {"status": "error", "message": f"Docker could not return logs: {exc.explanation}"})
+            write_result(
+                directory,
+                request.request_id,
+                {"status": "error", "message": f"Docker could not return logs: {exc.explanation}"},
+            )
             return
         except Exception:
             # Anything else is most likely a connection problem: report it
             # and let the caller reconnect
-            write_result(directory, request.request_id,
-                         {"status": "error", "message": "Docker is unavailable, try again later"})
+            write_result(
+                directory,
+                request.request_id,
+                {"status": "error", "message": "Docker is unavailable, try again later"},
+            )
             raise
-        write_result(directory, request.request_id,
-                     {"status": "ok", "truncated": truncated, "bytes": len(data)}, data)
+        write_result(
+            directory, request.request_id, {"status": "ok", "truncated": truncated, "bytes": len(data)}, data
+        )
         # Only metadata is logged, never the log contents
-        logger.info("Served logs: container=%s lines=%s bytes=%d truncated=%s",
-                    request.container_id[:12], request.lines, len(data), truncated)
+        logger.info(
+            "Served logs: container=%s lines=%s bytes=%d truncated=%s",
+            request.container_id[:12],
+            request.lines,
+            len(data),
+            truncated,
+        )
     finally:
         path.unlink(missing_ok=True)
 

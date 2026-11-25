@@ -1,0 +1,68 @@
+# Continuous integration: runs on every push and pull request.
+# For each service: lint (ruff), formatting check, tests with a coverage report.
+# Then both Docker images are built to make sure the Dockerfiles still work.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# The workflow only reads the repository
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run that is still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.service }} · Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false # show results for every combination, not only the first failure
+      matrix:
+        service: [collector, frontend]
+        # Lowest supported version and the one used in the Docker images
+        python: ["3.11", "3.14"]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.service }}/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint (ruff check)
+        # GitHub format: problems are shown as annotations on the changed lines
+        run: ruff check --output-format=github .
+
+      - name: Formatting (ruff format --check)
+        run: ruff format --check --diff .
+
+      - name: Tests with coverage
+        run: |
+          echo "### ${{ matrix.service }} · Python ${{ matrix.python }}" >> "$GITHUB_STEP_SUMMARY"
+          python -m pytest --cov --cov-report=term --cov-report="markdown-append:$GITHUB_STEP_SUMMARY"
+
+  docker-build:
+    name: Docker images build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build collector and frontend images
+        # DOCKER_GID is required by docker-compose.yml; any value works for a build
+        env:
+          DOCKER_GID: "999"
+        run: docker compose build

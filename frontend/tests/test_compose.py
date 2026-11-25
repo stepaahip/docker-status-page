@@ -4,7 +4,7 @@ import json
 
 from app import compose
 from app.metrics import render_metrics
-from tests.test_routes import add_row, client, db_path  # noqa: F401 (fixtures)
+from tests.test_routes import add_row
 from tests.test_volumes import add_volume
 
 LABELS = {
@@ -16,24 +16,46 @@ LABELS = {
 
 
 def c(cid, name, service, status="running", project="shop", labels=None, **kw):
-    base = {"id": cid, "name": name, "status": status, "compose_project": project,
-            "compose_service": service, "image": f"{service}:1", "networks": [f"{project}_default"],
-            "mounts": [], "labels": labels if labels is not None else dict(LABELS), "exit_code": 0,
-            "health": None, "restart_count": 0, "oom_killed": False, "ports": []}
+    base = {
+        "id": cid,
+        "name": name,
+        "status": status,
+        "compose_project": project,
+        "compose_service": service,
+        "image": f"{service}:1",
+        "networks": [f"{project}_default"],
+        "mounts": [],
+        "labels": labels if labels is not None else dict(LABELS),
+        "exit_code": 0,
+        "health": None,
+        "restart_count": 0,
+        "oom_killed": False,
+        "ports": [],
+    }
     base.update(kw)
     return base
 
 
 def test_group_projects_states_services_and_paths():
     containers = [
-        c("1", "shop-web-1", "web"), c("2", "shop-web-2", "web"),
-        c("3", "shop-db-1", "db", status="exited", exit_code=1,
-          mounts=[{"type": "volume", "name": "shop_db"}]),
+        c("1", "shop-web-1", "web"),
+        c("2", "shop-web-2", "web"),
+        c(
+            "3",
+            "shop-db-1",
+            "db",
+            status="exited",
+            exit_code=1,
+            mounts=[{"type": "volume", "name": "shop_db"}],
+        ),
         c("4", "blog-app-1", "app", project="blog", labels={}),
         c("5", "lonely", None, project=None, labels={}),
     ]
-    volumes = [{"name": "old_data", "compose_project": "legacy"}, {"name": "shop_db", "compose_project": "shop"}]
-    blog, shop, legacy = compose.group_projects(containers, volumes)   # "down" last
+    volumes = [
+        {"name": "old_data", "compose_project": "legacy"},
+        {"name": "shop_db", "compose_project": "shop"},
+    ]
+    blog, shop, legacy = compose.group_projects(containers, volumes)  # "down" last
 
     assert (shop["state"], shop["running"], shop["total"], shop["problems"]) == ("partial", 2, 3, 1)
     assert [(s["name"], s["running"], s["total"]) for s in shop["services"]] == [("db", 0, 1), ("web", 2, 2)]
@@ -45,7 +67,12 @@ def test_group_projects_states_services_and_paths():
     assert legacy["state"] == "down" and legacy["total"] == 0 and legacy["volumes"] == ["old_data"]
     assert compose.standalone_count(containers) == 1
     assert compose.project_counts([blog, legacy, shop]) == {
-        "all": 3, "running": 1, "partial": 1, "stopped": 0, "down": 1}
+        "all": 3,
+        "running": 1,
+        "partial": 1,
+        "stopped": 0,
+        "down": 1,
+    }
 
 
 def test_project_commands():
@@ -53,7 +80,8 @@ def test_project_commands():
     commands = {x["title"]: x["command"] for x in shop["commands"]}
     assert commands["Status"] == "docker compose -p shop ps -a"
     assert commands["Start / update"] == (
-        "docker compose -p shop -f /srv/shop/compose.yml -f /srv/shop/compose.prod.yml up -d")
+        "docker compose -p shop -f /srv/shop/compose.yml -f /srv/shop/compose.prod.yml up -d"
+    )
 
     # Without the compose file path only name-based commands are offered
     (blog,) = compose.group_projects([c("2", "x", "app", project="blog", labels={})])
@@ -62,8 +90,8 @@ def test_project_commands():
 
 def test_search_projects():
     (shop,) = compose.group_projects([c("1", "shop-web-1", "web")])
-    assert compose.matches_project(shop, "web:1")          # image
-    assert compose.matches_project(shop, "/srv/shop")      # directory
+    assert compose.matches_project(shop, "web:1")  # image
+    assert compose.matches_project(shop, "/srv/shop")  # directory
     assert not compose.matches_project(shop, "nothing")
 
 
@@ -77,10 +105,18 @@ def test_compose_metrics():
 
 # --- pages -----------------------------------------------------------------
 
+
 def add_compose_rows(db_path):
     add_row(db_path, id="a1", name="shop-web-1", labels=json.dumps(LABELS))
-    add_row(db_path, id="a2", name="shop-db-1", compose_service="db", status="exited", exit_code=1,
-            labels=json.dumps(LABELS))
+    add_row(
+        db_path,
+        id="a2",
+        name="shop-db-1",
+        compose_service="db",
+        status="exited",
+        exit_code=1,
+        labels=json.dumps(LABELS),
+    )
     add_row(db_path, id="b1", name="lonely", is_compose=0, compose_project=None, compose_service=None)
 
 

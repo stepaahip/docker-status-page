@@ -10,17 +10,31 @@ from app.metrics import render_metrics
 NOW = 1_800_000_000.0
 
 # One sample line: name{labels} value
-SAMPLE = re.compile(r'^[a-zA-Z_:][a-zA-Z0-9_:]*(\{([a-zA-Z_][a-zA-Z0-9_]*="([^"\\\n]|\\.)*",?)*\})? -?[0-9.e+]+$')
+SAMPLE = re.compile(
+    r'^[a-zA-Z_:][a-zA-Z0-9_:]*(\{([a-zA-Z_][a-zA-Z0-9_]*="([^"\\\n]|\\.)*",?)*\})? -?[0-9.e+]+$'
+)
 
 
 def container(**kw):
     base = {
-        "id": "abcdef1234567890", "name": "web", "image": "nginx:1.27", "status": "running",
-        "health": "healthy", "compose_project": "shop", "compose_service": "web",
-        "cpu_percent": 12.5, "mem_usage_bytes": 1024, "mem_limit_bytes": 4096,
-        "size_rw_bytes": 10, "size_root_fs_bytes": 100, "restart_count": 0, "exit_code": 0,
-        "oom_killed": False, "started_at": "2026-11-23T10:00:00Z",
-        "created_at": "2026-11-23T09:00:00Z", "last_seen_at": "2027-01-15T08:00:00+00:00",
+        "id": "abcdef1234567890",
+        "name": "web",
+        "image": "nginx:1.27",
+        "status": "running",
+        "health": "healthy",
+        "compose_project": "shop",
+        "compose_service": "web",
+        "cpu_percent": 12.5,
+        "mem_usage_bytes": 1024,
+        "mem_limit_bytes": 4096,
+        "size_rw_bytes": 10,
+        "size_root_fs_bytes": 100,
+        "restart_count": 0,
+        "exit_code": 0,
+        "oom_killed": False,
+        "started_at": "2026-11-23T10:00:00Z",
+        "created_at": "2026-11-23T09:00:00Z",
+        "last_seen_at": "2027-01-15T08:00:00+00:00",
         "labels": {"SECRET": "hidden"},
     }
     base.update(kw)
@@ -50,11 +64,12 @@ def test_core_values():
 
 
 def test_unknown_values_are_omitted_not_zero():
-    text = render_metrics([container(status="exited", cpu_percent=None, mem_usage_bytes=None,
-                                     health=None)], now=NOW)
+    text = render_metrics(
+        [container(status="exited", cpu_percent=None, mem_usage_bytes=None, health=None)], now=NOW
+    )
     assert "container_cpu_percent{" not in text
     assert "container_memory_usage_bytes{" not in text
-    assert "container_health_status{" not in text   # no healthcheck -> no series
+    assert "container_health_status{" not in text  # no healthcheck -> no series
     assert 'docker_status_container_running{name="web",id="abcdef123456"} 0' in text
 
 
@@ -77,7 +92,7 @@ def test_attention_metrics():
 def test_no_data():
     text = render_metrics(None, now=NOW)
     assert "docker_status_data_available 0" in text
-    assert not [l for l in lines_of(text) if "last_pass_timestamp_seconds" in l]
+    assert not [line for line in lines_of(text) if "last_pass_timestamp_seconds" in line]
 
 
 def test_endpoint_content_type(tmp_path, monkeypatch):
@@ -89,21 +104,37 @@ def test_endpoint_content_type(tmp_path, monkeypatch):
 
 # --- images and volumes ----------------------------------------------------
 
+
 def joined_image(image_id, size, tags=("app:1",), used=False):
-    return {"id": image_id, "tags": list(tags), "size_bytes": size, "dangling": not tags,
-            "containers": [{"name": "web"}] if used else []}
+    return {
+        "id": image_id,
+        "tags": list(tags),
+        "size_bytes": size,
+        "dangling": not tags,
+        "containers": [{"name": "web"}] if used else [],
+    }
 
 
 def joined_volume(name, size=None, used=False, anonymous=False):
-    return {"name": name, "size_bytes": size, "anonymous": anonymous,
-            "containers": [{"name": "web"}] if used else []}
+    return {
+        "name": name,
+        "size_bytes": size,
+        "anonymous": anonymous,
+        "containers": [{"name": "web"}] if used else [],
+    }
 
 
 INVENTORY = dict(
-    images=[joined_image("sha256:a", 100, used=True), joined_image("sha256:b", 50),
-            joined_image("sha256:c", 30, tags=())],
-    volumes=[joined_volume("data", 2048, used=True), joined_volume("f" * 64, 512, anonymous=True),
-             joined_volume("nfs_share")],
+    images=[
+        joined_image("sha256:a", 100, used=True),
+        joined_image("sha256:b", 50),
+        joined_image("sha256:c", 30, tags=()),
+    ],
+    volumes=[
+        joined_volume("data", 2048, used=True),
+        joined_volume("f" * 64, 512, anonymous=True),
+        joined_volume("nfs_share"),
+    ],
     host_usage={"image_layers_bytes": {"value": 150, "measured_at": "2027-01-15T08:00:00+00:00"}},
 )
 
@@ -136,7 +167,9 @@ def test_image_and_volume_totals():
 def test_inventory_without_data_has_no_samples():
     text = render_metrics([container()], now=NOW)
     assert "# TYPE docker_status_images gauge" in text
-    assert not any(line.startswith(("docker_status_images", "docker_status_volume")) for line in lines_of(text))
+    assert not any(
+        line.startswith(("docker_status_images", "docker_status_volume")) for line in lines_of(text)
+    )
 
 
 def test_endpoint_exports_images_and_volumes(tmp_path, monkeypatch):
@@ -145,7 +178,7 @@ def test_endpoint_exports_images_and_volumes(tmp_path, monkeypatch):
 
     db_path = tmp_path / "docker_status.db"
     monkeypatch.setenv("DASHBOARD_DB_PATH", str(db_path))
-    setup_images(db_path)                       # 3 images, container "web" uses one
+    setup_images(db_path)  # 3 images, container "web" uses one
     add_volume(db_path, "shop_static", size=2048)  # mounted by "web"
     add_volume(db_path, "old_data", size=100)
 

@@ -61,14 +61,9 @@ def parse_label_filter(raw: Optional[str]) -> Optional[Tuple[str, Optional[str]]
     return key.strip(), (value if sep else None)
 
 
-def filter_by_label(
-    containers: List[Container], label: Tuple[str, Optional[str]]
-) -> List[Container]:
+def filter_by_label(containers: List[Container], label: Tuple[str, Optional[str]]) -> List[Container]:
     key, value = label
-    return [
-        c for c in containers
-        if key in c["labels"] and (value is None or c["labels"][key] == value)
-    ]
+    return [c for c in containers if key in c["labels"] and (value is None or c["labels"][key] == value)]
 
 
 def words_match(text: str, query: str) -> bool:
@@ -99,10 +94,7 @@ def group_networks(containers: List[Container]) -> List[Dict[str, Any]]:
 
 def search_networks(networks: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
     """Keep networks whose name or attached container names match the query."""
-    return [
-        n for n in networks
-        if words_match("\n".join([n["name"], *n["containers"]]), query)
-    ]
+    return [n for n in networks if words_match("\n".join([n["name"], *n["containers"]]), query)]
 
 
 def group_labels(containers: List[Container]) -> List[Dict[str, Any]]:
@@ -130,15 +122,18 @@ def search_labels(labels: List[Dict[str, Any]], query: str) -> List[Dict[str, An
     result = []
     for label in labels:
         values = [
-            (value, count) for value, count in label["values"]
+            (value, count)
+            for value, count in label["values"]
             if words_match(f"{label['key']}={value}", query)
         ]
         if values:
-            result.append({
-                "key": label["key"],
-                "total": sum(count for _, count in values),
-                "values": values,
-            })
+            result.append(
+                {
+                    "key": label["key"],
+                    "total": sum(count for _, count in values),
+                    "values": values,
+                }
+            )
     return result
 
 
@@ -151,8 +146,13 @@ SORT_KEYS = ("name", "status", "cpu", "memory", "disk", "started")
 def _search_text(c: Container) -> str:
     """Everything a user may search for, in one lower-case string."""
     parts = [
-        c["name"], c.get("image") or "", c["id"], c.get("status") or "",
-        c.get("health") or "", c.get("compose_project") or "", c.get("compose_service") or "",
+        c["name"],
+        c.get("image") or "",
+        c["id"],
+        c.get("status") or "",
+        c.get("health") or "",
+        c.get("compose_project") or "",
+        c.get("compose_service") or "",
         *c["networks"],
     ]
     for key, value in c["labels"].items():

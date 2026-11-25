@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from app.models import ContainerSnapshot, DiskUsage, ImageSnapshot, VolumeSnapshot
 
@@ -190,7 +190,9 @@ ON CONFLICT(id) DO UPDATE SET
 """
 
 UPSERT_VOLUME = """
-INSERT INTO volumes (name, driver, scope, created_at, labels, options, anonymous, compose_project, last_seen_at)
+INSERT INTO volumes (
+    name, driver, scope, created_at, labels, options, anonymous, compose_project, last_seen_at
+)
 VALUES (:name, :driver, :scope, :created_at, :labels, :options, :anonymous, :compose_project, :last_seen_at)
 ON CONFLICT(name) DO UPDATE SET
     driver          = excluded.driver,
@@ -351,7 +353,6 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
         item["is_compose"] = bool(item["is_compose"])
         result.append(item)
     return result
-
 
 
 def save_disk_usage(conn: sqlite3.Connection, usage: DiskUsage, measured_at: str) -> None:

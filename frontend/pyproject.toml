@@ -1,0 +1,32 @@
+# Project metadata and tool settings for the frontend service.
+# Not used for packaging: the service runs from its Docker image (see Dockerfile).
+
+[project]
+name = "docker-status-page-frontend"
+description = "Read-only dashboard (FastAPI + Jinja2) for the collector's SQLite database"
+requires-python = ">=3.11"
+dynamic = ["version"]  # the version comes from the Git tag at release time
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes (unused names, undefined names),
+# I: import order, B: bugbear (likely bugs and design problems)
+select = ["E", "W", "F", "I", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
