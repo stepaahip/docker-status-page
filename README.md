@@ -7,12 +7,12 @@ A lightweight, self-hosted Docker container monitoring dashboard built with Pyth
 ## Contents
 
 - [Overview](#overview)
+- [Quick start (Docker Compose)](#quick-start-docker-compose)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
 - [Repository layout](#repository-layout)
 - [Current progress](#current-progress)
 - [Collected data](#collected-data)
-- [Quick start (Docker Compose)](#quick-start-docker-compose)
 - [Local development](#local-development)
   - [Prerequisites](#prerequisites)
   - [Run the collector on the host](#run-the-collector-on-the-host)
@@ -51,6 +51,48 @@ The project also serves as a practical Python learning exercise and a portfolio 
 - Supporting multiple Docker hosts or Kubernetes clusters.
 - Building a complex JavaScript single-page application.
 - Retaining long-term, high-resolution metrics history.
+
+## Quick start (Docker Compose)
+
+Requirements: Linux host with Docker Engine and the Docker Compose plugin.
+
+```bash
+git clone <repository-url> docker-status-page
+cd docker-status-page
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # see .env.example for more options
+docker compose up -d --build
+docker compose ps        # both services should become "healthy"
+```
+
+Open http://127.0.0.1:8000.
+
+| Service (container name) | Image | Access |
+| --- | --- | --- |
+| `collector` (`docker-status-collector`) | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
+| `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
+
+Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
+
+- **Log rotation:** each service keeps at most 3 log files of 10 MB (`json-file` driver, `max-size` / `max-file` in `docker-compose.yml`). Without limits, Docker keeps container logs forever in `/var/lib/docker/containers/`. This applies only to these two containers; to limit the logs of **all** containers on the host, set the same options in `/etc/docker/daemon.json` (`{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}`), restart Docker, and recreate the containers (the setting is applied when a container is created).
+- **Graceful stop:** `stop_grace_period: 30s` gives the collector time to finish the current pass on `docker stop`.
+
+- **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
+- **Collector network:** `network_mode: none` gives the collector no network interfaces except loopback; it reaches Docker only through the mounted unix socket. The dashboard therefore lists its network as `none`.
+- **Docker socket group:** the collector runs as a non-root user and gets socket access through `group_add: DOCKER_GID`. The socket's group ID differs between hosts, hence the `.env` setting.
+- **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it (it is rebuilt on the next pass anyway).
+
+Common commands:
+
+```bash
+docker compose logs -f collector                 # collection passes
+docker compose run --rm sqlite                   # interactive SQLite shell (read-only)
+docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
+git pull && docker compose up -d --build         # upgrade to a new version
+docker compose down                              # stop (data volume is kept)
+```
+
+**SQLite does not need its own container.** SQLite is a library inside the Python processes, not a server: no port, no long-running service. The `sqlite` service above is only a CLI tool for manual inspection and is not started by `docker compose up`.
 
 ## Architecture
 
@@ -214,48 +256,6 @@ CPU and memory values are point-in-time observations, not historical averages. C
 Which containers use an image or a volume is not stored separately; the dashboard derives it from the container rows (`image_id`, `mounts`).
 
 Disk usage comes from one Docker API call per pass (`GET /containers/json?size=true`). Docker calculates it by scanning container layers, so it can be slow on hosts with many large containers; disable it with `COLLECTOR_COLLECT_SIZE=false`. Volume contents are not included in these sizes. For volumes, only the name is stored, not Docker's internal host path.
-
-## Quick start (Docker Compose)
-
-Requirements: Linux host with Docker Engine and the Docker Compose plugin.
-
-```bash
-git clone <repository-url> docker-status-page
-cd docker-status-page
-echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # see .env.example for more options
-docker compose up -d --build
-docker compose ps        # both services should become "healthy"
-```
-
-Open http://127.0.0.1:8000.
-
-| Service (container name) | Image | Access |
-| --- | --- | --- |
-| `collector` (`docker-status-collector`) | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
-| `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
-| `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
-
-Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
-
-- **Log rotation:** each service keeps at most 3 log files of 10 MB (`json-file` driver, `max-size` / `max-file` in `docker-compose.yml`). Without limits, Docker keeps container logs forever in `/var/lib/docker/containers/`. This applies only to these two containers; to limit the logs of **all** containers on the host, set the same options in `/etc/docker/daemon.json` (`{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}`), restart Docker, and recreate the containers (the setting is applied when a container is created).
-- **Graceful stop:** `stop_grace_period: 30s` gives the collector time to finish the current pass on `docker stop`.
-
-- **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
-- **Collector network:** `network_mode: none` gives the collector no network interfaces except loopback; it reaches Docker only through the mounted unix socket. The dashboard therefore lists its network as `none`.
-- **Docker socket group:** the collector runs as a non-root user and gets socket access through `group_add: DOCKER_GID`. The socket's group ID differs between hosts, hence the `.env` setting.
-- **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it (it is rebuilt on the next pass anyway).
-
-Common commands:
-
-```bash
-docker compose logs -f collector                 # collection passes
-docker compose run --rm sqlite                   # interactive SQLite shell (read-only)
-docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
-git pull && docker compose up -d --build         # upgrade to a new version
-docker compose down                              # stop (data volume is kept)
-```
-
-**SQLite does not need its own container.** SQLite is a library inside the Python processes, not a server: no port, no long-running service. The `sqlite` service above is only a CLI tool for manual inspection and is not started by `docker compose up`.
 
 ## Local development
 
