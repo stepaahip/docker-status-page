@@ -19,6 +19,7 @@ htmlcov/
 
 # Local settings (may contain host-specific values)
 .env
+.claude/settings.local.json
 
 # Editors and OS files
 .idea/
