@@ -4,7 +4,11 @@ All SQLite access for the collector.
 Storage model: one row per container ID (and per image ID, per volume name)
 holding its latest snapshot. Every collector run writes rows with the same
 `last_seen_at` timestamp; rows that were not refreshed in a run belong to
-objects removed from Docker.
+objects removed from Docker. The small `host_usage` table keeps host-wide
+values from `docker system df`.
+
+All statements are constants with `?` / `:name` placeholders: values are
+never formatted into the SQL text.
 """
 
 from __future__ import annotations
@@ -88,9 +92,12 @@ CREATE TABLE IF NOT EXISTS host_usage (
 )
 """
 
-# Columns added after the first release. Existing databases get them via
-# ALTER TABLE on start-up (the statements are constants, not user input).
-# Images and volumes tables: columns added after they were introduced.
+# Schema upgrades. CREATE TABLE IF NOT EXISTS does nothing for a table that
+# already exists, so columns added in later versions are created with
+# ALTER TABLE on start-up and existing databases keep their data.
+# The statements are constants, not user input.
+
+# Images and volumes tables: columns added after the tables were introduced
 ADDED_TABLE_COLUMNS = {
     "images": {
         "command": "ALTER TABLE images ADD COLUMN command TEXT",
@@ -101,12 +108,14 @@ ADDED_TABLE_COLUMNS = {
         "size_measured_at": "ALTER TABLE volumes ADD COLUMN size_measured_at TEXT",
     },
 }
-# PRAGMA cannot take the table name as a parameter: constant statements
+# PRAGMA cannot take the table name as a parameter, so one constant
+# statement per table
 TABLE_INFO = {
     "images": "PRAGMA table_info(images)",
     "volumes": "PRAGMA table_info(volumes)",
 }
 
+# Containers table: columns added after the first release
 ADDED_COLUMNS = {
     "mounts": "ALTER TABLE containers ADD COLUMN mounts TEXT NOT NULL DEFAULT '[]'",
     "size_rw_bytes": "ALTER TABLE containers ADD COLUMN size_rw_bytes INTEGER",
@@ -265,6 +274,7 @@ def delete_missing(conn: sqlite3.Connection, run_started_at: str, table: str = "
 
 
 def upsert_image(conn: sqlite3.Connection, image: ImageSnapshot, seen_at: str) -> None:
+    """Insert a new image row or update the existing one (by ID)."""
     row = image.to_dict()
     row["tags"] = json.dumps(row["tags"])
     row["digests"] = json.dumps(row["digests"])
@@ -274,6 +284,10 @@ def upsert_image(conn: sqlite3.Connection, image: ImageSnapshot, seen_at: str) -
 
 
 def upsert_volume(conn: sqlite3.Connection, volume: VolumeSnapshot, seen_at: str) -> None:
+    """
+    Insert a new volume row or update the existing one (by name). The size
+    columns are not touched here: see save_disk_usage().
+    """
     row = volume.to_dict()
     row["labels"] = json.dumps(row["labels"], sort_keys=True)
     row["options"] = json.dumps(row["options"], sort_keys=True)
@@ -296,6 +310,7 @@ def fetch_image_details(conn: sqlite3.Connection) -> Dict[str, Tuple[Any, Any, A
 
 
 def fetch_images(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Read all image rows back with JSON fields decoded (used by tests)."""
     rows = conn.execute("SELECT * FROM images ORDER BY id").fetchall()
     result = []
     for r in rows:
@@ -307,6 +322,7 @@ def fetch_images(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
 
 
 def fetch_volumes(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Read all volume rows back with JSON fields decoded (used by tests)."""
     rows = conn.execute("SELECT * FROM volumes ORDER BY name").fetchall()
     result = []
     for r in rows:
@@ -319,7 +335,10 @@ def fetch_volumes(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
 
 
 def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    """Read all rows back as plain dicts with JSON fields decoded."""
+    """
+    Read all container rows back as plain dicts with JSON fields decoded
+    (used by tests; the dashboard has its own read-only copy of this).
+    """
     rows = conn.execute("SELECT * FROM containers ORDER BY name").fetchall()
     result = []
     for r in rows:
@@ -337,8 +356,10 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
 
 def save_disk_usage(conn: sqlite3.Connection, usage: DiskUsage, measured_at: str) -> None:
     """
-    Store volume sizes and image disk usage. Volume rows are updated only
-    here, so the regular upsert (every pass) keeps the last measured size.
+    Store volume sizes and image disk usage in their own transaction.
+    The size columns of volumes are written only here, so the regular
+    upsert (every pass) keeps the last measured size. A volume created
+    after the last measurement has NULL size until the next one.
     """
     with conn:
         for name, size in usage.volume_sizes.items():

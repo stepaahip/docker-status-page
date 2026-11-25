@@ -23,10 +23,13 @@ RUN groupadd --gid 10001 app \
     && chown app:app /data /trigger
 USER app
 
+# The heartbeat file lives in /tmp: with a read-only root filesystem,
+# Compose mounts a writable tmpfs there
 ENV COLLECTOR_DB_PATH=/data/docker_status.db \
     COLLECTOR_TRIGGER_DIR=/trigger \
     COLLECTOR_HEARTBEAT_FILE=/tmp/collector.heartbeat
 
+# Healthy while the heartbeat file is fresh (see app/healthcheck.py)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "-m", "app.healthcheck"]
 

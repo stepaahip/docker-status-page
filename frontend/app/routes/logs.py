@@ -72,6 +72,10 @@ def request_logs(
 
 @router.get("/logs/{request_id}")
 def get_logs(request_id: str):
+    """
+    Polled by static/js/logs.js: 202 while the collector is working, then
+    the log text exactly once (or an error), after which the files are deleted.
+    """
     trigger_dir = config.get_trigger_dir()
     result = log_requests.get_result(trigger_dir, request_id)
 

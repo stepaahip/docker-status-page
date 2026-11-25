@@ -1,9 +1,14 @@
 """
 Host-level objects: images and volumes.
 
-Both lists come from one cheap API call each. Which containers use an
-image or a volume is not stored here: the dashboard derives it from the
-container rows (image_id, mounts), so the data cannot get out of sync.
+Each list comes from one cheap API call, plus one `docker image inspect`
+for every image not seen before. Volume sizes and real image disk usage
+come from the slower `docker system df` (fetch_disk_usage), which main.py
+runs only every few minutes.
+
+Which containers use an image or a volume is not stored here: the dashboard
+derives it from the container rows (image_id, mounts), so the data cannot
+get out of sync.
 """
 
 from __future__ import annotations
@@ -31,6 +36,8 @@ COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 
 # Driver options can hold credentials, e.g. a CIFS volume with
 # o="addr=nas,username=bob,password=secret". Such values are masked.
+# Matching is by substring and deliberately broad ("key" also matches
+# "keyfile"): hiding a harmless value is better than showing a secret.
 SECRET_WORDS = ("password", "passwd", "pass", "secret", "token", "credential", "key")
 MASK = "***"
 
@@ -48,7 +55,10 @@ def _unix_to_iso(value: Any) -> Optional[str]:
 
 
 def _positive_int(value: Any) -> Optional[int]:
-    """Docker uses -1 for "not calculated"; keep that as None, not as a size."""
+    """
+    Return a size in bytes (0 included), or None. Docker uses -1 for
+    "not calculated"; keep that as None, not as a size.
+    """
     return value if isinstance(value, int) and value >= 0 else None
 
 
@@ -159,7 +169,8 @@ def fetch_disk_usage(client: Any) -> DiskUsage:
     """
     One `docker system df` call. Docker walks through every volume's files to
     size it, so this is slow on big volumes and runs only every few minutes.
-    Volumes of other drivers (e.g. NFS) report -1: kept as None.
+    Volumes Docker cannot measure (drivers other than `local`, e.g. NFS
+    plugins) report -1: kept as None.
     """
     df = client.df()
     sizes: Dict[str, Optional[int]] = {}

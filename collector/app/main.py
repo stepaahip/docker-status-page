@@ -1,9 +1,13 @@
 """
 Collector entry point.
 
-By default it runs forever: one collection pass every N seconds, until it
-receives SIGTERM (e.g. `docker stop`) or SIGINT (Ctrl+C). Use --once for a
-single pass during development.
+By default it runs forever: one collection pass every
+COLLECTOR_INTERVAL_SECONDS (or sooner when the dashboard's Refresh button
+asks for one), until it receives SIGTERM (e.g. `docker stop`) or SIGINT
+(Ctrl+C). Next to the passes it measures disk usage every few minutes and
+serves container log requests in a background thread (app/logs.py).
+
+Use --once for a single pass during development.
 """
 
 from __future__ import annotations
@@ -46,6 +50,7 @@ class PassStats:
     volumes: int = 0
 
 
+# Formatting helpers for the DEBUG summary line ("n/a" = unknown, not 0)
 def _bytes_to_mb(x: int | None) -> str:
     if x is None:
         return "n/a"
@@ -78,7 +83,8 @@ def run_once(
     collect_size: bool = False,
 ) -> PassStats:
     """
-    Run one collection pass: read all containers from Docker and update the DB.
+    Run one collection pass: read all containers, images and volumes from
+    Docker and update the DB in one transaction.
 
     Raises if Docker cannot be listed; in that case the DB is not touched.
     """

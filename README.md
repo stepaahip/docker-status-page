@@ -57,55 +57,54 @@ The initial SQLite experiment used `alpine/sqlite:3.49.2` as a CLI utility conta
 
 ## Repository layout
 
-The repository is being developed incrementally. Some files and directories below are planned or may still be placeholders.
-
 ```text
 docker-status-page/
-├── docker-compose.yml
-├── .env.example              # Compose settings (copy to .env)
+├── docker-compose.yml          # Both services, volumes, hardening, log rotation
+├── .env.example                # Compose settings (copy to .env)
 ├── README.md
+├── CLAUDE.md                   # Working rules for AI-assisted development
 ├── LICENSE
-├── .gitignore
-├── db/
-│   └── data/                  # Persistent SQLite database (ignored by Git)
-├── collector/
+├── collector/                  # Only writer; the only service with Docker access
 │   ├── Dockerfile
-│   ├── requirements.txt
+│   ├── requirements.txt        # Runtime dependencies (installed in the image)
+│   ├── requirements-dev.txt    # + test dependencies (local development only)
 │   ├── app/
-│   │   ├── __init__.py
-│   │   ├── main.py             # Collector entry point
+│   │   ├── main.py             # Entry point: collection loop, signals, threads
+│   │   ├── config.py           # Settings from environment variables
 │   │   ├── docker_client.py    # Docker SDK client initialization
-│   │   ├── collector.py        # Metadata and stats collection
-│   │   ├── models.py           # ContainerSnapshot dataclass
-│   │   ├── config.py           # Configuration and DB path
-│   │   ├── db.py               # All SQLite access (schema, upsert, cleanup)
-│   │   ├── inventory.py        # Images and volumes on the host
-│   │   └── logs.py             # Container logs on demand for the dashboard
-│   └── tests/
-│       ├── test_collector.py
-│       ├── test_config.py
-│       ├── test_db.py
-│       └── test_run_once.py
-├── frontend/                  # FastAPI/Jinja2 dashboard (read-only)
+│   │   ├── collector.py        # Container metadata and CPU/memory stats
+│   │   ├── inventory.py        # Images, volumes, docker system df
+│   │   ├── models.py           # Snapshot dataclasses
+│   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
+│   │   ├── trigger.py          # Manual refresh requests from the dashboard
+│   │   ├── logs.py             # Container logs on demand for the dashboard
+│   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
+│   └── tests/                  # pytest, with a fake Docker client (no Docker needed)
+├── frontend/                   # Read-only dashboard (FastAPI + Jinja2)
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── app/
-│   │   ├── main.py             # FastAPI app
-│   │   ├── config.py           # Settings from environment
+│   │   ├── main.py             # FastAPI app and routers
+│   │   ├── config.py           # Settings from environment variables
 │   │   ├── db.py               # Read-only SQLite access
-│   │   ├── inventory.py        # Images and volumes: join with containers, filter, sort, remove commands
+│   │   ├── state.py            # "Needs attention" rules, ports, exit codes
+│   │   ├── inventory.py        # Images and volumes: usage, filters, sorting, remove commands
+│   │   ├── compose.py          # Docker Compose projects from container/volume labels
+│   │   ├── metrics.py          # Prometheus text format
+│   │   ├── trigger.py          # Manual refresh request file
 │   │   ├── logs.py             # Log request/result files shared with the collector
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
-│   │   ├── compose.py          # Docker Compose projects from container/volume labels
-│   │   ├── routes/             # containers, compose, networks, labels, images, volumes, logs, metrics, refresh, common
-│   │   ├── templates/
-│   │   └── static/css/
+│   │   ├── routes/             # One module per page group
+│   │   ├── templates/          # Jinja2 HTML templates
+│   │   └── static/             # CSS and small plain JavaScript files
 │   └── tests/
-└── docs/                      # Optional future documentation
+└── db/                         # Created on first run on the host (ignored by Git):
+    ├── data/                   #   SQLite database
+    └── trigger/                #   refresh and logs request files
 ```
 
-The frontend and database access files are shown as the intended layout, not as a claim that all their implementations are complete. CI workflow and SonarQube configuration will be added in a later phase.
+The database schema is created by the collector on start (`db.py`), and new columns are added to an existing database automatically, so no setup script is needed. With Docker Compose the data lives in named volumes instead of `db/`.
 
 ## Current progress
 
@@ -152,6 +151,7 @@ The frontend and database access files are shown as the intended layout, not as 
 - [x] Volume sizes and real image disk usage via `docker system df`, every 5 minutes.
 - [x] Image and volume metrics in `/metrics`, documentation.
 - [x] Docker Compose projects page: projects found by Compose labels, services, state, paths, copyable commands, metrics.
+- [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
 
 ### In progress / not yet verified
 
@@ -212,6 +212,9 @@ Open http://127.0.0.1:8000.
 | `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
 
 Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
+
+- **Log rotation:** each service keeps at most 3 log files of 10 MB (`json-file` driver, `max-size` / `max-file` in `docker-compose.yml`). Without limits, Docker keeps container logs forever in `/var/lib/docker/containers/`. This applies only to these two containers; to limit the logs of **all** containers on the host, set the same options in `/etc/docker/daemon.json` (`{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}`), restart Docker, and recreate the containers (the setting is applied when a container is created).
+- **Graceful stop:** `stop_grace_period: 30s` gives the collector time to finish the current pass on `docker stop`.
 
 - **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
 - **Collector network:** `network_mode: none` gives the collector no network interfaces except loopback; it reaches Docker only through the mounted unix socket. The dashboard therefore lists its network as `none`.
@@ -283,7 +286,7 @@ pip install -r requirements-dev.txt
 python3 -m pytest tests/
 ```
 
-Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine.
+Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, images and volumes inventory, log requests, manual refresh, the health check, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine. `requirements-dev.txt` includes `requirements.txt`, so one install is enough.
 
 ### Run the dashboard
 
@@ -295,7 +298,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. All pages are server-rendered (the only JavaScript is the Refresh button) and reload themselves every 30 seconds. Run the collector at the same time so the data stays fresh.
+Open http://127.0.0.1:8000. All pages are server-rendered and reload themselves every 30 seconds. JavaScript is used only for small extras: the Refresh button, loading logs and the Copy buttons. Run the collector at the same time so the data stays fresh.
 
 | Page | Content |
 | --- | --- |
@@ -376,7 +379,7 @@ Dashboard behavior:
 - Unavailable CPU/memory values are shown as `—`, not `0%`.
 - Shows "No data yet" if the collector has not created the database.
 
-Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/`
+Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/` (`requirements-dev.txt` includes the runtime dependencies).
 
 #### Container logs
 

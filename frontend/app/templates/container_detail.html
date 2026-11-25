@@ -20,7 +20,7 @@
 {# Logs are loaded only on click, in a separate tab #}
 <p class="log-links">
   Logs (new tab):
-  {% for n in ["100", "500", "1000", "all"] %}
+  {% for n in log_line_choices %}
   <a class="chip" href="/containers/{{ c.id | urlencode }}/logs?lines={{ n }}" target="_blank" rel="noopener">{{ "All" if n == "all" else n ~ " lines" }}</a>
   {% endfor %}
 </p>

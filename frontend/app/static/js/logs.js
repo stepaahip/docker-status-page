@@ -1,10 +1,11 @@
 // Container logs page: loads logs only when the user picks a size.
-// The dashboard asks the collector for the logs and polls until they are ready.
+// POST creates a request for the collector (via the shared trigger directory),
+// then GET /logs/<request id> is polled until the text is ready.
 (function () {
   "use strict";
 
-  var POLL_MS = 500;
-  var TIMEOUT_MS = 60000;
+  var POLL_MS = 500;       // how often to ask whether the logs are ready
+  var TIMEOUT_MS = 60000;  // give up if the collector does not answer
 
   var root = document.getElementById("logs");
   if (!root) return;
@@ -39,7 +40,7 @@
     while (Date.now() - started < TIMEOUT_MS) {
       await sleep(POLL_MS);
       var response = await fetch("/logs/" + requestId, { cache: "no-store" });
-      if (response.status === 202) continue;
+      if (response.status === 202) continue;  // still pending
       if (response.ok) {
         return { text: await response.text(), truncated: response.headers.get("X-Logs-Truncated") === "1" };
       }

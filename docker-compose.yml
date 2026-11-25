@@ -2,12 +2,25 @@
 # Setup: echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
 # Run:   docker compose up -d --build   ->  http://127.0.0.1:8000
 
+# Log rotation for both services. Without it Docker's json-file driver keeps
+# container logs forever in /var/lib/docker/containers/. Here each container
+# keeps at most 3 files x 10 MB; the oldest file is deleted when a new one starts.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   collector:
     container_name: docker-status-collector
     build: ./collector
     image: docker-status-page-collector:local
     restart: unless-stopped
+    logging: *logging
+    # On `docker stop` the collector finishes the current pass before exiting;
+    # a pass can take longer than Docker's default 10 s on a busy host
+    stop_grace_period: 30s
     environment:
       COLLECTOR_INTERVAL_SECONDS: ${COLLECTOR_INTERVAL_SECONDS:-30}
       COLLECTOR_MAX_WORKERS: ${COLLECTOR_MAX_WORKERS:-8}
@@ -40,6 +53,7 @@ services:
     build: ./frontend
     image: docker-status-page-frontend:local
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - collector
     environment:

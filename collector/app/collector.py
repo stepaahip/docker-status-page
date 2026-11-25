@@ -1,3 +1,12 @@
+"""
+Container metadata and CPU/memory stats from the Docker API.
+
+`build_container_snapshot()` turns one container into a ContainerSnapshot;
+`collect_snapshots()` does that for all containers in parallel.
+The helpers below read Docker's JSON defensively: keys can be missing
+(stopped containers, older Docker versions), and missing data becomes None.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -18,8 +27,8 @@ DOCKER_ZERO_TIME_PREFIX = "0001-01-01T00:00:00"
 
 def _safe_get(d: Dict[str, Any], *path: str) -> Any:
     """
-    Safe nested dict getter.
-    Example: _safe_get(attrs, "State", "Status")
+    Read a nested key without KeyError: None if any level is missing.
+    Example: _safe_get(attrs, "State", "Status") == attrs["State"]["Status"]
     """
     cur: Any = d
     for key in path:
@@ -31,15 +40,17 @@ def _safe_get(d: Dict[str, Any], *path: str) -> Any:
 
 def _extract_networks(attrs: Dict[str, Any]) -> List[str]:
     """
-    Try to extract network names. Primary source is NetworkSettings.Networks.
-    If it is empty, fallback to HostConfig.NetworkMode (common for compose).
+    Network names. Primary source is NetworkSettings.Networks; if it is
+    empty, fall back to HostConfig.NetworkMode.
     """
     networks = _safe_get(attrs, "NetworkSettings", "Networks")
     if isinstance(networks, dict) and networks:
         return list(networks.keys())
 
-    # Fallback: sometimes Docker doesn't populate Networks dict (or SDK returns it empty)
-    # Common values: "bridge", "host", "none", "<project>_default".
+    # Fallback: the Networks map can be empty, e.g. with `container:<id>`
+    # network mode (the container shares another container's network).
+    # NetworkMode then holds values like "host", "none", "container:<id>".
+    # "default" is skipped: it is not a real network name.
     mode = _safe_get(attrs, "HostConfig", "NetworkMode")
     if isinstance(mode, str) and mode and mode != "default":
         return [mode]
@@ -115,7 +126,13 @@ def _compose_info(labels: Dict[str, str]) -> tuple[bool, Optional[str], Optional
 
 
 def build_container_snapshot(container: Container) -> ContainerSnapshot:
-    # Ensure attrs are up-to-date (important for fields like networks)
+    """
+    Inspect one container and, if it is running, read its CPU/memory stats.
+    Raises docker.errors.NotFound if the container was removed meanwhile.
+    Disk usage is added later by apply_sizes().
+    """
+    # Re-inspect: the container list was taken a moment ago (and may be
+    # several seconds old by the time this worker runs), so get fresh attrs
     container.reload()
     attrs = container.attrs
     cpu_percent = None
@@ -166,7 +183,13 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
 
 def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
     """
-    Calculate CPU % roughly the same way as docker CLI.
+    CPU % calculated the same way as `docker stats`.
+
+    The stats response holds two readings: `cpu_stats` (now) and
+    `precpu_stats` (about 1 s earlier). CPU % = the container's share of
+    the host CPU time between them, times the number of CPUs. So 100% means
+    one full core, and a multi-threaded container can go above 100%.
+    Returns None (not 0) when a reading is missing, e.g. right after start.
     """
     cpu_stats = stats.get("cpu_stats") or {}
     precpu_stats = stats.get("precpu_stats") or {}
@@ -186,16 +209,21 @@ def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
 
     online_cpus = cpu_stats.get("online_cpus")
     if not isinstance(online_cpus, int) or online_cpus <= 0:
-        # fallback for older engines
+        # Older Docker versions have no online_cpus: count the per-CPU entries
         per_cpu = (cpu_stats.get("cpu_usage") or {}).get("percpu_usage") or []
         online_cpus = len(per_cpu) if isinstance(per_cpu, list) else 1
+    if online_cpus <= 0:
+        return None  # CPU count unknown (cgroup v2 has no per-CPU list): unknown, not 0%
 
     return (cpu_delta / system_delta) * online_cpus * 100.0
 
 
 def _extract_memory(stats: Dict[str, Any]) -> tuple[Optional[int], Optional[int], Optional[float]]:
     """
-    Return (usage_bytes, limit_bytes, percent).
+    Return (usage_bytes, limit_bytes, percent), or three Nones if unknown.
+    Uses the raw `memory_stats.usage`, which includes page cache, so it can
+    be higher than the figure `docker stats` shows. The limit is the host's
+    memory when the container has no memory limit.
     """
     mem_stats = stats.get("memory_stats") or {}
     usage = mem_stats.get("usage")
@@ -210,7 +238,9 @@ def _extract_memory(stats: Dict[str, Any]) -> tuple[Optional[int], Optional[int]
 
 def _get_container_stats(container: Container) -> Dict[str, Any]:
     """
-    Fetch a single stats snapshot (non-streaming).
+    Fetch one stats response instead of a live stream. Docker waits for a
+    second reading before answering (so `precpu_stats` is filled in for the
+    CPU calculation); this is why the call takes 1-2 s per container.
     """
     return container.stats(stream=False)
 
@@ -265,7 +295,8 @@ def fetch_container_sizes(client: Any) -> SizeMap:
     """
     Disk usage of all containers in ONE API call (container list with
     size=True). Docker computes it by scanning layers, so on hosts with many
-    large containers it can take seconds; it can be disabled in config.
+    large containers it can take seconds; disable it with
+    COLLECTOR_COLLECT_SIZE=false.
     Returns an empty map on error: sizes are optional.
     """
     try:

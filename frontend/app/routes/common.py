@@ -21,6 +21,7 @@ Container = Dict[str, Any]
 
 
 def load_containers() -> Optional[List[Container]]:
+    """All container rows, or None if the collector has not written any data yet."""
     return fetch_containers(config.get_db_path())
 
 
@@ -166,14 +167,15 @@ def _search_text(c: Container) -> str:
 def matches_query(c: Container, query: str) -> bool:
     """
     Case-insensitive search. Several words = all must match somewhere
-    (name, image, ID, status, compose project/service, networks, labels,
-    ports, mounts). Example: "nginx prod" finds nginx containers with "prod"
+    (name, image, ID, status, health, compose project/service, networks,
+    labels, ports, mounts). Example: "nginx prod" finds nginx containers with "prod"
     in any field.
     """
     return words_match(_search_text(c), query)
 
 
 def filter_by_state(containers: List[Container], state: str) -> List[Container]:
+    """Quick filter. "stopped" means every status except running (exited, paused, created, ...)."""
     if state == "running":
         return [c for c in containers if c["status"] == "running"]
     if state == "stopped":
@@ -199,7 +201,7 @@ def _sort_value(c: Container, key: str) -> Any:
     if key == "disk":
         return c.get("size_rw_bytes")
     if key == "started":
-        return c.get("started_at") or None  # ISO strings sort chronologically
+        return c.get("started_at") or None  # Docker's UTC ISO strings sort chronologically as text
     raise ValueError(key)
 
 

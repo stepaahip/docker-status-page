@@ -48,7 +48,11 @@ def repository_from_digest(digests: List[str]) -> Optional[str]:
 
 
 def _build_key(image: Image) -> Optional[Tuple[Any, ...]]:
-    """What a rebuild of the same Dockerfile usually keeps: command, workdir, platform."""
+    """
+    What a rebuild of the same Dockerfile usually keeps: command, workdir,
+    platform. Images with the same key are probably builds of one project.
+    None if the image has no command (nothing reliable to compare).
+    """
     if not image.get("command"):
         return None
     return (image["command"], image.get("working_dir"), image.get("architecture"), image.get("os"))
@@ -130,7 +134,10 @@ def image_counts(images: List[Image]) -> Dict[str, int]:
 
 
 def matches_image(image: Image, query: str) -> bool:
-    """Search in tags, digests, ID, platform, labels and container names."""
+    """
+    Search in ID, tags, digests, "likely an older build of" tags, platform,
+    command, labels and container names.
+    """
     parts = [image["id"], *image["tags"], *image["digests"], *image["similar_to"],
              image.get("architecture") or "", image.get("os") or "", image.get("command") or ""]
     for key, value in image["labels"].items():
@@ -159,6 +166,7 @@ def sort_images(images: List[Image], key: str, descending: bool) -> List[Image]:
 
 
 def total_size(images: List[Image]) -> int:
+    """Sum of image sizes; layers shared between images are counted for each image."""
     return sum(i.get("size_bytes") or 0 for i in images)
 
 
@@ -239,7 +247,10 @@ def matches_volume(volume: Volume, query: str) -> bool:
 
 
 def sort_volumes(volumes: List[Volume], key: str, descending: bool) -> List[Volume]:
-    """Sort by a column; named volumes before anonymous ones by name; None last."""
+    """
+    Sort by a column; unknown values (None, e.g. not measured) always go last.
+    Sorting by name puts named volumes before anonymous ones.
+    """
     def value(v: Volume) -> Any:
         if key == "size":
             return v.get("size_bytes")
@@ -263,6 +274,6 @@ def total_volume_size(volumes: List[Volume]) -> Optional[int]:
 
 
 def sizes_measured_at(volumes: List[Volume]) -> Optional[str]:
-    """Time of the latest `docker system df` measurement."""
+    """Time of the latest `docker system df` measurement; None if never measured."""
     times = [v["size_measured_at"] for v in volumes if v.get("size_measured_at")]
     return max(times) if times else None

@@ -28,7 +28,7 @@ def test_humanize_age():
     assert humanize_age("2026-11-23T11:55:00Z", NOW) == "5m ago"
     assert humanize_age("2026-11-23T09:30:00Z", NOW) == "2h 30m ago"
     assert humanize_age("2026-11-20T10:00:00Z", NOW) == "3d 2h ago"
-    assert humanize_age("2026-08-25T12:00:00Z", NOW) == "3 mo ago"
+    assert humanize_age("2026-08-25T12:00:00Z", NOW) == "3mo ago"
     assert humanize_age("2025-11-23T12:00:00Z", NOW) == "1y ago"
     assert humanize_age("2022-09-01T12:00:00Z", NOW) == "4y 2mo ago"
     assert humanize_age(None, NOW) == "—"

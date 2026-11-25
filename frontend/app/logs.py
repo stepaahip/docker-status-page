@@ -3,7 +3,8 @@ Container logs on demand: requests to the collector and their results.
 
 Protocol (shared with collector/app/logs.py), files in `<trigger dir>/logs/`:
 - dashboard writes `<id>.request`  JSON {"container_id": "...", "lines": 100 | "all"};
-- collector writes `<id>.log` (text) and then `<id>.json` (status, truncated flag);
+- collector writes `<id>.log` (text, only on success) and then `<id>.json`
+  (status, truncated flag), and deletes the request;
 - dashboard serves the text once and deletes both files.
 
 `<id>` is a random 128-bit token, so one browser tab cannot guess another
@@ -35,7 +36,10 @@ REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 @dataclass(frozen=True)
 class LogResult:
-    state: str                      # "pending", "ok", "error" or "unknown"
+    # "pending": the collector has not answered yet; "ok": log_path is ready;
+    # "error": see message; "unknown": no such request (invalid, expired or
+    # already served)
+    state: str
     log_path: Optional[Path] = None
     truncated: bool = False
     message: str = ""
@@ -53,6 +57,7 @@ def parse_lines(raw: str) -> Optional[Union[int, str]]:
 
 
 def pending_count(directory: Path, now: Optional[float] = None) -> int:
+    """Requests the collector has not picked up yet (stale ones are not counted)."""
     now = time.time() if now is None else now
     count = 0
     for path in directory.glob("*.request"):
@@ -101,7 +106,10 @@ def get_result(trigger_dir: Path, request_id: str) -> LogResult:
 
 
 def delete_result(trigger_dir: Path, request_id: str) -> None:
-    """Logs are shown once; a new request reads them fresh from Docker."""
+    """
+    Delete a served result. Logs are shown once; a new request reads them
+    fresh from Docker.
+    """
     if not REQUEST_ID_RE.match(request_id):
         return
     directory = logs_dir(trigger_dir)

@@ -36,6 +36,7 @@ STOPPED_STATES = {"exited", "dead"}
 
 
 def exit_code_meaning(code: Optional[int]) -> str:
+    """Short explanation of an exit code. Codes above 128 mean "killed by signal (code - 128)"."""
     if code is None:
         return "—"
     if code in EXIT_CODE_MEANINGS:
