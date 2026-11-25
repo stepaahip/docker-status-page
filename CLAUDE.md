@@ -57,11 +57,12 @@ cd collector && python3 -m pytest tests/
 - Never mount `/var/run/docker.sock` into the frontend. `:ro` does not make the
   Docker API read-only — do not describe it as a safeguard.
 - No `privileged: true`, no unnecessary capabilities, run as non-root where possible.
-- Treat labels, env-derived metadata and mount paths as potentially sensitive:
-  never log them. Owner decision: labels and bind-mount host paths ARE rendered in
-  full on the detail and labels pages (localhost-only dashboard, no auth yet); the
-  main table does not show labels. Compose project directory and compose file paths are
-  shown in full too (owner decision). Revisit before exposing the dashboard.
+- Owner decision (localhost-only dev tool, no auth yet): labels, bind-mount host paths,
+  Compose project directory and compose file paths are rendered in full on the detail,
+  labels and Compose pages (the main table does not show labels). They may also appear
+  in logs, e.g. label filters and search queries in the uvicorn access log; no need to
+  hide them. Container log contents are still never stored or logged (see above).
+  Revisit all of this before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
 
 ## Data accuracy notes
