@@ -2,6 +2,8 @@
 
 # Docker Status Page
 
+[![CI](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml/badge.svg)](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml)
+
 A lightweight, self-hosted Docker container monitoring dashboard built with Python, SQLite, FastAPI, and Jinja2.
 
 > **Project status:** Work in progress. The collector runs as a service, gathers container metadata and CPU/memory metrics in parallel, and stores the latest snapshot per container in SQLite. A read-only dashboard shows containers, Compose projects, networks, labels, images, volumes and container logs, and exports Prometheus metrics. The whole stack runs with Docker Compose.
@@ -121,7 +123,7 @@ The initial SQLite experiment used `alpine/sqlite:3.49.2` as a CLI utility conta
 | Templates | Jinja2 | Server-rendered HTML without a JavaScript framework |
 | Styling | HTML + CSS | Minimal, readable table-oriented UI |
 | Deployment | Docker Compose | Reproducible local deployment with bind mounts and service configuration |
-| Quality (planned) | Tests, ruff, GitHub Actions, Trivy, SonarQube | Code quality, security checks and releases |
+| Quality | pytest, ruff, GitHub Actions (planned: Trivy, SonarQube) | Code quality, security checks and releases |
 
 ## Repository layout
 
@@ -132,10 +134,12 @@ docker-status-page/
 ├── README.md
 ├── CLAUDE.md                   # Working rules for AI-assisted development
 ├── LICENSE
+├── .github/workflows/ci.yml   # CI: lint, tests, coverage, image build
 ├── collector/                  # Only writer; the only service with Docker access
 │   ├── Dockerfile
 │   ├── requirements.txt        # Runtime dependencies (installed in the image)
-│   ├── requirements-dev.txt    # + test dependencies (local development only)
+│   ├── requirements-dev.txt    # + test and lint tools (local development and CI only)
+│   ├── pyproject.toml          # Tool settings: ruff, pytest, coverage
 │   ├── app/
 │   │   ├── main.py             # Entry point: collection loop, signals, threads
 │   │   ├── config.py           # Settings from environment variables
@@ -264,7 +268,7 @@ Disk usage comes from one Docker API call per pass (`GET /containers/json?size=t
 ### Prerequisites
 
 - Linux host with a working Docker Engine.
-- Python 3.10 or newer.
+- Python 3.11 or newer.
 - Access to the Docker socket.
 - Docker Compose plugin for Compose-based testing and later deployment.
 
@@ -307,10 +311,17 @@ Invalid numeric values stop the collector at startup with a clear error.
 ### Run the tests
 
 ```bash
-cd collector
+cd collector                   # the same commands work in frontend/
 pip install -r requirements-dev.txt
-python3 -m pytest tests/
+python3 -m pytest              # tests
+python3 -m pytest --cov        # tests + coverage report (lines not covered by tests)
+ruff check .                   # lint: likely bugs, unused imports, import order
+ruff format .                  # format the code (ruff format --check . only reports)
 ```
+
+Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's `pyproject.toml`, so editors, CI and the commands above use the same rules.
+
+**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: ruff lint and format check, tests with coverage for both services on Python 3.11 (lowest supported) and 3.14 (used in the images), and a build of both Docker images. The coverage table is shown in the run summary.
 
 Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, images and volumes inventory, log requests, manual refresh, the health check, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine. `requirements-dev.txt` includes `requirements.txt`, so one install is enough.
 
@@ -405,7 +416,7 @@ Dashboard behavior:
 - Unavailable CPU/memory values are shown as `—`, not `0%`.
 - Shows "No data yet" if the collector has not created the database.
 
-Tests: `pip install -r requirements-dev.txt && python3 -m pytest tests/` (`requirements-dev.txt` includes the runtime dependencies).
+Tests and lint: see [Run the tests](#run-the-tests).
 
 #### Container logs
 
@@ -550,8 +561,8 @@ For stronger isolation in a future version, evaluate a tightly restricted Docker
 Each step is discussed before it starts. The first public release is `v1.0.0`.
 
 **6.1 Code quality and CI**
-- [ ] `pyproject.toml` per service as the single place for tool settings (ruff, pytest, coverage).
-- [ ] Python linting and formatting with ruff.
+- [x] `pyproject.toml` per service as the single place for tool settings (ruff, pytest, coverage).
+- [x] Python linting and formatting with ruff.
 - [ ] GitHub Actions CI: tests and lint on every push and pull request; test coverage report.
 
 **6.2 Dependency pinning**

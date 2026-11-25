@@ -104,7 +104,7 @@ def _inspect_details(client: Any, image_id: str) -> ImageDetails:
     return (
         attrs.get("Architecture"),
         attrs.get("Os"),
-        shlex.join(command),              # "" if the image has no command
+        shlex.join(command),  # "" if the image has no command
         config.get("WorkingDir") or "",
     )
 
@@ -124,18 +124,20 @@ def collect_images(client: Any, known: KnownDetails) -> List[ImageSnapshot]:
             continue
         details = known.get(image_id) or _inspect_details(client, image_id)
         architecture, os_name, command, working_dir = details
-        images.append(ImageSnapshot(
-            id=image_id,
-            tags=sorted(t for t in row.get("RepoTags") or [] if t != NONE_TAG),
-            digests=sorted(d for d in row.get("RepoDigests") or [] if d != NONE_DIGEST),
-            created_at=_unix_to_iso(row.get("Created")),
-            size_bytes=_positive_int(row.get("Size")),
-            labels=row.get("Labels") or {},
-            architecture=architecture,
-            os=os_name,
-            command=command,
-            working_dir=working_dir,
-        ))
+        images.append(
+            ImageSnapshot(
+                id=image_id,
+                tags=sorted(t for t in row.get("RepoTags") or [] if t != NONE_TAG),
+                digests=sorted(d for d in row.get("RepoDigests") or [] if d != NONE_DIGEST),
+                created_at=_unix_to_iso(row.get("Created")),
+                size_bytes=_positive_int(row.get("Size")),
+                labels=row.get("Labels") or {},
+                architecture=architecture,
+                os=os_name,
+                command=command,
+                working_dir=working_dir,
+            )
+        )
     return images
 
 
@@ -151,18 +153,19 @@ def collect_volumes(client: Any) -> List[VolumeSnapshot]:
         if not name:
             continue
         labels = row.get("Labels") or {}
-        volumes.append(VolumeSnapshot(
-            name=name,
-            driver=row.get("Driver"),
-            scope=row.get("Scope"),
-            created_at=row.get("CreatedAt") or None,
-            labels=labels,
-            options=mask_options(row.get("Options")),
-            anonymous=ANONYMOUS_LABEL in labels or bool(ANONYMOUS_NAME_RE.match(name)),
-            compose_project=labels.get(COMPOSE_PROJECT_LABEL),
-        ))
+        volumes.append(
+            VolumeSnapshot(
+                name=name,
+                driver=row.get("Driver"),
+                scope=row.get("Scope"),
+                created_at=row.get("CreatedAt") or None,
+                labels=labels,
+                options=mask_options(row.get("Options")),
+                anonymous=ANONYMOUS_LABEL in labels or bool(ANONYMOUS_NAME_RE.match(name)),
+                compose_project=labels.get(COMPOSE_PROJECT_LABEL),
+            )
+        )
     return volumes
-
 
 
 def fetch_disk_usage(client: Any) -> DiskUsage:

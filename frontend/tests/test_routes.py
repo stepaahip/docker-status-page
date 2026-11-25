@@ -6,10 +6,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.db import _connect_read_only
-from app.main import app
 
 # Same columns as the collector's `containers` table
 SCHEMA = """
@@ -42,27 +40,53 @@ def iso(delta_seconds=0):
 
 def add_row(db_path, **overrides):
     row = {
-        "id": "abc", "name": "web", "image": "nginx:1.27", "status": "running",
-        "created_at": iso(7200), "started_at": iso(3600),
+        "id": "abc",
+        "name": "web",
+        "image": "nginx:1.27",
+        "status": "running",
+        "created_at": iso(7200),
+        "started_at": iso(3600),
         "labels": json.dumps({"SECRET_TOKEN": "s3cr3t-value"}),
         "networks": json.dumps(["shop_default"]),
-        "is_compose": 1, "compose_project": "shop", "compose_service": "web",
-        "cpu_percent": 12.345, "mem_usage_bytes": 50 * 1024 * 1024,
-        "mem_limit_bytes": 1024 * 1024 * 1024, "mem_percent": 4.88,
+        "is_compose": 1,
+        "compose_project": "shop",
+        "compose_service": "web",
+        "cpu_percent": 12.345,
+        "mem_usage_bytes": 50 * 1024 * 1024,
+        "mem_limit_bytes": 1024 * 1024 * 1024,
+        "mem_percent": 4.88,
         "last_seen_at": iso(5),
-        "mounts": json.dumps([
-            {"type": "bind", "name": None, "source": "/srv/shop/nginx.conf",
-             "destination": "/etc/nginx/nginx.conf", "read_only": True},
-            {"type": "volume", "name": "shop_static", "source": None,
-             "destination": "/usr/share/nginx/html", "read_only": False},
-        ]),
-        "size_rw_bytes": 2048, "size_root_fs_bytes": 200 * 1024 * 1024,
-        "health": "healthy", "exit_code": 0, "finished_at": None,
-        "restart_count": 0, "oom_killed": 0,
-        "ports": json.dumps([
-            {"container_port": 80, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 8080},
-            {"container_port": 80, "protocol": "tcp", "host_ip": "::", "host_port": 8080},
-        ]),
+        "mounts": json.dumps(
+            [
+                {
+                    "type": "bind",
+                    "name": None,
+                    "source": "/srv/shop/nginx.conf",
+                    "destination": "/etc/nginx/nginx.conf",
+                    "read_only": True,
+                },
+                {
+                    "type": "volume",
+                    "name": "shop_static",
+                    "source": None,
+                    "destination": "/usr/share/nginx/html",
+                    "read_only": False,
+                },
+            ]
+        ),
+        "size_rw_bytes": 2048,
+        "size_root_fs_bytes": 200 * 1024 * 1024,
+        "health": "healthy",
+        "exit_code": 0,
+        "finished_at": None,
+        "restart_count": 0,
+        "oom_killed": 0,
+        "ports": json.dumps(
+            [
+                {"container_port": 80, "protocol": "tcp", "host_ip": "0.0.0.0", "host_port": 8080},
+                {"container_port": 80, "protocol": "tcp", "host_ip": "::", "host_port": 8080},
+            ]
+        ),
         "image_id": "sha256:" + "1" * 64,
     }
     row.update(overrides)
@@ -71,18 +95,6 @@ def add_row(db_path, **overrides):
         cols = ", ".join(row)
         params = ", ".join(f":{k}" for k in row)
         conn.execute(f"INSERT INTO containers ({cols}) VALUES ({params})", row)
-
-
-@pytest.fixture
-def db_path(tmp_path, monkeypatch):
-    path = tmp_path / "docker_status.db"
-    monkeypatch.setenv("DASHBOARD_DB_PATH", str(path))
-    return path
-
-
-@pytest.fixture
-def client():
-    return TestClient(app)
 
 
 def test_no_database_shows_notice(db_path, client):
@@ -98,9 +110,19 @@ def test_database_without_table_shows_notice(db_path, client):
 
 def test_fresh_data_renders_table(db_path, client):
     add_row(db_path)
-    add_row(db_path, id="def", name="worker", status="exited",
-            cpu_percent=None, mem_usage_bytes=None, mem_limit_bytes=None, mem_percent=None,
-            is_compose=0, compose_project=None, compose_service=None)
+    add_row(
+        db_path,
+        id="def",
+        name="worker",
+        status="exited",
+        cpu_percent=None,
+        mem_usage_bytes=None,
+        mem_limit_bytes=None,
+        mem_percent=None,
+        is_compose=0,
+        compose_project=None,
+        compose_service=None,
+    )
 
     html = client.get("/").text
 
@@ -139,8 +161,8 @@ def test_container_detail_page(db_path, client):
 
     assert response.status_code == 200
     assert "nginx:1.27" in html
-    assert "/srv/shop/nginx.conf" in html           # bind mount host path
-    assert "shop_static" in html                    # volume name
+    assert "/srv/shop/nginx.conf" in html  # bind mount host path
+    assert "shop_static" in html  # volume name
     assert "read-only" in html
     assert "2.0 KiB" in html and "200.0 MiB" in html
     # Labels are shown in full on the detail page (owner's decision)
@@ -260,8 +282,8 @@ def test_healthz(client):
 def test_ports_and_health_in_table(db_path, client):
     add_row(db_path)
     html = client.get("/").text
-    assert 'href="http://testserver:8080"' in html   # link uses the dashboard host
-    assert html.count("8080 → 80/tcp") == 1          # IPv4/IPv6 duplicate collapsed
+    assert 'href="http://testserver:8080"' in html  # link uses the dashboard host
+    assert html.count("8080 → 80/tcp") == 1  # IPv4/IPv6 duplicate collapsed
     assert "health-healthy" in html
 
 
@@ -302,13 +324,35 @@ def names_in_order(html):
 
 
 def three_containers(db_path):
-    add_row(db_path, id="a", name="api", image="shop/api:1.0", cpu_percent=50.0,
-            labels=json.dumps({"env": "prod"}), networks=json.dumps(["back"]))
-    add_row(db_path, id="b", name="db", image="postgres:16", cpu_percent=5.0,
-            labels=json.dumps({"env": "prod"}), networks=json.dumps(["back"]))
-    add_row(db_path, id="c", name="worker", image="shop/worker:1.0", status="exited",
-            exit_code=1, cpu_percent=None, labels=json.dumps({"env": "dev"}),
-            networks=json.dumps(["front"]))
+    add_row(
+        db_path,
+        id="a",
+        name="api",
+        image="shop/api:1.0",
+        cpu_percent=50.0,
+        labels=json.dumps({"env": "prod"}),
+        networks=json.dumps(["back"]),
+    )
+    add_row(
+        db_path,
+        id="b",
+        name="db",
+        image="postgres:16",
+        cpu_percent=5.0,
+        labels=json.dumps({"env": "prod"}),
+        networks=json.dumps(["back"]),
+    )
+    add_row(
+        db_path,
+        id="c",
+        name="worker",
+        image="shop/worker:1.0",
+        status="exited",
+        exit_code=1,
+        cpu_percent=None,
+        labels=json.dumps({"env": "dev"}),
+        networks=json.dumps(["front"]),
+    )
 
 
 def test_search_by_name_image_label_network(db_path, client):
@@ -325,7 +369,7 @@ def test_quick_state_filters_and_counts(db_path, client):
     three_containers(db_path)
     html = client.get("/", params={"state": "stopped"}).text
     assert names_in_order(html) == ["worker"]
-    assert "Running <span class=\"muted\">2</span>" in html
+    assert 'Running <span class="muted">2</span>' in html
     assert names_in_order(client.get("/", params={"state": "problems"}).text) == ["worker"]
     # unknown value falls back to "all"
     assert len(names_in_order(client.get("/", params={"state": "bogus"}).text)) == 3
@@ -340,8 +384,16 @@ def test_sorting(db_path, client):
     three_containers(db_path)
     # CPU defaults to descending; stopped container (no CPU) goes last
     assert names_in_order(client.get("/", params={"sort": "cpu"}).text) == ["api", "db", "worker"]
-    assert names_in_order(client.get("/", params={"sort": "cpu", "order": "asc"}).text) == ["db", "api", "worker"]
-    assert names_in_order(client.get("/", params={"sort": "name", "order": "desc"}).text) == ["worker", "db", "api"]
+    assert names_in_order(client.get("/", params={"sort": "cpu", "order": "asc"}).text) == [
+        "db",
+        "api",
+        "worker",
+    ]
+    assert names_in_order(client.get("/", params={"sort": "name", "order": "desc"}).text) == [
+        "worker",
+        "db",
+        "api",
+    ]
 
 
 def test_sort_links_keep_other_filters(db_path, client):
@@ -372,7 +424,7 @@ def test_labels_search(db_path, client):
 
     html = client.get("/labels", params={"q": "env=prod"}).text
     assert "/?label=env%3Dprod" in html
-    assert "/?label=env%3Ddev" not in html   # non-matching values are hidden
+    assert "/?label=env%3Ddev" not in html  # non-matching values are hidden
     assert "/?label=tier" not in html
 
     by_key = client.get("/labels", params={"q": "tier"}).text
@@ -390,6 +442,6 @@ def test_search_clear_link(db_path, client):
     add_row(db_path)
     assert "search-clear" not in client.get("/").text
     html = client.get("/", params={"q": "web", "state": "running"}).text
-    assert 'class="search-clear" href="/?state=running"' in html   # other filters are kept
+    assert 'class="search-clear" href="/?state=running"' in html  # other filters are kept
     assert 'class="search-clear" href="/networks"' in client.get("/networks", params={"q": "x"}).text
     assert 'class="search-clear" href="/labels"' in client.get("/labels", params={"q": "x"}).text

@@ -4,7 +4,7 @@ import json
 import sqlite3
 
 from app import inventory
-from tests.test_routes import add_row, client, db_path, iso  # noqa: F401 (fixtures)
+from tests.test_routes import add_row, iso
 
 # Same columns as the collector's `volumes` table
 VOLUMES_SCHEMA = """
@@ -22,31 +22,63 @@ def add_volume(db_path, name, anonymous=False, options=None, labels=None, projec
         conn.execute(VOLUMES_SCHEMA)
         conn.execute(
             "INSERT INTO volumes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (name, "local", "local", iso(age), json.dumps(labels or {}), json.dumps(options or {}),
-             int(anonymous), project, iso(5), size, iso(60) if size is not None else None),
+            (
+                name,
+                "local",
+                "local",
+                iso(age),
+                json.dumps(labels or {}),
+                json.dumps(options or {}),
+                int(anonymous),
+                project,
+                iso(5),
+                size,
+                iso(60) if size is not None else None,
+            ),
         )
 
 
 def setup_volumes(db_path):
-    add_row(db_path)                           # container "web" mounts volume "shop_static"
-    add_volume(db_path, "shop_static", project="shop", labels={"com.docker.compose.project": "shop"}, size=2048)
-    add_volume(db_path, "backup_data", options={"type": "cifs", "o": "username=bob,password=***"}, age=60,
-               size=1024)
-    add_volume(db_path, ANON, anonymous=True, age=7200)   # size not measured yet
+    add_row(db_path)  # container "web" mounts volume "shop_static"
+    add_volume(
+        db_path, "shop_static", project="shop", labels={"com.docker.compose.project": "shop"}, size=2048
+    )
+    add_volume(
+        db_path, "backup_data", options={"type": "cifs", "o": "username=bob,password=***"}, age=60, size=1024
+    )
+    add_volume(db_path, ANON, anonymous=True, age=7200)  # size not measured yet
 
 
 # --- helpers ---------------------------------------------------------------
 
+
 def vol(name, anonymous=False, created=None):
-    return {"name": name, "anonymous": anonymous, "labels": {}, "options": {}, "driver": "local",
-            "compose_project": None, "created_at": created}
+    return {
+        "name": name,
+        "anonymous": anonymous,
+        "labels": {},
+        "options": {},
+        "driver": "local",
+        "compose_project": None,
+        "created_at": created,
+    }
 
 
 def test_attach_volume_usage():
     containers = [
-        {"id": "2", "name": "b", "mounts": [{"type": "volume", "name": "data", "destination": "/d", "read_only": True}]},
-        {"id": "1", "name": "a", "mounts": [{"type": "volume", "name": "data", "destination": "/x"},
-                                            {"type": "bind", "source": "/srv", "destination": "/srv"}]},
+        {
+            "id": "2",
+            "name": "b",
+            "mounts": [{"type": "volume", "name": "data", "destination": "/d", "read_only": True}],
+        },
+        {
+            "id": "1",
+            "name": "a",
+            "mounts": [
+                {"type": "volume", "name": "data", "destination": "/x"},
+                {"type": "bind", "source": "/srv", "destination": "/srv"},
+            ],
+        },
     ]
     data, anon = inventory.attach_volume_usage([vol("data"), vol(ANON, anonymous=True)], containers)
     assert [u["container"]["name"] for u in data["mounts"]] == ["a", "b"]
@@ -63,15 +95,19 @@ def test_remove_command_quotes_unusual_names():
 
 
 def test_sort_volumes_by_created_uses_real_time():
-    volumes = inventory.attach_volume_usage([
-        vol("a", created="2026-11-23T10:00:00-04:00"),   # 14:00 UTC
-        vol("b", created="2026-11-23T12:00:00Z"),        # 12:00 UTC
-        vol("c"),
-    ], [])
+    volumes = inventory.attach_volume_usage(
+        [
+            vol("a", created="2026-11-23T10:00:00-04:00"),  # 14:00 UTC
+            vol("b", created="2026-11-23T12:00:00Z"),  # 12:00 UTC
+            vol("c"),
+        ],
+        [],
+    )
     assert [v["name"] for v in inventory.sort_volumes(volumes, "created", True)] == ["a", "b", "c"]
 
 
 # --- pages -----------------------------------------------------------------
+
 
 def test_volumes_page(db_path, client):
     setup_volumes(db_path)
@@ -79,10 +115,10 @@ def test_volumes_page(db_path, client):
     assert "3 volumes · 3.0 KiB" in html and "unused: 2 (1.0 KiB)" in html
     assert "sizes measured 1m 0s ago" in html or "sizes measured 1m ago" in html
     assert 'href="/volumes/shop_static"' in html
-    assert "web:/usr/share/nginx/html" in html                 # who mounts it, and where
+    assert "web:/usr/share/nginx/html" in html  # who mounts it, and where
     assert 'data-copy="docker volume rm backup_data"' in html
-    assert "<code>docker volume rm backup_data</code>" not in html   # per-row: only the button
-    assert "docker volume rm shop_static" not in html          # in use: no command
+    assert "<code>docker volume rm backup_data</code>" not in html  # per-row: only the button
+    assert "docker volume rm shop_static" not in html  # in use: no command
     assert "anonymous" in html and 'aria-current="page">Volumes' in html
     assert "prune" not in html
 
@@ -106,7 +142,7 @@ def test_volume_detail(db_path, client):
     assert "com.docker.compose.project" in html
 
     backup = client.get("/volumes/backup_data").text
-    assert "password=***" in backup                            # masked by the collector
+    assert "password=***" in backup  # masked by the collector
     assert client.get("/volumes/nope").status_code == 404
 
 

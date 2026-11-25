@@ -24,8 +24,8 @@ IMAGES_DESCENDING_BY_DEFAULT = {"size", "created", "containers"}
 
 # Commands the user can copy and run on the host. The dashboard itself never
 # removes anything; it only shows the command text.
-PRUNE_UNUSED_IMAGES = "docker image prune -a"   # every image no container uses
-PRUNE_DANGLING_IMAGES = "docker image prune"    # untagged images only
+PRUNE_UNUSED_IMAGES = "docker image prune -a"  # every image no container uses
+PRUNE_DANGLING_IMAGES = "docker image prune"  # untagged images only
 
 
 def short_id(image_id: str) -> str:
@@ -138,8 +138,15 @@ def matches_image(image: Image, query: str) -> bool:
     Search in ID, tags, digests, "likely an older build of" tags, platform,
     command, labels and container names.
     """
-    parts = [image["id"], *image["tags"], *image["digests"], *image["similar_to"],
-             image.get("architecture") or "", image.get("os") or "", image.get("command") or ""]
+    parts = [
+        image["id"],
+        *image["tags"],
+        *image["digests"],
+        *image["similar_to"],
+        image.get("architecture") or "",
+        image.get("os") or "",
+        image.get("command") or "",
+    ]
     for key, value in image["labels"].items():
         parts += [key, value, f"{key}={value}"]
     parts += [c["name"] for c in image["containers"]]
@@ -148,6 +155,7 @@ def matches_image(image: Image, query: str) -> bool:
 
 def sort_images(images: List[Image], key: str, descending: bool) -> List[Image]:
     """Sort by a column; unknown values (None) always go last."""
+
     def value(i: Image) -> Any:
         if key == "size":
             return i.get("size_bytes")
@@ -168,7 +176,6 @@ def sort_images(images: List[Image], key: str, descending: bool) -> List[Image]:
 def total_size(images: List[Image]) -> int:
     """Sum of image sizes; layers shared between images are counted for each image."""
     return sum(i.get("size_bytes") or 0 for i in images)
-
 
 
 # --- Volumes ---------------------------------------------------------------
@@ -195,24 +202,28 @@ def attach_volume_usage(volumes: List[Volume], containers: List[Container]) -> L
     for c in containers:
         for m in c.get("mounts", []):
             if m.get("type") == "volume" and m.get("name"):
-                usage.setdefault(m["name"], []).append({
-                    "container": c,
-                    "destination": m.get("destination"),
-                    "read_only": bool(m.get("read_only")),
-                })
+                usage.setdefault(m["name"], []).append(
+                    {
+                        "container": c,
+                        "destination": m.get("destination"),
+                        "read_only": bool(m.get("read_only")),
+                    }
+                )
 
     result = []
     for volume in volumes:
         mounts = sorted(usage.get(volume["name"], []), key=lambda u: u["container"]["name"])
         unique = {u["container"]["id"]: u["container"] for u in mounts}
         name = volume["name"]
-        result.append({
-            **volume,
-            "mounts": mounts,
-            "containers": sorted(unique.values(), key=lambda c: c["name"]),
-            "display_name": name[:12] if volume["anonymous"] and len(name) == 64 else name,
-            "remove_command": None if mounts else f"docker volume rm {shlex.quote(name)}",
-        })
+        result.append(
+            {
+                **volume,
+                "mounts": mounts,
+                "containers": sorted(unique.values(), key=lambda c: c["name"]),
+                "display_name": name[:12] if volume["anonymous"] and len(name) == 64 else name,
+                "remove_command": None if mounts else f"docker volume rm {shlex.quote(name)}",
+            }
+        )
     return result
 
 
@@ -251,6 +262,7 @@ def sort_volumes(volumes: List[Volume], key: str, descending: bool) -> List[Volu
     Sort by a column; unknown values (None, e.g. not measured) always go last.
     Sorting by name puts named volumes before anonymous ones.
     """
+
     def value(v: Volume) -> Any:
         if key == "size":
             return v.get("size_bytes")

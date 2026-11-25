@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlencode
 from typing import Optional
+from urllib.parse import urlencode
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -30,7 +30,7 @@ def parse_time(value: Optional[str]) -> Optional[datetime]:
         head, tail = text.split(".", 1)
         # tail = digits + timezone, e.g. "123456789+00:00"
         digits = "".join(ch for ch in tail if ch.isdigit())
-        tz = tail[len(digits):]
+        tz = tail[len(digits) :]
         text = f"{head}.{digits[:6]}{tz}"
     try:
         parsed = datetime.fromisoformat(text)
