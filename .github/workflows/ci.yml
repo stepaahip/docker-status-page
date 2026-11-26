@@ -1,6 +1,6 @@
 # Continuous integration: runs on every push and pull request.
 # For each service: lint (ruff), formatting check, tests with a coverage report.
-# Then both Docker images are built to make sure the Dockerfiles still work.
+# When all of that passes, both Docker images are built to make sure the Dockerfiles still work.
 
 name: CI
 
@@ -20,14 +20,12 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.service }} · Python ${{ matrix.python }}
+    name: ${{ matrix.service }}
     runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false # show results for every combination, not only the first failure
+      fail-fast: false # show results for both services, not only the first failure
       matrix:
         service: [collector, frontend]
-        # Lowest supported version and the one used in the Docker images
-        python: ["3.11", "3.14"]
     defaults:
       run:
         working-directory: ${{ matrix.service }}
@@ -36,7 +34,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.14" # same as the Docker images
           cache: pip
           cache-dependency-path: ${{ matrix.service }}/requirements*.txt
 
@@ -52,12 +50,13 @@ jobs:
 
       - name: Tests with coverage
         run: |
-          echo "### ${{ matrix.service }} · Python ${{ matrix.python }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ${{ matrix.service }}" >> "$GITHUB_STEP_SUMMARY"
           python -m pytest --cov --cov-report=term --cov-report="markdown-append:$GITHUB_STEP_SUMMARY"
 
   docker-build:
     name: Docker images build
     runs-on: ubuntu-24.04
+    needs: test # only after lint and tests passed for both services
     steps:
       - uses: actions/checkout@v7
 

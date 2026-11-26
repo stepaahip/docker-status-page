@@ -4,12 +4,12 @@
 [project]
 name = "docker-status-page-collector"
 description = "Reads the Docker Engine API and writes container, image and volume snapshots to SQLite"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dynamic = ["version"]  # the version comes from the Git tag at release time
 
 [tool.ruff]
 line-length = 110
-target-version = "py311"
+target-version = "py314"
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]

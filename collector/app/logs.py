@@ -74,7 +74,7 @@ def parse_request(path: Path) -> Optional[LogRequest]:
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(data, dict):
         return None
