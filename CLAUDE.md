@@ -29,7 +29,7 @@ ruff check . && ruff format .
 - CI (`.github/workflows/ci.yml`) fails on any ruff lint or formatting problem: run both
   ruff commands before committing. Line length is 110 (`pyproject.toml`).
 
-- Python 3.11+. Run modules from the service directory (`python3 -m app.<module>`).
+- Python 3.14 (same as the Docker images). Run modules from the service directory (`python3 -m app.<module>`).
 - Default DB path: `db/data/docker_status.db`, override with `COLLECTOR_DB_PATH`.
 
 ## Architecture rules
