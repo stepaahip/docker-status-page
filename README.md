@@ -269,7 +269,7 @@ Disk usage comes from one Docker API call per pass (`GET /containers/json?size=t
 ### Prerequisites
 
 - Linux host with a working Docker Engine.
-- Python 3.11 or newer.
+- Python 3.14 (the version used in the Docker images; only needed to run the services without Docker during development).
 - Access to the Docker socket.
 - Docker Compose plugin for Compose-based testing and later deployment.
 
@@ -322,7 +322,7 @@ ruff format .                  # format the code (ruff format --check . only rep
 
 Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's `pyproject.toml`, so editors, CI and the commands above use the same rules.
 
-**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: ruff lint and format check, tests with coverage for both services on Python 3.11 (lowest supported) and 3.14 (used in the images), and a build of both Docker images. The coverage table is shown in the run summary.
+**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: ruff lint and format check, tests with coverage for both services on Python 3.14 (the version used in the images), and, after they pass, a build of both Docker images. The coverage table is shown in the run summary.
 
 Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, images and volumes inventory, log requests, manual refresh, the health check, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine. `requirements-dev.txt` includes `requirements.txt`, so one install is enough.
 
@@ -572,7 +572,9 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [ ] Pin base images by digest.
 
 **6.3 Security scanning**
-- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI.
+- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason.
+- [ ] Weekly scheduled Trivy scan of the published images (new CVEs appear without code changes); it only notifies, it does not block anything.
+- [ ] Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates.
 - [ ] Static code analysis (SonarQube Cloud, free for public repositories).
 - [ ] Document security limitations.
 
@@ -582,10 +584,11 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [ ] `CHANGELOG.md` (Keep a Changelog format).
 
 **6.5 Release workflow**
-- [ ] Release = Git tag `vX.Y.Z` on `main` (no release branches): CI runs tests, publishes both images to GitHub Container Registry (`1.0.0`, `1.0`, `latest`) and creates a GitHub Release from `CHANGELOG.md`.
+- [ ] Release = Git tag `vX.Y.Z` on `main` (no release branches), separate `release.yml` that reuses `ci.yml`: tests → build → Trivy scan → only then publishes both images to GitHub Container Registry (`1.0.0`, `1.0`, `latest`) and creates a GitHub Release from `CHANGELOG.md`.
 - [ ] `docker-compose.yml` uses published images (`image: ghcr.io/...:<version>`); building locally stays possible for development.
 - [ ] Diagram of the branch, tag and release flow in the README.
 - [ ] Publish `v1.0.0` with usage examples.
+- [ ] When the repository becomes public: protect `main` (merge only with green CI); branch protection is not available for private repositories on the free plan.
 
 **6.6 For discussion later**
 - [ ] SBOM (list of everything inside an image) and image signing with cosign (free, keyless via GitHub).
