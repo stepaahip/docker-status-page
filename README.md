@@ -224,6 +224,7 @@ The database schema is created by the collector on start (`db.py`), and new colu
 - [x] Image and volume metrics in `/metrics`, documentation.
 - [x] Docker Compose projects page: projects found by Compose labels, services, state, paths, copyable commands, metrics.
 - [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
+- [x] Code quality: ruff lint and formatting, `pyproject.toml` per service, GitHub Actions CI with tests, coverage and image build.
 
 ### In progress / not yet verified
 
@@ -563,7 +564,7 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 **6.1 Code quality and CI**
 - [x] `pyproject.toml` per service as the single place for tool settings (ruff, pytest, coverage).
 - [x] Python linting and formatting with ruff.
-- [ ] GitHub Actions CI: tests and lint on every push and pull request; test coverage report.
+- [x] GitHub Actions CI: tests and lint on every push and pull request; test coverage report.
 
 **6.2 Dependency pinning**
 - [ ] Lock files with exact versions of all dependencies, including transitive ones.
