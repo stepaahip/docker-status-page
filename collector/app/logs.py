@@ -1,24 +1,26 @@
 """
-Container logs on demand, requested from the dashboard.
+Container logs and `docker inspect` output on demand, requested from the dashboard.
 
 The dashboard has no Docker access, so it asks the collector through files
 in `<trigger dir>/logs/` (same idea as the Refresh button):
 
-1. dashboard writes `<id>.request`  JSON {"container_id": "...", "lines": 100 | "all"}
-2. collector reads the logs and writes `<id>.log` (the text, only on
-   success), then `<id>.json` (the result: ok/error, truncated flag) and
-   deletes the request. The JSON is written last, so its presence means
-   "done".
+1. dashboard writes `<id>.request`, JSON:
+   - logs:    {"container_id": "...", "lines": 100 | "all"}
+   - inspect: {"container_id": "...", "kind": "inspect"}
+2. collector reads the logs (or the inspect data) and writes `<id>.log`
+   (the text, only on success), then `<id>.json` (the result: ok/error,
+   truncated flag) and deletes the request. The JSON is written last, so
+   its presence means "done".
 3. dashboard serves the text once and deletes both files.
 
 `<id>` is a random token chosen by the dashboard. Nothing is stored in the
-database and log contents are never written to the collector's own log:
-they may contain secrets. Results nobody picked up are deleted after
-RESULT_TTL_SECONDS.
+database, and log contents and inspect data are never written to the
+collector's own log: they may contain secrets (inspect includes environment
+variables). Results nobody picked up are deleted after RESULT_TTL_SECONDS.
 
 The request comes from the less trusted side (the web-facing dashboard),
 so every field is validated here: the only thing a request can make the
-collector do is read the logs of one container.
+collector do is read the logs or the inspect data of one container.
 """
 
 from __future__ import annotations
@@ -50,6 +52,8 @@ RESULT_TTL_SECONDS = 300
 REQUEST_TTL_SECONDS = 120
 
 ALLOWED_LINES = {100, 500, 1000}  # or "all"
+# What a request can ask for; requests without "kind" are logs requests
+KINDS = ("logs", "inspect")
 # 32 hex characters = the dashboard's secrets.token_hex(16)
 REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 # Short (12) or full (64) hex container ID: no names, paths or other input
@@ -60,7 +64,8 @@ CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{12,64}$")
 class LogRequest:
     request_id: str
     container_id: str
-    lines: Union[int, str]  # 100 / 500 / 1000 or "all"
+    lines: Union[int, str, None]  # 100 / 500 / 1000 or "all"; None for inspect
+    kind: str = "logs"  # "logs" or "inspect"
 
 
 def logs_dir(trigger_dir: Path) -> Path:
@@ -80,8 +85,13 @@ def parse_request(path: Path) -> Optional[LogRequest]:
         return None
     container_id = data.get("container_id")
     lines = data.get("lines")
+    kind = data.get("kind", "logs")
     if not isinstance(container_id, str) or not CONTAINER_ID_RE.match(container_id):
         return None
+    if kind not in KINDS:
+        return None
+    if kind == "inspect":
+        return LogRequest(request_id, container_id, None, kind)
     # bool is a subclass of int in Python, so exclude it explicitly
     if not (lines == "all" or (type(lines) is int and lines in ALLOWED_LINES)):
         return None
@@ -129,6 +139,12 @@ def read_logs(client: DockerClient, request: LogRequest, max_bytes: int) -> tupl
     return keep_tail(stream, max_bytes)
 
 
+def read_inspect(client: DockerClient, request: LogRequest) -> bytes:
+    """Full `docker inspect` of one container as pretty-printed JSON."""
+    data = client.api.inspect_container(request.container_id)
+    return json.dumps(data, indent=2).encode()
+
+
 def _write_atomic(path: Path, data: bytes) -> None:
     """Write to a temporary name first so readers never see a partial file."""
     tmp = path.with_name(path.name + ".part")
@@ -155,8 +171,12 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
         if request is None:
             logger.warning("Ignoring invalid logs request %s", path.name)
             return
+        what = "inspect data" if request.kind == "inspect" else "logs"
         try:
-            data, truncated = read_logs(client, request, max_bytes)
+            if request.kind == "inspect":
+                data, truncated = read_inspect(client, request), False
+            else:
+                data, truncated = read_logs(client, request, max_bytes)
         except NotFound:
             write_result(
                 directory,
@@ -169,7 +189,7 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
             write_result(
                 directory,
                 request.request_id,
-                {"status": "error", "message": f"Docker could not return logs: {exc.explanation}"},
+                {"status": "error", "message": f"Docker could not return {what}: {exc.explanation}"},
             )
             return
         except Exception:
@@ -184,14 +204,17 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
         write_result(
             directory, request.request_id, {"status": "ok", "truncated": truncated, "bytes": len(data)}, data
         )
-        # Only metadata is logged, never the log contents
-        logger.info(
-            "Served logs: container=%s lines=%s bytes=%d truncated=%s",
-            request.container_id[:12],
-            request.lines,
-            len(data),
-            truncated,
-        )
+        # Only metadata is logged, never the log contents or inspect data
+        if request.kind == "inspect":
+            logger.info("Served inspect: container=%s bytes=%d", request.container_id[:12], len(data))
+        else:
+            logger.info(
+                "Served logs: container=%s lines=%s bytes=%d truncated=%s",
+                request.container_id[:12],
+                request.lines,
+                len(data),
+                truncated,
+            )
     finally:
         path.unlink(missing_ok=True)
 
@@ -213,7 +236,7 @@ def cleanup(directory: Path, now: Optional[float] = None) -> int:
 
 def serve_forever(stop: threading.Event, trigger_dir: Path, max_bytes: int) -> None:
     """
-    Background thread: answer log requests until `stop` is set.
+    Background thread: answer logs and inspect requests until `stop` is set.
     Runs separately from collection passes, so logs open quickly even
     during a long pass. Uses its own Docker client and reconnects after errors.
     """

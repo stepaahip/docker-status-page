@@ -17,13 +17,19 @@
   {{ c.name }} {{ status_badges(c) }}
 </h2>
 
-{# Logs are loaded only on click, in a separate tab #}
-<p class="log-links">
-  Logs (new tab):
-  {% for n in log_line_choices %}
-  <a class="chip" href="/containers/{{ c.id | urlencode }}/logs?lines={{ n }}" target="_blank" rel="noopener">{{ "All" if n == "all" else n ~ " lines" }}</a>
-  {% endfor %}
-</p>
+{# Logs and inspect data are loaded only on click, in a separate tab #}
+<div class="log-links">
+  <p>
+    <span class="log-links-label">Logs (new tab):</span>
+    {% for n in log_line_choices %}
+    <a class="chip" href="/containers/{{ c.id | urlencode }}/logs?lines={{ n }}" target="_blank" rel="noopener">{{ "All" if n == "all" else n ~ " lines" }}</a>
+    {% endfor %}
+  </p>
+  <p>
+    <span class="log-links-label">Container inspect (new tab):</span>
+    <a class="chip" href="/containers/{{ c.id | urlencode }}/inspect" target="_blank" rel="noopener">Full JSON</a>
+  </p>
+</div>
 
 {% set reasons = attention_reasons(c) %}
 {% if reasons %}
