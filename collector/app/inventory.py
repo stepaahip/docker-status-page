@@ -1,8 +1,10 @@
 """
-Host-level objects: images and volumes.
+Host-level objects: images, volumes and networks.
 
-Each list comes from one cheap API call, plus one `docker image inspect`
-for every image not seen before. Volume sizes and real image disk usage
+Images and volumes come from one cheap list call each, plus one
+`docker image inspect` for every image not seen before. Networks need one
+`docker network inspect` each (only it lists the containers' IP addresses);
+a host has few networks, and the call is fast. Volume sizes and real image disk usage
 come from the slower `docker system df` (fetch_disk_usage), which main.py
 runs only every few minutes.
 
@@ -21,7 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from docker.errors import NotFound
 
-from app.models import DiskUsage, ImageSnapshot, VolumeSnapshot
+from app.models import DiskUsage, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,80 @@ def collect_volumes(client: Any) -> List[VolumeSnapshot]:
             )
         )
     return volumes
+
+
+def _network_subnets(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """IPAM configuration plus address usage per subnet (Docker 29+: Status.IPAM)."""
+    usage = ((attrs.get("Status") or {}).get("IPAM") or {}).get("Subnets") or {}
+    subnets = []
+    for config in (attrs.get("IPAM") or {}).get("Config") or []:
+        subnet = config.get("Subnet")
+        if not subnet:
+            continue
+        status = usage.get(subnet) or {}
+        subnets.append(
+            {
+                "subnet": subnet,
+                "gateway": config.get("Gateway") or None,
+                "ip_range": config.get("IPRange") or None,  # pool for dynamic addresses, if limited
+                "ips_in_use": _positive_int(status.get("IPsInUse")),
+                "ips_available": _positive_int(status.get("DynamicIPsAvailable")),
+            }
+        )
+    return subnets
+
+
+def _network_endpoints(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Containers with an endpoint in the network (running ones), sorted by name."""
+    endpoints = []
+    for container_id, info in (attrs.get("Containers") or {}).items():
+        info = info or {}
+        endpoints.append(
+            {
+                "id": container_id,
+                "name": info.get("Name") or "",
+                "ipv4": info.get("IPv4Address") or None,  # with prefix, e.g. "172.18.0.2/16"
+                "ipv6": info.get("IPv6Address") or None,
+                "mac": info.get("MacAddress") or None,
+            }
+        )
+    return sorted(endpoints, key=lambda e: e["name"])
+
+
+def collect_networks(client: Any) -> List[NetworkSnapshot]:
+    """All networks (`docker network ls`), each with `docker network inspect` details."""
+    networks: List[NetworkSnapshot] = []
+    for row in client.api.networks():
+        network_id = row.get("Id")
+        if not network_id:
+            continue
+        try:
+            attrs = client.api.inspect_network(network_id)
+        except NotFound:
+            continue  # removed between the list and the inspect
+        labels = attrs.get("Labels") or {}
+        networks.append(
+            NetworkSnapshot(
+                id=network_id,
+                name=attrs.get("Name") or row.get("Name") or network_id[:12],
+                driver=attrs.get("Driver"),
+                scope=attrs.get("Scope"),
+                created_at=attrs.get("Created") or None,
+                internal=bool(attrs.get("Internal")),
+                attachable=bool(attrs.get("Attachable")),
+                ingress=bool(attrs.get("Ingress")),
+                # EnableIPv4 appeared in Docker 28; older engines always have IPv4
+                enable_ipv4=bool(attrs.get("EnableIPv4", True)),
+                enable_ipv6=bool(attrs.get("EnableIPv6")),
+                ipam_driver=(attrs.get("IPAM") or {}).get("Driver"),
+                subnets=_network_subnets(attrs),
+                options=mask_options(attrs.get("Options")),
+                labels=labels,
+                containers=_network_endpoints(attrs),
+                compose_project=labels.get(COMPOSE_PROJECT_LABEL),
+            )
+        )
+    return networks
 
 
 def fetch_disk_usage(client: Any) -> DiskUsage:

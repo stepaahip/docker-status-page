@@ -98,6 +98,38 @@ class VolumeSnapshot:
 
 
 @dataclass(frozen=True)
+class NetworkSnapshot:
+    """
+    One network on the host, from `docker network inspect`. Only running
+    containers have an endpoint (IP address) in a network; stopped containers
+    are linked to their networks through the container rows.
+    """
+
+    id: str
+    name: str
+    driver: Optional[str]  # bridge, host, null, overlay, macvlan, ...
+    scope: Optional[str]  # local / swarm
+    created_at: Optional[str]
+    internal: bool  # no outside access (no gateway to the host network)
+    attachable: bool
+    ingress: bool
+    enable_ipv4: bool
+    enable_ipv6: bool
+    ipam_driver: Optional[str]
+    # [{"subnet", "gateway", "ip_range", "ips_in_use", "ips_available"}];
+    # the last two come from Docker 29+ (Status.IPAM), None on older engines
+    subnets: List[Dict[str, Any]]
+    options: Dict[str, str]  # driver options; secret-looking values are masked
+    labels: Dict[str, str]
+    # Endpoints of running containers: [{"id", "name", "ipv4", "ipv6", "mac"}]
+    containers: List[Dict[str, Any]]
+    compose_project: Optional[str]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class DiskUsage:
     """Result of `docker system df` (only the parts the dashboard shows)."""
 

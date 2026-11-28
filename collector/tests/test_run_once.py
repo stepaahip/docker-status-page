@@ -45,12 +45,14 @@ class FakeContainer:
 
 
 class FakeApi:
-    """Low-level API part: container sizes, images, volumes."""
+    """Low-level API part: container sizes, images, volumes, networks."""
 
-    def __init__(self, size_rows, image_rows=None, volume_rows=None):
+    def __init__(self, size_rows, image_rows=None, volume_rows=None, networks=None):
         self._size_rows = size_rows
         self._image_rows = image_rows or []
         self._volume_rows = volume_rows or []
+        # network ID -> full `docker network inspect` result
+        self._networks = networks or {}
         self.inspected = []
 
     def containers(self, all=False, size=False):
@@ -66,13 +68,27 @@ class FakeApi:
     def volumes(self):
         return {"Volumes": self._volume_rows, "Warnings": None}
 
+    def networks(self):
+        return [{"Id": nid, "Name": n["Name"]} for nid, n in self._networks.items()]
+
+    def inspect_network(self, network_id):
+        return self._networks[network_id]
+
 
 class FakeClient:
-    def __init__(self, containers=None, list_error=None, size_rows=None, image_rows=None, volume_rows=None):
+    def __init__(
+        self,
+        containers=None,
+        list_error=None,
+        size_rows=None,
+        image_rows=None,
+        volume_rows=None,
+        networks=None,
+    ):
         self._containers = containers or []
         self._list_error = list_error
         self.containers = self  # so client.containers.list() works
-        self.api = FakeApi(size_rows or [], image_rows, volume_rows)
+        self.api = FakeApi(size_rows or [], image_rows, volume_rows, networks)
 
     def list(self, all=False):
         if self._list_error:
@@ -289,3 +305,80 @@ def test_measure_disk_usage_failure_is_not_fatal(conn, caplog):
 
     assert measure_disk_usage(BrokenClient(), conn) is False
     assert "Could not measure disk usage" in caplog.text
+
+
+def network(name, subnets=(), containers=None, **extra):
+    """A `docker network inspect` result like Docker 29 returns it."""
+    return {
+        "Name": name,
+        "Driver": "bridge",
+        "Scope": "local",
+        "Created": "2026-11-27T10:00:00.000000000+02:00",
+        "EnableIPv4": True,
+        "EnableIPv6": False,
+        "IPAM": {"Driver": "default", "Config": [{"Subnet": s, "Gateway": g} for s, g in subnets]},
+        "Internal": False,
+        "Attachable": False,
+        "Ingress": False,
+        "Options": {},
+        "Labels": {},
+        "Containers": containers or {},
+        **extra,
+    }
+
+
+def test_networks_saved_and_removed(conn):
+    nets = {
+        "n1": network(
+            "app_default",
+            subnets=[("172.18.0.0/16", "172.18.0.1")],
+            containers={
+                "c2": {"Name": "web", "IPv4Address": "172.18.0.3/16", "IPv6Address": "", "MacAddress": "aa"},
+                "c1": {"Name": "db", "IPv4Address": "172.18.0.2/16", "IPv6Address": "", "MacAddress": "bb"},
+            },
+            Labels={"com.docker.compose.project": "app"},
+            Status={"IPAM": {"Subnets": {"172.18.0.0/16": {"IPsInUse": 5, "DynamicIPsAvailable": 65531}}}},
+        ),
+        "n2": network("old_net"),
+    }
+    stats = run_once(FakeClient(networks=nets), conn, max_workers=1)
+    assert stats.networks == 2
+
+    saved = {n["name"]: n for n in db.fetch_networks(conn)}
+    app = saved["app_default"]
+    assert app["id"] == "n1"
+    assert app["compose_project"] == "app"
+    assert app["subnets"] == [
+        {
+            "subnet": "172.18.0.0/16",
+            "gateway": "172.18.0.1",
+            "ip_range": None,
+            "ips_in_use": 5,
+            "ips_available": 65531,
+        }
+    ]
+    # Sorted by container name; empty IPv6 is stored as None
+    assert [(c["name"], c["ipv4"], c["ipv6"]) for c in app["containers"]] == [
+        ("db", "172.18.0.2/16", None),
+        ("web", "172.18.0.3/16", None),
+    ]
+    assert app["enable_ipv4"] == 1 and app["enable_ipv6"] == 0
+
+    # Next pass: old_net was removed from Docker
+    run_once(FakeClient(networks={"n1": nets["n1"]}), conn, max_workers=1)
+    assert [n["name"] for n in db.fetch_networks(conn)] == ["app_default"]
+
+
+def test_network_without_status_and_secret_options(conn):
+    nets = {
+        "n1": network(
+            "macvlan_net",
+            subnets=[("10.0.0.0/24", "")],
+            Options={"parent": "eth0", "password": "x"},
+        )
+    }
+    run_once(FakeClient(networks=nets), conn, max_workers=1)
+    net = db.fetch_networks(conn)[0]
+    assert net["subnets"][0]["gateway"] is None
+    assert net["subnets"][0]["ips_in_use"] is None  # older Docker: no Status.IPAM
+    assert net["options"] == {"parent": "eth0", "password": "***"}

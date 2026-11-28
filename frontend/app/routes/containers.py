@@ -7,6 +7,9 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app import config
+from app.db import fetch_networks
+from app.networks import container_addresses
 from app.routes.common import (
     SORT_KEYS,
     STATE_FILTERS,
@@ -94,10 +97,18 @@ def container_detail(request: Request, container_id: str) -> HTMLResponse:
     containers = load_containers()
     container = next((c for c in containers or [] if c["id"] == container_id), None)
 
+    # IP addresses per network (only running containers have them)
+    addresses = container_addresses(fetch_networks(config.get_db_path()), container) if container else {}
+
     return templates.TemplateResponse(
         request,
         "container_detail.html",
-        {**page_context(containers), "container": container, "container_id": container_id},
+        {
+            **page_context(containers),
+            "container": container,
+            "container_id": container_id,
+            "addresses": addresses,
+        },
         # Removed containers disappear from the DB: answer 404, not an error
         status_code=200 if container or containers is None else 404,
     )

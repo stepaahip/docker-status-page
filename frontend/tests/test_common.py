@@ -3,7 +3,6 @@
 from app.routes.common import (
     filter_by_label,
     group_labels,
-    group_networks,
     matches_query,
     parse_label_filter,
     search_labels,
@@ -28,14 +27,6 @@ def test_filter_by_label():
     items = [c("a", {"tier": "front"}), c("b", {"tier": "back"}), c("x")]
     assert [i["name"] for i in filter_by_label(items, ("tier", None))] == ["a", "b"]
     assert [i["name"] for i in filter_by_label(items, ("tier", "back"))] == ["b"]
-
-
-def test_group_networks():
-    items = [c("a", networks=["back", "front"]), c("b", networks=["back"], status="exited")]
-    assert group_networks(items) == [
-        {"name": "back", "total": 2, "running": 1, "containers": ["a", "b"]},
-        {"name": "front", "total": 1, "running": 1, "containers": ["a"]},
-    ]
 
 
 def test_search_labels_recounts_matching_values():

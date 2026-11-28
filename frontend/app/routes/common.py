@@ -72,31 +72,6 @@ def words_match(text: str, query: str) -> bool:
     return all(word in text for word in query.lower().split())
 
 
-def group_networks(containers: List[Container]) -> List[Dict[str, Any]]:
-    """[{"name", "total", "running", "containers": [names]}] sorted by network name."""
-    members: Dict[str, List[str]] = defaultdict(list)
-    running: Counter = Counter()
-    for c in containers:
-        for net in c["networks"]:
-            members[net].append(c["name"])
-            if c["status"] == "running":
-                running[net] += 1
-    return [
-        {
-            "name": n,
-            "total": len(members[n]),
-            "running": running[n],
-            "containers": sorted(members[n]),
-        }
-        for n in sorted(members)
-    ]
-
-
-def search_networks(networks: List[Dict[str, Any]], query: str) -> List[Dict[str, Any]]:
-    """Keep networks whose name or attached container names match the query."""
-    return [n for n in networks if words_match("\n".join([n["name"], *n["containers"]]), query)]
-
-
 def group_labels(containers: List[Container]) -> List[Dict[str, Any]]:
     """[{"key", "total", "values": [(value, count), ...]}] sorted by key."""
     values: Dict[str, Counter] = defaultdict(Counter)
