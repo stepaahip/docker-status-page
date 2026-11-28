@@ -1,0 +1,47 @@
+# Dependabot: once a week, opens pull requests with dependency updates.
+# CI runs on every such pull request; merge it on GitHub when it is green.
+# Minor and patch updates are grouped into one pull request per ecosystem and
+# directory; major updates come as separate pull requests (they may break things).
+
+version: 2
+updates:
+  # Python packages: updates requirements.in and regenerates the lock files (pip-compile)
+  - package-ecosystem: pip
+    directories: ["/collector", "/frontend"]
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-packages:
+        update-types: [minor, patch]
+
+  # Base images in the Dockerfiles (tag and digest)
+  - package-ecosystem: docker
+    directories: ["/collector", "/frontend"]
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # Owner decision: stay on Python 3.14.x for now (only 3.14 patch releases)
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      base-images:
+        update-types: [minor, patch]
+
+  # Images in docker-compose.yml (the optional sqlite tool)
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Actions used in .github/workflows (pinned by commit SHA)
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        update-types: [minor, patch]

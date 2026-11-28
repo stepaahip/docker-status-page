@@ -76,7 +76,7 @@ Open http://127.0.0.1:8000.
 | `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
 | `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
 
-Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, pinned base image `python:3.14.10-slim-trixie`.
+Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, base image `python:3.14.10-slim-trixie` pinned by digest, Python packages installed from lock files with hashes.
 
 - **Log rotation:** each service keeps at most 3 log files of 10 MB (`json-file` driver, `max-size` / `max-file` in `docker-compose.yml`). Without limits, Docker keeps container logs forever in `/var/lib/docker/containers/`. This applies only to these two containers; to limit the logs of **all** containers on the host, set the same options in `/etc/docker/daemon.json` (`{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}`), restart Docker, and recreate the containers (the setting is applied when a container is created).
 - **Graceful stop:** `stop_grace_period: 30s` gives the collector time to finish the current pass on `docker stop`.
@@ -134,11 +134,15 @@ docker-status-page/
 ├── README.md
 ├── CLAUDE.md                   # Working rules for AI-assisted development
 ├── LICENSE
-├── .github/workflows/ci.yml   # CI: lint, tests, coverage, image build
+├── .github/
+│   ├── workflows/ci.yml        # CI: lint, tests, coverage, image build
+│   └── dependabot.yml          # Weekly dependency update pull requests
 ├── collector/                  # Only writer; the only service with Docker access
 │   ├── Dockerfile
-│   ├── requirements.txt        # Runtime dependencies (installed in the image)
-│   ├── requirements-dev.txt    # + test and lint tools (local development and CI only)
+│   ├── requirements.in         # Direct runtime dependencies (edited by hand)
+│   ├── requirements.txt        # Generated lock file with hashes (installed in the image)
+│   ├── requirements-dev.in     # + test, lint and lock tools (edited by hand)
+│   ├── requirements-dev.txt    # Generated lock file (local development and CI)
 │   ├── pyproject.toml          # Tool settings: ruff, pytest, coverage
 │   ├── app/
 │   │   ├── main.py             # Entry point: collection loop, signals, threads
@@ -154,8 +158,8 @@ docker-status-page/
 │   └── tests/                  # pytest, with a fake Docker client (no Docker needed)
 ├── frontend/                   # Read-only dashboard (FastAPI + Jinja2)
 │   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
+│   ├── requirements*.in / requirements*.txt   # same scheme as the collector
+│   ├── pyproject.toml
 │   ├── app/
 │   │   ├── main.py             # FastAPI app and routers
 │   │   ├── config.py           # Settings from environment variables
@@ -324,6 +328,30 @@ ruff format .                  # format the code (ruff format --check . only rep
 Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's `pyproject.toml`, so editors, CI and the commands above use the same rules.
 
 **CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: ruff lint and format check, tests with coverage for both services on Python 3.14 (the version used in the images), and, after they pass, a build of both Docker images. The coverage table is shown in the run summary.
+
+#### Dependencies and lock files
+
+Each service has two kinds of requirements files:
+
+| File | Content | Edited |
+| --- | --- | --- |
+| `requirements.in` | Direct runtime dependencies (`fastapi==…`, `docker==…`) | by hand |
+| `requirements.txt` | **Lock file:** every package, including transitive ones, with an exact version and `sha256` hashes | generated |
+| `requirements-dev.in` | Test, lint and lock tools; includes `requirements.in` | by hand |
+| `requirements-dev.txt` | Lock file for development and CI | generated |
+
+The Docker images run `pip install --require-hashes -r requirements.txt`: the same commit always installs the same packages, and pip refuses any file whose hash does not match (a replaced package on PyPI). To add or change a dependency, edit the `.in` file and regenerate the lock files with [pip-tools](https://pip-tools.readthedocs.io/) (installed by `requirements-dev.txt`):
+
+```bash
+cd collector                   # or frontend
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements-dev.in
+pip install -r requirements-dev.txt
+```
+
+Base images are pinned by tag **and** digest (`python:3.14.10-slim-trixie@sha256:…`): the tag is re-pushed with Debian security fixes, the digest names one exact image. GitHub Actions are pinned by commit SHA with the version in a comment.
+
+**Dependabot** ([`.github/dependabot.yml`](.github/dependabot.yml)) checks every Monday and opens pull requests: Python packages (it edits the `.in` file and regenerates the lock file), base images (tag and digest; Python stays on 3.14.x), the sqlite tool image in Compose, and GitHub Actions. Minor and patch updates are grouped into one pull request per ecosystem; major updates come separately. CI runs on each pull request; merge it on GitHub when it is green, then `git pull`.
 
 Unit tests cover the pure helper functions (CPU/memory calculation, networks, Compose detection, timestamp normalization), configuration parsing, database operations on a temporary SQLite file, images and volumes inventory, log requests, manual refresh, the health check, and full collection passes with a fake Docker client (stopped containers, unavailable stats, Docker failures, removed containers). They do not need a Docker Engine. `requirements-dev.txt` includes `requirements.txt`, so one install is enough.
 
@@ -576,9 +604,9 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [x] GitHub Actions CI: tests and lint on every push and pull request; test coverage report.
 
 **6.2 Dependency pinning**
-- [ ] Lock files with exact versions of all dependencies, including transitive ones.
-- [ ] Dependabot for Python packages, base images and GitHub Actions.
-- [ ] Pin base images by digest.
+- [x] Lock files with exact versions of all dependencies, including transitive ones, with hashes (pip-tools).
+- [ ] Dependabot for Python packages, base images and GitHub Actions (weekly, minor/patch grouped).
+- [x] Pin base images by digest; pin GitHub Actions by commit SHA.
 
 **6.3 Security scanning**
 - [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason.

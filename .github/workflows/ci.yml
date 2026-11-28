@@ -30,9 +30,11 @@ jobs:
       run:
         working-directory: ${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v7
+      # Actions are pinned to a commit SHA (a tag can be moved); the comment is the version,
+      # Dependabot updates both
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14" # same as the Docker images
           cache: pip
@@ -58,7 +60,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: test # only after lint and tests passed for both services
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build collector and frontend images
         # DOCKER_GID is required by docker-compose.yml; any value works for a build
