@@ -18,8 +18,12 @@ idiomatic, well-explained code over clever or heavily abstracted solutions.
 # Collector (runs on the host during development)
 cd collector
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt   # runtime + test dependencies
+pip install -r requirements-dev.txt   # runtime + test dependencies (lock file)
 python3 -m app.main
+
+# After editing requirements.in / requirements-dev.in (same in frontend/)
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements-dev.in
 
 # Tests, lint and format (same in frontend/)
 cd collector && python3 -m pytest --cov
@@ -70,6 +74,8 @@ ruff check . && ruff format .
   they are shown in full on their pages.
   Revisit all of this before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
+  Dependencies go into `requirements*.in`; `requirements*.txt` are generated lock files with
+  hashes, never edited by hand. Base images are pinned by tag + digest, actions by commit SHA.
 
 ## Data accuracy notes
 
