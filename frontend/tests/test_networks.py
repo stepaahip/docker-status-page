@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -43,7 +44,7 @@ def add_network(db_path, name, nid=None, subnets=(), endpoints=(), driver="bridg
         "last_seen_at": "2026-11-27T10:00:00+00:00",
         **extra,
     }
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(NETWORKS_SCHEMA)
         conn.execute(
             "INSERT INTO networks VALUES (:id, :name, :driver, :scope, :created_at, :internal, :attachable, "

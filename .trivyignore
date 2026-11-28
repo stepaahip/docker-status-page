@@ -1,0 +1,9 @@
+# Accepted vulnerabilities: Trivy does not fail CI for the IDs listed here.
+# Every entry needs a reason and an expiry date (exp:YYYY-MM-DD); after that
+# date the finding fails CI again and has to be looked at once more.
+
+# libzstd1 (Debian package in the python:3.14.10-slim-trixie base image).
+# Fixed in Debian 1.5.7+dfsg-1+deb13u1, but the official Python image has not
+# been rebuilt with it yet (checked 2026-11-28). The application does not use
+# zstd. Dependabot proposes the rebuilt base image (new digest) when it appears.
+CVE-2026-124851 exp:2026-12-31

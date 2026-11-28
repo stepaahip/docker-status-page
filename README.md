@@ -123,7 +123,7 @@ The initial SQLite experiment used `alpine/sqlite:3.49.2` as a CLI utility conta
 | Templates | Jinja2 | Server-rendered HTML without a JavaScript framework |
 | Styling | HTML + CSS | Minimal, readable table-oriented UI |
 | Deployment | Docker Compose | Reproducible local deployment with bind mounts and service configuration |
-| Quality | pytest, ruff, GitHub Actions (planned: Trivy, SonarQube) | Code quality, security checks and releases |
+| Quality | pytest, ruff (incl. bandit rules), GitHub Actions, Trivy, SonarQube Cloud, Dependabot | Code quality, security checks and releases |
 
 ## Repository layout
 
@@ -132,10 +132,13 @@ docker-status-page/
 ├── docker-compose.yml          # Both services, volumes, hardening, log rotation
 ├── .env.example                # Compose settings (copy to .env)
 ├── README.md
+├── SECURITY.md                 # Security model, known limitations, how to report a vulnerability
 ├── CLAUDE.md                   # Working rules for AI-assisted development
+├── sonar-project.properties    # SonarQube Cloud analysis settings
+├── .trivyignore                # Accepted vulnerabilities (reason + expiry date)
 ├── LICENSE
 ├── .github/
-│   ├── workflows/ci.yml        # CI: lint, tests, coverage, image build
+│   ├── workflows/ci.yml        # CI: lint, tests, coverage, SonarQube, image build and Trivy scan
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── collector/                  # Only writer; the only service with Docker access
 │   ├── Dockerfile
@@ -331,7 +334,15 @@ ruff format .                  # format the code (ruff format --check . only rep
 
 Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's `pyproject.toml`, so editors, CI and the commands above use the same rules.
 
-**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and on every pull request: ruff lint and format check, tests with coverage for both services on Python 3.14 (the version used in the images), and, after they pass, a build of both Docker images. The coverage table is shown in the run summary.
+**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main`, on every pull request and every Monday:
+
+| Job | What it does |
+| --- | --- |
+| `collector`, `frontend` | ruff lint (including the bandit security rules `S`) and format check, tests with coverage on Python 3.14 (the version used in the images); the coverage table is shown in the run summary |
+| `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage) with the coverage reports of the test jobs; skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
+| `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations |
+
+**Vulnerability scanning:** Trivy fails the run on CRITICAL and HIGH vulnerabilities that already have a fix (`--ignore-unfixed`): there is something to update. Accepted exceptions go to [`.trivyignore`](.trivyignore) with a reason and an expiry date, after which they fail again. The weekly run catches vulnerabilities published after the last change; a failed scheduled run is reported by e-mail. Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates. The images contain no `pip`: it is removed after installing the dependencies, because the application does not need it and its bundled libraries were the main source of findings.
 
 #### Dependencies and lock files
 
@@ -538,6 +549,8 @@ sqlite3 db/data/docker_status.db 'SELECT name, status, cpu_percent, last_seen_at
 
 ## Security considerations
 
+See also [SECURITY.md](SECURITY.md): security model, known limitations and how to report a vulnerability.
+
 **Docker socket access is highly privileged.** Mounting `/var/run/docker.sock` into a container can effectively provide host-level control, even if the mount is declared `:ro`. A read-only bind mount does **not** make the Docker API read-only.
 
 Implemented safeguards:
@@ -555,7 +568,7 @@ Still required before exposing the dashboard beyond a trusted environment:
 - Labels, container logs and inspect data (including environment variables) are displayed in full; if containers carry secrets in labels or environment variables, or print them to logs, they are visible to anyone who can open the dashboard.
 - Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive. They are shown in full in the UI, and label filters and search queries appear in the frontend access log (`docker compose logs frontend`).
 - Pin and regularly review dependencies and container image versions.
-- Use dependency and static security scanning in CI.
+- Keep the CI scans green: Trivy (images), ruff bandit rules and SonarQube Cloud (code).
 
 For stronger isolation in a future version, evaluate a tightly restricted Docker API proxy or a host-side collector with a narrower trust boundary. This is a security improvement, not a claim that mounting `docker.sock:ro` is sufficient.
 
@@ -617,11 +630,12 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [x] Pin base images by digest; pin GitHub Actions by commit SHA.
 
 **6.3 Security scanning**
-- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason.
-- [ ] Weekly scheduled Trivy scan of the published images (new CVEs appear without code changes); it only notifies, it does not block anything.
-- [ ] Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates.
-- [ ] Static code analysis (SonarQube Cloud, free for public repositories).
-- [ ] Document security limitations.
+- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason and an expiry date. Dockerfiles are checked for misconfigurations (`trivy config`).
+- [ ] Weekly scheduled CI run (Mondays) with the Trivy scan (new CVEs appear without code changes); after 6.5 it can scan the published images instead.
+- [x] Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates.
+- [x] Security lint rules in ruff (bandit, `S`).
+- [ ] Static code analysis (SonarQube Cloud).
+- [x] Document security limitations (`SECURITY.md`).
 
 **6.4 Version and branding**
 - [ ] Application version shown in the dashboard header (top right), in `/metrics` (`docker_status_build_info`) and in image labels (OCI).
@@ -633,7 +647,7 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [ ] `docker-compose.yml` uses published images (`image: ghcr.io/...:<version>`); building locally stays possible for development.
 - [ ] Diagram of the branch, tag and release flow in the README.
 - [ ] Publish `v1.0.0` with usage examples.
-- [ ] When the repository becomes public: protect `main` (merge only with green CI); branch protection is not available for private repositories on the free plan.
+- [ ] When the repository becomes public: protect `main` (merge only with green CI; branch protection is not available for private repositories on the free plan), enable private vulnerability reporting (referenced in `SECURITY.md`), upload Trivy results to the Security tab (SARIF).
 
 **6.6 For discussion later**
 - [ ] SBOM (list of everything inside an image) and image signing with cosign (free, keyless via GitHub).

@@ -94,7 +94,8 @@ def breakable(value: Optional[str]) -> Markup:
     """
     if not value:
         return Markup("—")
-    return Markup(str(escape(value)).replace("/", "/<wbr>").replace(":", ":<wbr>"))
+    # Safe: the value is escaped before Markup marks the result as HTML
+    return Markup(str(escape(value)).replace("/", "/<wbr>").replace(":", ":<wbr>"))  # noqa: S704
 
 
 def url_with(request: Request, **changes: Optional[str]) -> str:
