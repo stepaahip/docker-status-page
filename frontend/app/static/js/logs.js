@@ -1,4 +1,6 @@
-// Container logs page: loads logs only when the user picks a size.
+// Container logs and inspect pages.
+// Logs: loaded only when the user picks a size. Inspect (data-kind="inspect"):
+// loaded right away, and again with the Reload button.
 // POST creates a request for the collector (via the shared trigger directory),
 // then GET /logs/<request id> is polled until the text is ready.
 (function () {
@@ -10,13 +12,15 @@
   var root = document.getElementById("logs");
   if (!root) return;
 
+  var isInspect = root.dataset.kind === "inspect";
   var containerId = root.dataset.containerId;
   var containerName = root.dataset.containerName;
   var output = document.getElementById("logs-output");
   var statusText = document.getElementById("logs-status");
   var download = document.getElementById("logs-download");
   var wrap = document.getElementById("logs-wrap");
-  var buttons = root.querySelectorAll("button[data-lines]");
+  // Logs: one button per size; inspect: only the Reload button
+  var buttons = root.querySelectorAll("button[data-lines], #logs-reload");
   var currentText = "";
 
   function setStatus(text) { statusText.textContent = text; }
@@ -52,23 +56,29 @@
 
   async function load(lines) {
     setBusy(true);
-    buttons.forEach(function (b) { b.classList.toggle("active", b.dataset.lines === lines); });
+    if (!isInspect) {
+      buttons.forEach(function (b) { b.classList.toggle("active", b.dataset.lines === lines); });
+    }
     setStatus("Loading…");
+    var url = "/containers/" + encodeURIComponent(containerId) +
+              (isInspect ? "/inspect" : "/logs?lines=" + encodeURIComponent(lines));
     try {
-      var response = await fetch(
-        "/containers/" + encodeURIComponent(containerId) + "/logs?lines=" + encodeURIComponent(lines),
-        { method: "POST", headers: { "X-Requested-By": "dashboard" } }
-      );
+      var response = await fetch(url, { method: "POST", headers: { "X-Requested-By": "dashboard" } });
       var data = await response.json().catch(function () { return {}; });
       if (!response.ok) throw new Error(data.detail || "HTTP " + response.status);
 
       var result = await waitForResult(data.request_id);
       currentText = result.text;
       // textContent never interprets the logs as HTML
-      output.textContent = currentText || "(no log output)";
+      output.textContent = currentText || "(no output)";
       output.hidden = false;
-      output.scrollTop = output.scrollHeight;   // newest lines at the bottom
       download.disabled = currentText === "";
+      if (isInspect) {
+        output.scrollTop = 0;
+        setStatus(formatSize(new Blob([currentText]).size) + " · loaded " + new Date().toLocaleTimeString());
+        return;
+      }
+      output.scrollTop = output.scrollHeight;   // newest lines at the bottom
       var count = currentText === "" ? 0 : currentText.split("\n").length - 1;
       setStatus(count + " lines · " + formatSize(new Blob([currentText]).size) +
                 (result.truncated ? " · truncated: only the newest part is shown" : "") +
@@ -76,7 +86,7 @@
       // Keep the choice in the URL, so the tab can be reloaded or bookmarked
       history.replaceState(null, "", "?lines=" + encodeURIComponent(lines));
     } catch (err) {
-      setStatus("Could not load logs: " + err.message);
+      setStatus("Could not load " + (isInspect ? "inspect data" : "logs") + ": " + err.message);
     } finally {
       setBusy(false);
     }
@@ -92,13 +102,15 @@
 
   // Saved from the text already in the browser, no second request
   download.addEventListener("click", function () {
-    var blob = new Blob([currentText], { type: "text/plain" });
+    var blob = new Blob([currentText], { type: isInspect ? "application/json" : "text/plain" });
     var link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = containerName + "-logs-" + new Date().toISOString().replace(/[:.]/g, "-") + ".txt";
+    link.download = containerName + (isInspect ? "-inspect-" : "-logs-") +
+                    new Date().toISOString().replace(/[:.]/g, "-") + (isInspect ? ".json" : ".txt");
     link.click();
     URL.revokeObjectURL(link.href);
   });
 
-  if (root.dataset.initialLines) load(root.dataset.initialLines);
+  if (isInspect) load();
+  else if (root.dataset.initialLines) load(root.dataset.initialLines);
 })();

@@ -1,7 +1,7 @@
 """
-Container logs page. Logs are loaded only when the user asks for them:
-the page asks the collector (via files, see app/logs.py) and shows the text.
-These endpoints never talk to Docker themselves.
+Container logs and inspect pages. Both are loaded only when the user opens
+them: the page asks the collector (via files, see app/logs.py) and shows the
+text. These endpoints never talk to Docker themselves.
 """
 
 from __future__ import annotations
@@ -49,6 +49,40 @@ def logs_page(request: Request, container_id: str, lines: str = "") -> HTMLRespo
     )
 
 
+@router.get("/containers/{container_id}/inspect", response_class=HTMLResponse)
+def inspect_page(request: Request, container_id: str) -> HTMLResponse:
+    """Full `docker inspect` JSON of one container, loaded by static/js/logs.js."""
+    containers = load_containers()
+    container = next((c for c in containers or [] if c["id"] == container_id), None)
+    context = {
+        **page_context(containers),
+        "refresh_seconds": None,  # reloading would ask the collector again
+        "container": container,
+        "container_id": container_id,
+    }
+    return templates.TemplateResponse(
+        request,
+        "inspect.html",
+        context,
+        status_code=200 if container or containers is None else 404,
+    )
+
+
+@router.post("/containers/{container_id}/inspect", status_code=status.HTTP_202_ACCEPTED)
+def request_inspect(container_id: str, x_requested_by: str | None = Header(default=None)) -> dict:
+    # Same protection as the logs and Refresh buttons
+    if x_requested_by != REQUIRED_HEADER_VALUE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing header")
+    container = _find_container(container_id)
+    request_id = log_requests.create_request(config.get_trigger_dir(), container["id"], None, kind="inspect")
+    if request_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests are waiting, try again shortly",
+        )
+    return {"request_id": request_id}
+
+
 @router.post("/containers/{container_id}/logs", status_code=status.HTTP_202_ACCEPTED)
 def request_logs(
     container_id: str,
@@ -76,7 +110,8 @@ def request_logs(
 def get_logs(request_id: str):
     """
     Polled by static/js/logs.js: 202 while the collector is working, then
-    the log text exactly once (or an error), after which the files are deleted.
+    the text (logs or inspect JSON) exactly once (or an error), after which
+    the files are deleted.
     """
     trigger_dir = config.get_trigger_dir()
     result = log_requests.get_result(trigger_dir, request_id)

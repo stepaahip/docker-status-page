@@ -39,13 +39,14 @@ ruff check . && ruff format .
 - Manual refresh: the frontend may only create/read `refresh.request` in the shared
   trigger directory (`db/trigger/`); the collector runs a pass and deletes it.
   The frontend never gets write access to the database or access to Docker.
-- Container logs: the frontend writes `logs/<id>.request` in the trigger directory;
-  the collector validates it, reads only that container's logs and writes the result;
-  the frontend serves it once and deletes it. Logs are never stored in the DB or logged.
+- Container logs and inspect: the frontend writes `logs/<id>.request` in the trigger directory
+  (`"kind": "inspect"` for inspect data); the collector validates it, reads only that
+  container's logs or inspect data and writes the result; the frontend serves it once and
+  deletes it. Neither is ever stored in the DB or logged (inspect includes environment variables).
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images and
-  volumes), `logs.py` (logs on demand), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
+  volumes), `logs.py` (logs and inspect on demand), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
   No time-series history unless explicitly requested.
@@ -65,7 +66,8 @@ ruff check . && ruff format .
   Compose project directory and compose file paths are rendered in full on the detail,
   labels and Compose pages (the main table does not show labels). They may also appear
   in logs, e.g. label filters and search queries in the uvicorn access log; no need to
-  hide them. Container log contents are still never stored or logged (see above).
+  hide them. Container log contents and inspect data are still never stored or logged (see above);
+  they are shown in full on their pages.
   Revisit all of this before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
 
