@@ -14,8 +14,13 @@ extend-exclude = [".venv"]
 
 [tool.ruff.lint]
 # E/W: pycodestyle, F: pyflakes (unused names, undefined names),
-# I: import order, B: bugbear (likely bugs and design problems)
-select = ["E", "W", "F", "I", "B"]
+# I: import order, B: bugbear (likely bugs and design problems),
+# S: bandit security checks (shell=True, pickle, hardcoded passwords, SQL strings, ...)
+select = ["E", "W", "F", "I", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests: assert is how pytest works; fake /tmp paths, 0.0.0.0 and SQL strings are test data
+"tests/*" = ["S101", "S104", "S108", "S608"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

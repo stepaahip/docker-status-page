@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -90,7 +91,8 @@ def add_row(db_path, **overrides):
         "image_id": "sha256:" + "1" * 64,
     }
     row.update(overrides)
-    with sqlite3.connect(db_path) as conn:
+    # closing() closes the connection; `with conn` alone only commits the transaction
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(SCHEMA.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS"))
         cols = ", ".join(row)
         params = ", ".join(f":{k}" for k in row)
@@ -149,7 +151,7 @@ def test_labels_not_in_main_table(db_path, client):
 
 def test_old_schema_without_new_columns_shows_notice(db_path, client):
     """Collector not upgraded yet: no crash, just 'No data yet'."""
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute("CREATE TABLE containers (id TEXT PRIMARY KEY, name TEXT)")
     assert "No data yet" in client.get("/").text
 
