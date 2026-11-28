@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 from app import inventory
 from tests.test_routes import add_row, iso
@@ -18,7 +19,7 @@ ANON = "f" * 64
 
 
 def add_volume(db_path, name, anonymous=False, options=None, labels=None, project=None, age=3600, size=None):
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(VOLUMES_SCHEMA)
         conn.execute(
             "INSERT INTO volumes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

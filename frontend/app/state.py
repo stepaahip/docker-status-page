@@ -79,7 +79,8 @@ def display_ports(ports: List[Dict[str, Any]], request_host: str) -> List[Dict[s
             continue
         seen.add(key)
         host_ip = p.get("host_ip") or ""
-        wildcard = host_ip in {"", "0.0.0.0", "::"}
+        # Only compared, never bound to (bandit S104 is a false positive here)
+        wildcard = host_ip in {"", "0.0.0.0", "::"}  # noqa: S104
         loopback = host_ip in {"127.0.0.1", "::1"}
         link_host = request_host if (wildcard or loopback) else host_ip
         if ":" in link_host:

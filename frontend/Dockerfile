@@ -14,7 +14,10 @@ WORKDIR /app
 # requirements.txt is the generated lock file: exact versions of every package
 # (including transitive ones) with hashes, so pip refuses anything else.
 COPY requirements.txt .
-RUN pip install --require-hashes -r requirements.txt
+# pip itself is removed afterwards: the application never needs it at runtime,
+# and its bundled libraries (pip/_vendor) would only add CVEs to the image
+RUN pip install --require-hashes -r requirements.txt \
+    && pip uninstall --yes pip
 
 COPY app/ ./app/
 
