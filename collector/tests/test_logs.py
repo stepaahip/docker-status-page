@@ -30,15 +30,22 @@ class FakeContainer:
 
 
 class FakeClient:
-    def __init__(self, container=None, error=None):
+    def __init__(self, container=None, error=None, inspect=None):
         self.container = container
         self.error = error
-        self.containers = self
+        self.inspect = inspect
+        self.containers = self  # client.containers.get(...)
+        self.api = self  # client.api.inspect_container(...)
 
     def get(self, container_id):
         if self.error:
             raise self.error
         return self.container
+
+    def inspect_container(self, container_id):
+        if self.error:
+            raise self.error
+        return self.inspect
 
 
 def read_result(directory):
@@ -68,6 +75,17 @@ def test_valid_request(tmp_path, lines):
 )
 def test_invalid_request_fields(tmp_path, data):
     assert logs.parse_request(write_request(tmp_path, data)) is None
+
+
+def test_valid_inspect_request(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+    assert logs.parse_request(path) == logs.LogRequest(REQUEST_ID, CONTAINER_ID, None, "inspect")
+
+
+@pytest.mark.parametrize("kind", ["exec", "stop", "", None, 1])
+def test_unknown_request_kind_is_rejected(tmp_path, kind):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100, "kind": kind})
+    assert logs.parse_request(path) is None
 
 
 def test_invalid_request_id_and_json(tmp_path):
@@ -113,6 +131,25 @@ def test_handle_request_writes_log_and_result(tmp_path):
     assert container.kwargs["tail"] == "all"
     assert container.kwargs["timestamps"] is True
     assert container.kwargs["follow"] is False
+
+
+def test_handle_inspect_request_writes_pretty_json(tmp_path):
+    inspect = {"Id": CONTAINER_ID, "Config": {"Env": ["A=1"]}}
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+
+    logs.handle_request(FakeClient(inspect=inspect), tmp_path, path, max_bytes=1024)
+
+    text = (tmp_path / f"{REQUEST_ID}.log").read_text()
+    assert json.loads(text) == inspect
+    assert "\n  " in text  # indented for reading
+    assert read_result(tmp_path) == {"status": "ok", "truncated": False, "bytes": len(text)}
+    assert not path.exists()
+
+
+def test_handle_inspect_request_api_error(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+    logs.handle_request(FakeClient(error=APIError("500", explanation="boom")), tmp_path, path, 1024)
+    assert read_result(tmp_path)["message"] == "Docker could not return inspect data: boom"
 
 
 def test_handle_request_container_not_found(tmp_path):

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set active = "containers" %}
+
+{% block title %}Inspect: {{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
+
+{% block content %}
+<p class="breadcrumb"><a href="/">Containers</a> /
+  {% if container %}<a href="/containers/{{ container.id | urlencode }}">{{ container.name }}</a> /{% endif %}</p>
+
+{% if not container %}
+  <p class="notice">Container <code>{{ container_id }}</code> was not found. It may have been removed.</p>
+{% else %}
+<h2 class="detail-title">Inspect: {{ container.name }}</h2>
+
+{# Same loader as the logs page; data-kind="inspect" loads right away, without size buttons #}
+<div class="toolbar logs-toolbar" id="logs"
+     data-kind="inspect"
+     data-container-id="{{ container.id }}"
+     data-container-name="{{ container.name }}">
+  <div class="logs-actions">
+    <span id="logs-status" class="refresh-message" role="status">Loading…</span>
+    <button class="button" type="button" id="logs-reload" disabled>Reload</button>
+    <label class="logs-wrap"><input type="checkbox" id="logs-wrap"> Wrap lines</label>
+    <button class="button" type="button" id="logs-download" disabled>Download .json</button>
+  </div>
+</div>
+
+<pre id="logs-output" class="logs-output" tabindex="0" hidden></pre>
+
+<p class="hint">
+  The full <code>docker inspect</code> output, read from Docker when the page opens and not stored.
+  It includes environment variables, which may contain secrets.
+</p>
+<noscript><p class="notice">Loading inspect data needs JavaScript.</p></noscript>
+<script src="{{ url_for('static', path='js/logs.js') }}" defer></script>
+{% endif %}
+{% endblock %}
