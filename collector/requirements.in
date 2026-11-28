@@ -1,0 +1,6 @@
+# Direct runtime dependencies, edited by hand.
+# The full lock file with exact versions and hashes is generated from it:
+#   pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in
+# The Docker image installs requirements.txt (generated), never this file.
+# Docker Engine API client
+docker==7.2.0
