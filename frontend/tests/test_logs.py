@@ -110,3 +110,48 @@ def test_old_requests_do_not_count_as_pending(tmp_path):
 def test_invalid_request_ids_are_unknown(client, trigger_dir, request_id):
     assert logs.get_result(trigger_dir, request_id).state == "unknown"
     assert client.get(f"/logs/{request_id}").status_code == 404
+
+
+# --- Container inspect (same request/result files, kind "inspect") ----------
+
+
+def test_detail_page_links_to_inspect(db_path, client, trigger_dir):
+    add_row(db_path, id=CID)
+    html = client.get(f"/containers/{CID}").text
+    assert "Container inspect (new tab):" in html
+    assert f'href="/containers/{CID}/inspect" target="_blank"' in html
+    assert not logs_dir(trigger_dir).exists()  # nothing requested just by opening the page
+
+
+def test_inspect_page(db_path, client, trigger_dir):
+    add_row(db_path, id=CID, name="web")
+    response = client.get(f"/containers/{CID}/inspect")
+    assert response.status_code == 200
+    assert 'data-kind="inspect"' in response.text
+    assert "environment variables" in response.text  # secrets warning
+    assert 'http-equiv="refresh"' not in response.text
+    assert not logs_dir(trigger_dir).exists()  # the JavaScript sends the request, not the page
+    assert client.get("/containers/nope/inspect").status_code == 404
+
+
+def test_inspect_request_needs_header_and_known_container(db_path, client, trigger_dir):
+    add_row(db_path, id=CID)
+    assert client.post(f"/containers/{CID}/inspect").status_code == 403
+    assert client.post("/containers/nope/inspect", headers=HEADERS).status_code == 404
+    assert not logs_dir(trigger_dir).exists() or not any(logs_dir(trigger_dir).iterdir())
+
+
+def test_inspect_full_flow(db_path, client, trigger_dir):
+    add_row(db_path, id=CID)
+    response = client.post(f"/containers/{CID}/inspect", headers=HEADERS)
+    assert response.status_code == 202
+    request_id = response.json()["request_id"]
+
+    request_file = logs_dir(trigger_dir) / f"{request_id}.request"
+    assert json.loads(request_file.read_text()) == {"container_id": CID, "kind": "inspect"}
+
+    finish(trigger_dir, request_id, b'{\n  "Id": "abc"\n}')
+    result = client.get(f"/logs/{request_id}")
+    assert result.status_code == 200
+    assert result.json() == {"Id": "abc"}
+    assert list(logs_dir(trigger_dir).iterdir()) == []  # served once

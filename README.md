@@ -149,7 +149,7 @@ docker-status-page/
 │   │   ├── models.py           # Snapshot dataclasses
 │   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
 │   │   ├── trigger.py          # Manual refresh requests from the dashboard
-│   │   ├── logs.py             # Container logs on demand for the dashboard
+│   │   ├── logs.py             # Container logs and inspect data on demand for the dashboard
 │   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
 │   └── tests/                  # pytest, with a fake Docker client (no Docker needed)
 ├── frontend/                   # Read-only dashboard (FastAPI + Jinja2)
@@ -165,7 +165,7 @@ docker-status-page/
 │   │   ├── compose.py          # Docker Compose projects from container/volume labels
 │   │   ├── metrics.py          # Prometheus text format
 │   │   ├── trigger.py          # Manual refresh request file
-│   │   ├── logs.py             # Log request/result files shared with the collector
+│   │   ├── logs.py             # Logs/inspect request and result files shared with the collector
 │   │   ├── templating.py       # Jinja2 setup and formatting filters
 │   │   ├── routes/             # One module per page group
 │   │   ├── templates/          # Jinja2 HTML templates
@@ -225,6 +225,7 @@ The database schema is created by the collector on start (`db.py`), and new colu
 - [x] Docker Compose projects page: projects found by Compose labels, services, state, paths, copyable commands, metrics.
 - [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
 - [x] Code quality: ruff lint and formatting, `pyproject.toml` per service, GitHub Actions CI with tests, coverage and image build.
+- [x] Container inspect on demand: full `docker inspect` JSON in a separate tab (via the collector, not stored).
 
 ### In progress / not yet verified
 
@@ -345,6 +346,7 @@ Open http://127.0.0.1:8000. All pages are server-rendered and reload themselves 
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
 | `/containers/<id>` | Details: overview, resources, networks, mounts, all labels (404 if the container was removed) |
 | `/containers/<id>/logs?lines=…` | Container logs on demand (see below) |
+| `/containers/<id>/inspect` | Full `docker inspect` JSON of the container, on demand (see below) |
 | `/compose?q=…&state=…` | Docker Compose projects: state (running / partial / stopped / down), services, networks, volumes, project directory; search and filters |
 | `/compose/<project>` | Project details: directory and compose file(s), networks, volumes, services with replicas and status, containers, copyable `docker compose` commands |
 | `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
@@ -430,6 +432,13 @@ The detail page has **Logs** links (100 / 500 / 1000 lines / All) that open a se
 - Logs can contain secrets: anyone who can open the dashboard can read them. Same caveat as labels: add authentication before exposing the dashboard.
 - Containers with a logging driver that Docker cannot read back (e.g. `none`) show Docker's error message.
 
+#### Container inspect
+
+The detail page also has a **Container inspect (new tab)** link: the full `docker inspect` output of the container as pretty-printed JSON, with **Reload**, **Wrap lines** and **Download .json**.
+
+- Same path as the logs: a request file with `"kind": "inspect"` in the trigger directory, the collector reads the inspect data of that one container and writes the result, the frontend serves it once and deletes it. Nothing is stored in the database; the collector logs only the container ID and size.
+- Inspect data includes the container's **environment variables**, which often hold passwords and tokens: anyone who can open the dashboard can read them. Same caveat as labels and logs.
+
 ### Prometheus metrics
 
 `GET /metrics` exposes the latest snapshot in the Prometheus text format (no extra dependency; built by `frontend/app/metrics.py`).
@@ -507,7 +516,7 @@ Implemented safeguards:
 Still required before exposing the dashboard beyond a trusted environment:
 
 - Add authentication (e.g. a reverse proxy with auth and TLS); the dashboard has none.
-- Labels and container logs are displayed in full; if containers carry secrets in labels or print them to logs, they are visible to anyone who can open the dashboard.
+- Labels, container logs and inspect data (including environment variables) are displayed in full; if containers carry secrets in labels or environment variables, or print them to logs, they are visible to anyone who can open the dashboard.
 - Treat labels, mount paths, environment-derived metadata, and Docker API responses as potentially sensitive. They are shown in full in the UI, and label filters and search queries appear in the frontend access log (`docker compose logs frontend`).
 - Pin and regularly review dependencies and container image versions.
 - Use dependency and static security scanning in CI.

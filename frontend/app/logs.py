@@ -1,15 +1,16 @@
 """
-Container logs on demand: requests to the collector and their results.
+Container logs and `docker inspect` on demand: requests to the collector and their results.
 
 Protocol (shared with collector/app/logs.py), files in `<trigger dir>/logs/`:
-- dashboard writes `<id>.request`  JSON {"container_id": "...", "lines": 100 | "all"};
+- dashboard writes `<id>.request`, JSON {"container_id": "...", "lines": 100 | "all"}
+  for logs or {"container_id": "...", "kind": "inspect"} for inspect data;
 - collector writes `<id>.log` (text, only on success) and then `<id>.json`
   (status, truncated flag), and deletes the request;
 - dashboard serves the text once and deletes both files.
 
 `<id>` is a random 128-bit token, so one browser tab cannot guess another
-tab's result. Logs are read fresh from Docker for every request and are
-never stored in the database.
+tab's result. Logs and inspect data are read fresh from Docker for every
+request and are never stored in the database.
 """
 
 from __future__ import annotations
@@ -69,14 +70,22 @@ def pending_count(directory: Path, now: Optional[float] = None) -> int:
     return count
 
 
-def create_request(trigger_dir: Path, container_id: str, lines: Union[int, str]) -> Optional[str]:
-    """Write a request for the collector. Returns its id, or None if too many are pending."""
+def create_request(
+    trigger_dir: Path, container_id: str, lines: Union[int, str, None], kind: str = "logs"
+) -> Optional[str]:
+    """
+    Write a request for the collector: logs (`lines`) or inspect data
+    (`kind="inspect"`). Returns its id, or None if too many are pending.
+    """
     directory = logs_dir(trigger_dir)
     directory.mkdir(parents=True, exist_ok=True)
     if pending_count(directory) >= MAX_PENDING_REQUESTS:
         return None
     request_id = secrets.token_hex(16)
-    data = json.dumps({"container_id": container_id, "lines": lines})
+    if kind == "inspect":
+        data = json.dumps({"container_id": container_id, "kind": "inspect"})
+    else:
+        data = json.dumps({"container_id": container_id, "lines": lines})
     # Write under a temporary name first: the collector only looks at
     # *.request files, so it never reads a half-written one
     tmp = directory / f"{request_id}.tmp"

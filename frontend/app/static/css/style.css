@@ -264,7 +264,9 @@ th a:hover { color: var(--link); }
 th.sorted { color: var(--text); }
 
 /* Container logs */
-.log-links { margin: -8px 0 16px; color: var(--muted); }
+.log-links { margin: -8px 0 16px; }
+.log-links p { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.log-links-label { font-size: 15px; font-weight: 600; color: var(--text); margin-right: 4px; }
 .log-links .chip { background: var(--surface); }
 .logs-toolbar button.chip { font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
 .logs-toolbar button.chip:disabled { opacity: .55; cursor: progress; }
