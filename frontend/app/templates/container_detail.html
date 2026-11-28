@@ -97,9 +97,25 @@
 <section>
   <h3>Networks</h3>
   {% if c.networks %}
-  <ul class="inline-list">
-    {% for net in c.networks %}<li><a href="/networks/{{ net | urlencode }}">{{ net }}</a></li>{% endfor %}
-  </ul>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Network</th><th>Driver</th><th>IPv4</th><th>IPv6</th><th>MAC</th><th>Gateway</th></tr></thead>
+      <tbody>
+        {% for net in c.networks %}
+        {% set a = addresses.get(net, {}) %}
+        <tr>
+          <td><a class="name" href="/networks/{{ net | urlencode }}">{{ net }}</a></td>
+          <td>{{ a.driver or "—" }}</td>
+          <td class="mono">{{ a.ipv4 or "—" }}</td>
+          <td class="mono">{{ a.ipv6 or "—" }}</td>
+          <td class="mono">{{ a.mac or "—" }}</td>
+          <td class="mono">{{ a.gateway or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if c.status != "running" %}<p class="hint">Addresses are assigned only while the container is running.</p>{% endif %}
   {% else %}<p class="muted">No networks.</p>{% endif %}
 </section>
 

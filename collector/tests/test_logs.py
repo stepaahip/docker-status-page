@@ -47,6 +47,11 @@ class FakeClient:
             raise self.error
         return self.inspect
 
+    def inspect_network(self, network_id):
+        if self.error:
+            raise self.error
+        return self.inspect
+
 
 def read_result(directory):
     return json.loads((directory / f"{REQUEST_ID}.json").read_text())
@@ -86,6 +91,45 @@ def test_valid_inspect_request(tmp_path):
 def test_unknown_request_kind_is_rejected(tmp_path, kind):
     path = write_request(tmp_path, {"container_id": CONTAINER_ID, "lines": 100, "kind": kind})
     assert logs.parse_request(path) is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"network_id": "b" * 64, "kind": "network_inspect"},
+        {"network_id": "4zbz0kvyzd8b3c9k1o5j2hxqn", "kind": "network_inspect"},  # swarm network ID
+    ],
+)
+def test_valid_network_inspect_request(tmp_path, data):
+    path = write_request(tmp_path, data)
+    expected = logs.LogRequest(REQUEST_ID, data["network_id"], None, "network_inspect")
+    assert logs.parse_request(path) == expected
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"network_id": "bridge", "kind": "network_inspect"},  # names are not accepted
+        {"network_id": "../../etc/passwd", "kind": "network_inspect"},
+        {"container_id": "b" * 64, "kind": "network_inspect"},  # wrong field
+    ],
+)
+def test_invalid_network_inspect_request(tmp_path, data):
+    assert logs.parse_request(write_request(tmp_path, data)) is None
+
+
+def test_handle_network_inspect_request(tmp_path):
+    inspect = {"Name": "bridge", "IPAM": {"Config": [{"Subnet": "172.17.0.0/16"}]}}
+    path = write_request(tmp_path, {"network_id": "b" * 64, "kind": "network_inspect"})
+    logs.handle_request(FakeClient(inspect=inspect), tmp_path, path, max_bytes=1024)
+    assert json.loads((tmp_path / f"{REQUEST_ID}.log").read_text()) == inspect
+    assert read_result(tmp_path)["status"] == "ok"
+
+
+def test_handle_network_inspect_not_found(tmp_path):
+    path = write_request(tmp_path, {"network_id": "b" * 64, "kind": "network_inspect"})
+    logs.handle_request(FakeClient(error=NotFound("gone")), tmp_path, path, 1024)
+    assert read_result(tmp_path)["message"] == "Network not found (removed?)"
 
 
 def test_invalid_request_id_and_json(tmp_path):

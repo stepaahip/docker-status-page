@@ -1,22 +1,23 @@
+{# Full `docker inspect` JSON of a container or a network, loaded by static/js/logs.js #}
 {% extends "base.html" %}
-{% set active = "containers" %}
+{% set active = "networks" if section[1] == "/networks" else "containers" %}
 
-{% block title %}Inspect: {{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
+{% block title %}Inspect: {{ object_name or "Not found" }} · Docker Status Page{% endblock %}
 
 {% block content %}
-<p class="breadcrumb"><a href="/">Containers</a> /
-  {% if container %}<a href="/containers/{{ container.id | urlencode }}">{{ container.name }}</a> /{% endif %}</p>
+<p class="breadcrumb"><a href="{{ section[1] }}">{{ section[0] }}</a> /
+  {% if found %}<a href="{{ object_href }}">{{ object_name }}</a> /{% endif %}</p>
 
-{% if not container %}
-  <p class="notice">Container <code>{{ container_id }}</code> was not found. It may have been removed.</p>
+{% if not found %}
+  <p class="notice">{{ missing_text }}</p>
 {% else %}
-<h2 class="detail-title">Inspect: {{ container.name }}</h2>
+<h2 class="detail-title">Inspect: {{ object_name }}</h2>
 
 {# Same loader as the logs page; data-kind="inspect" loads right away, without size buttons #}
 <div class="toolbar logs-toolbar" id="logs"
      data-kind="inspect"
-     data-container-id="{{ container.id }}"
-     data-container-name="{{ container.name }}">
+     data-request-url="{{ request_url }}"
+     data-container-name="{{ object_name }}">
   <div class="logs-actions">
     <span id="logs-status" class="refresh-message" role="status">Loading…</span>
     <button class="button" type="button" id="logs-reload" disabled>Reload</button>
@@ -29,7 +30,7 @@
 
 <p class="hint">
   The full <code>docker inspect</code> output, read from Docker when the page opens and not stored.
-  It includes environment variables, which may contain secrets.
+  {{ hint }}
 </p>
 <noscript><p class="notice">Loading inspect data needs JavaScript.</p></noscript>
 <script src="{{ url_for('static', path='js/logs.js') }}" defer></script>

@@ -7,6 +7,7 @@ in `<trigger dir>/logs/` (same idea as the Refresh button):
 1. dashboard writes `<id>.request`, JSON:
    - logs:    {"container_id": "...", "lines": 100 | "all"}
    - inspect: {"container_id": "...", "kind": "inspect"}
+   - network inspect: {"network_id": "...", "kind": "network_inspect"}
 2. collector reads the logs (or the inspect data) and writes `<id>.log`
    (the text, only on success), then `<id>.json` (the result: ok/error,
    truncated flag) and deletes the request. The JSON is written last, so
@@ -20,7 +21,8 @@ variables). Results nobody picked up are deleted after RESULT_TTL_SECONDS.
 
 The request comes from the less trusted side (the web-facing dashboard),
 so every field is validated here: the only thing a request can make the
-collector do is read the logs or the inspect data of one container.
+collector do is read the logs or the inspect data of one container, or the
+inspect data of one network.
 """
 
 from __future__ import annotations
@@ -53,17 +55,20 @@ REQUEST_TTL_SECONDS = 120
 
 ALLOWED_LINES = {100, 500, 1000}  # or "all"
 # What a request can ask for; requests without "kind" are logs requests
-KINDS = ("logs", "inspect")
+KINDS = ("logs", "inspect", "network_inspect")
 # 32 hex characters = the dashboard's secrets.token_hex(16)
 REQUEST_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 # Short (12) or full (64) hex container ID: no names, paths or other input
 CONTAINER_ID_RE = re.compile(r"^[0-9a-f]{12,64}$")
+# Network IDs: 64 hex characters on a single host; swarm networks use 25
+# lowercase letters and digits. Again no names.
+NETWORK_ID_RE = re.compile(r"^[0-9a-z]{12,64}$")
 
 
 @dataclass(frozen=True)
 class LogRequest:
     request_id: str
-    container_id: str
+    container_id: str  # for "network_inspect": the network ID
     lines: Union[int, str, None]  # 100 / 500 / 1000 or "all"; None for inspect
     kind: str = "logs"  # "logs" or "inspect"
 
@@ -83,12 +88,17 @@ def parse_request(path: Path) -> Optional[LogRequest]:
         return None
     if not isinstance(data, dict):
         return None
+    kind = data.get("kind", "logs")
+    if kind not in KINDS:
+        return None
+    if kind == "network_inspect":
+        network_id = data.get("network_id")
+        if not isinstance(network_id, str) or not NETWORK_ID_RE.match(network_id):
+            return None
+        return LogRequest(request_id, network_id, None, kind)
     container_id = data.get("container_id")
     lines = data.get("lines")
-    kind = data.get("kind", "logs")
     if not isinstance(container_id, str) or not CONTAINER_ID_RE.match(container_id):
-        return None
-    if kind not in KINDS:
         return None
     if kind == "inspect":
         return LogRequest(request_id, container_id, None, kind)
@@ -140,8 +150,11 @@ def read_logs(client: DockerClient, request: LogRequest, max_bytes: int) -> tupl
 
 
 def read_inspect(client: DockerClient, request: LogRequest) -> bytes:
-    """Full `docker inspect` of one container as pretty-printed JSON."""
-    data = client.api.inspect_container(request.container_id)
+    """Full `docker inspect` of one container (or network) as pretty-printed JSON."""
+    if request.kind == "network_inspect":
+        data = client.api.inspect_network(request.container_id)
+    else:
+        data = client.api.inspect_container(request.container_id)
     return json.dumps(data, indent=2).encode()
 
 
@@ -171,9 +184,9 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
         if request is None:
             logger.warning("Ignoring invalid logs request %s", path.name)
             return
-        what = "inspect data" if request.kind == "inspect" else "logs"
+        what = "logs" if request.kind == "logs" else "inspect data"
         try:
-            if request.kind == "inspect":
+            if request.kind != "logs":
                 data, truncated = read_inspect(client, request), False
             else:
                 data, truncated = read_logs(client, request, max_bytes)
@@ -181,7 +194,11 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
             write_result(
                 directory,
                 request.request_id,
-                {"status": "error", "message": "Container not found (removed?)"},
+                {
+                    "status": "error",
+                    "message": f"{'Network' if request.kind == 'network_inspect' else 'Container'} "
+                    "not found (removed?)",
+                },
             )
             return
         except APIError as exc:
@@ -205,7 +222,9 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
             directory, request.request_id, {"status": "ok", "truncated": truncated, "bytes": len(data)}, data
         )
         # Only metadata is logged, never the log contents or inspect data
-        if request.kind == "inspect":
+        if request.kind == "network_inspect":
+            logger.info("Served network inspect: network=%s bytes=%d", request.container_id[:12], len(data))
+        elif request.kind == "inspect":
             logger.info("Served inspect: container=%s bytes=%d", request.container_id[:12], len(data))
         else:
             logger.info(

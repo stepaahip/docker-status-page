@@ -155,6 +155,20 @@ def _inventory_families(
     return list(f.values())
 
 
+def _network_families(networks: Optional[List[Dict[str, Any]]]) -> List[MetricFamily]:
+    """Networks (see app/networks.py): totals only, like images."""
+    total = MetricFamily("networks", "Number of Docker networks (docker network ls).")
+    unused = MetricFamily(
+        "networks_unused",
+        "Networks no container (running or stopped) is connected to, built-in ones included.",
+    )
+    if networks is not None:
+        real = [n for n in networks if n["id"]]  # without names like container:<id>
+        total.add({}, len(real))
+        unused.add({}, sum(1 for n in real if not n["members"]))
+    return [total, unused]
+
+
 def _compose_families(projects: Optional[List[Dict[str, Any]]]) -> List[MetricFamily]:
     """Compose projects (see app/compose.py): totals and per-project container counts."""
     total = MetricFamily("compose_projects", "Number of Docker Compose projects found by their labels.")
@@ -175,6 +189,7 @@ def render_metrics(
     volumes: Optional[List[Dict[str, Any]]] = None,
     host_usage: Optional[Dict[str, Dict[str, Any]]] = None,
     projects: Optional[List[Dict[str, Any]]] = None,
+    networks: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """
     Build the whole /metrics response. `containers` is None when the
@@ -275,6 +290,7 @@ def render_metrics(
         attention_total,
         *families.values(),
         *inventory,
+        *_network_families(networks),
         *_compose_families(projects),
     ):
         lines.extend(family.render())

@@ -149,7 +149,7 @@ docker-status-page/
 │   │   ├── config.py           # Settings from environment variables
 │   │   ├── docker_client.py    # Docker SDK client initialization
 │   │   ├── collector.py        # Container metadata and CPU/memory stats
-│   │   ├── inventory.py        # Images, volumes, docker system df
+│   │   ├── inventory.py        # Images, volumes, networks, docker system df
 │   │   ├── models.py           # Snapshot dataclasses
 │   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
 │   │   ├── trigger.py          # Manual refresh requests from the dashboard
@@ -166,6 +166,7 @@ docker-status-page/
 │   │   ├── db.py               # Read-only SQLite access
 │   │   ├── state.py            # "Needs attention" rules, ports, exit codes
 │   │   ├── inventory.py        # Images and volumes: usage, filters, sorting, remove commands
+│   │   ├── networks.py         # Networks: container IPs, address ranges, filters, remove commands
 │   │   ├── compose.py          # Docker Compose projects from container/volume labels
 │   │   ├── metrics.py          # Prometheus text format
 │   │   ├── trigger.py          # Manual refresh request file
@@ -230,6 +231,7 @@ The database schema is created by the collector on start (`db.py`), and new colu
 - [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
 - [x] Code quality: ruff lint and formatting, `pyproject.toml` per service, GitHub Actions CI with tests, coverage and image build.
 - [x] Container inspect on demand: full `docker inspect` JSON in a separate tab (via the collector, not stored).
+- [x] Networks inventory: all networks (new `networks` table), filters, detail page with subnets, address ranges and container IPs, network inspect, IP addresses on the container page, metrics.
 
 ### In progress / not yet verified
 
@@ -261,6 +263,8 @@ CPU and memory values are point-in-time observations, not historical averages. C
 
 **Images** (`images` table, one row per image ID): tags, digests, creation time, size, image labels, architecture and OS. An image without tags is *dangling*. Architecture and OS need one `inspect` call per image; an image ID is a hash of its content, so this is done only once per new image.
 
+**Networks** (`networks` table, one row per network ID): name, driver, scope, creation time, IPv4/IPv6/internal/attachable flags, subnets (subnet, gateway, dynamic address pool, and on Docker 29+ the number of addresses in use and still free), driver options (credential-like values masked), labels, Compose project, and the endpoints of running containers (IPv4, IPv6, MAC). This needs one `docker network inspect` per network on every pass (9 networks: a few milliseconds). Stopped containers stay connected to their networks but have no address; the dashboard links containers to networks by name from the container rows.
+
 **Volumes** (`volumes` table, one row per name): driver, scope, creation time, labels, driver options, anonymous flag (hash name or Docker's anonymous label) and Compose project. The volume's host path (`Mountpoint`) is not stored. Driver option values that look like credentials (e.g. `password=` in CIFS mount options) are masked as `***`.
 
 **Volume sizes and real image disk usage** come from `docker system df`, measured right after the first pass and then every `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` (default 5 minutes), because Docker walks through volume contents for it (1.4 s on a test host with 103 volumes). Sizes are kept between measurements; a failed measurement is only logged. The image figure (`LayersSize`) counts shared layers once, unlike the sum of image sizes. Volumes of drivers that cannot be measured show `—`. `COLLECTOR_COLLECT_SIZE=false` turns this off too.
@@ -291,7 +295,7 @@ python3 -m app.main --once --json   # also print full JSON snapshots (may includ
 COLLECTOR_LOG_LEVEL=DEBUG python3 -m app.main --once   # one summary line per container
 ```
 
-The collector currently runs directly on the host for easier Python development and debugging. Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `images`, `volumes`, `duration`).
+The collector currently runs directly on the host for easier Python development and debugging. Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `images`, `volumes`, `networks`, `duration`).
 
 ### Configuration
 
@@ -377,8 +381,9 @@ Open http://127.0.0.1:8000. All pages are server-rendered and reload themselves 
 | `/containers/<id>/inspect` | Full `docker inspect` JSON of the container, on demand (see below) |
 | `/compose?q=…&state=…` | Docker Compose projects: state (running / partial / stopped / down), services, networks, volumes, project directory; search and filters |
 | `/compose/<project>` | Project details: directory and compose file(s), networks, volumes, services with replicas and status, containers, copyable `docker compose` commands |
-| `/networks?q=…` | Networks in use with container counts and attached container names; search by network or container name |
-| `/networks/<name>` | Containers attached to a network |
+| `/networks?q=…&state=…&sort=…` | All networks: driver, subnets, gateways, connected containers with their IPs, created; filters All / With containers / Unused, search (name, subnet, IP, container, label), sorting, copyable remove commands |
+| `/networks/<name>` | Network details: ID, created, settings (IPv4/IPv6, internal, attachable), subnets with gateway, usable address range and address usage, containers with IPv4/IPv6/MAC, driver options, labels |
+| `/networks/<name>/inspect` | Full `docker network inspect` JSON, on demand (like container inspect) |
 | `/labels?q=…` | All label keys and values, each linking to the filtered table; search by key, value or `key=value` |
 | `/images?q=…&state=…&sort=…` | Images: tags, short ID, size, created, container count; filters All / In use / Unused / Dangling, search (tag, digest, ID, label, container name), sorting; summary with total and unused size |
 | `/images/<id>` | Image details: ID, size, platform, tags, digests, containers created from it, image labels |
@@ -430,6 +435,8 @@ sequenceDiagram
 
 - *Dangling* images have no tag (shown as `<untagged>`, like newer `docker image ls`): a newer build or pull took it over, and Docker does not keep the old name. To help recognise them, the page shows the repository from the image digest (pulled images), or "likely an older build of X" when a tagged image has the same command, workdir and platform, or else the image command.
 - **Copyable remove commands** (the dashboard never runs them): each unused image has a **Copy** button for its `docker rmi …` command (shown on hover) (all tags are listed, because removing one tag keeps the image while other tags point to it; images used by a container have none). With the **Unused** filter the page offers `docker image prune -a`, with **Dangling** `docker image prune`; both act on the whole host, not only on the rows shown.
+
+**Networks:** every Docker network is listed, also those no container uses ("Unused"). Built-in `bridge`, `host` and `none` are marked and never get a remove command; other unused networks get a **Copy** button for `docker network rm …`, and the **Unused** filter offers `docker network prune`. IP addresses exist only while a container runs, so stopped containers are listed without them. The container detail page shows the container's IPv4, IPv6, MAC address and gateway in each network.
 
 **Volumes:** "Unused" means not mounted by any container, running or stopped. *Anonymous* volumes get a random 64-character name from Docker (e.g. for a `VOLUME` line in a Dockerfile or `docker run -v /path` without a name); they are easy to forget and pile up. Sizes are shown per volume and in the summary (with the measurement age), and the table can be sorted by size. Each unused volume has a **Copy** button for its `docker volume rm …` command; the **Unused** filter offers `docker volume prune -a` (all unused volumes, Docker 23+), the **Anonymous** filter `docker volume prune` (unused anonymous volumes only). Removing a volume deletes its data, and the page says so. Container detail pages link mounted volumes to their volume page.
 
@@ -490,6 +497,7 @@ The detail page also has a **Container inspect (new tab)** link: the full `docke
 | `docker_status_volumes`, `_volumes_unused`, `_volumes_anonymous` | Number of volumes |
 | `docker_status_volumes_size_bytes`, `_volumes_unused_size_bytes` | Sums of measured volume sizes |
 | `docker_status_volume_size_bytes{name}` | Measured size of each volume |
+| `docker_status_networks`, `_networks_unused` | Number of networks (all / no container connected, built-in ones included) |
 | `docker_status_compose_projects` | Number of Compose projects |
 | `docker_status_compose_project_containers{project}`, `_containers_running{project}` | Containers per Compose project (all / running) |
 | `docker_status_disk_usage_measured_timestamp_seconds` | When sizes were last measured (every `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS`) |
@@ -515,7 +523,7 @@ Example alert ideas: `docker_status_data_age_seconds > 120` (collector down), `d
 
 Each collector run writes to `db/data/docker_status.db` by default; override it with `COLLECTOR_DB_PATH`. The schema is created automatically on start.
 
-- One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`; the same model for `images` (by ID) and `volumes` (by name).
+- One row per container ID in the `containers` table, refreshed with `INSERT ... ON CONFLICT(id) DO UPDATE`; the same model for `images` (by ID), `volumes` (by name) and `networks` (by ID).
 - Schema upgrades: columns added in later versions are created with `ALTER TABLE ... ADD COLUMN` on collector start, so existing databases keep their data.
 - Labels and networks are stored as JSON text; unavailable metrics are stored as `NULL`, never `0`.
 - All containers seen in a run get the same `last_seen_at`. After a successful listing, rows with an older `last_seen_at` (containers removed from Docker) are deleted.

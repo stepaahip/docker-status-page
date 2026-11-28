@@ -6,6 +6,8 @@ text. These endpoints never talk to Docker themselves.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
@@ -57,8 +59,13 @@ def inspect_page(request: Request, container_id: str) -> HTMLResponse:
     context = {
         **page_context(containers),
         "refresh_seconds": None,  # reloading would ask the collector again
-        "container": container,
-        "container_id": container_id,
+        "found": container is not None,
+        "missing_text": f"Container {container_id} was not found. It may have been removed.",
+        "section": ("Containers", "/"),
+        "object_name": container["name"] if container else None,
+        "object_href": f"/containers/{quote(container_id)}",
+        "request_url": f"/containers/{quote(container_id)}/inspect",
+        "hint": "It includes environment variables, which may contain secrets.",
     }
     return templates.TemplateResponse(
         request,
