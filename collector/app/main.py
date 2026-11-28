@@ -29,7 +29,7 @@ from docker import DockerClient
 from app import config, db, logs, trigger
 from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
-from app.inventory import collect_images, collect_volumes, fetch_disk_usage
+from app.inventory import collect_images, collect_networks, collect_volumes, fetch_disk_usage
 from app.models import ContainerSnapshot
 
 logger = logging.getLogger(__name__)
@@ -49,6 +49,7 @@ class PassStats:
     duration_seconds: float
     images: int = 0
     volumes: int = 0
+    networks: int = 0
 
 
 # Formatting helpers for the DEBUG summary line ("n/a" = unknown, not 0)
@@ -84,7 +85,7 @@ def run_once(
     collect_size: bool = False,
 ) -> PassStats:
     """
-    Run one collection pass: read all containers, images and volumes from
+    Run one collection pass: read all containers, images, volumes and networks from
     Docker and update the DB in one transaction.
 
     Raises if Docker cannot be listed; in that case the DB is not touched.
@@ -102,9 +103,11 @@ def run_once(
     results = collect_snapshots(containers, max_workers)
     sizes = fetch_container_sizes(client) if collect_size else {}
 
-    # Images and volumes: one list call each (plus an inspect for new images)
+    # Images and volumes: one list call each (plus an inspect for new images);
+    # networks: one inspect per network
     images = collect_images(client, db.fetch_image_details(conn))
     volumes = collect_volumes(client)
+    networks = collect_networks(client)
 
     saved = failed = 0
     # `with conn` = one transaction: commit on success, rollback on error
@@ -131,6 +134,9 @@ def run_once(
         for volume in volumes:
             db.upsert_volume(conn, volume, run_started_at)
         db.delete_missing(conn, run_started_at, "volumes")
+        for network in networks:
+            db.upsert_network(conn, network, run_started_at)
+        db.delete_missing(conn, run_started_at, "networks")
 
     return PassStats(
         found=len(containers),
@@ -140,6 +146,7 @@ def run_once(
         duration_seconds=time.monotonic() - started,
         images=len(images),
         volumes=len(volumes),
+        networks=len(networks),
     )
 
 
@@ -178,13 +185,14 @@ def _safe_pass(
         return None, False
 
     logger.info(
-        "Pass done: found=%d saved=%d failed=%d removed=%d images=%d volumes=%d duration=%.1fs",
+        "Pass done: found=%d saved=%d failed=%d removed=%d images=%d volumes=%d networks=%d duration=%.1fs",
         stats.found,
         stats.saved,
         stats.failed,
         stats.removed,
         stats.images,
         stats.volumes,
+        stats.networks,
         stats.duration_seconds,
     )
     return client, True

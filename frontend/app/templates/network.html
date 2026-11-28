@@ -1,13 +1,135 @@
 {% extends "base.html" %}
+{% from "_macros.html" import copy_command %}
 {% set active = "networks" %}
-{% block title %}{{ network }} · Docker Status Page{% endblock %}
+{% block title %}{{ network.name if network else "Not found" }} · Docker Status Page{% endblock %}
 
 {% block content %}
 <p class="breadcrumb"><a href="/networks">Networks</a> /</p>
-<h2 class="detail-title">{{ network }}</h2>
-{% if containers %}
-  {% include "_container_table.html" %}
+
+{% if not network %}
+  <p class="notice">Network <code>{{ network_name }}</code> was not found. It may have been removed.</p>
 {% else %}
-  <p class="notice">No containers are attached to network <code>{{ network }}</code>.</p>
+{% set n = network %}
+<h2 class="detail-title">
+  {{ n.name }}
+  {% if n.builtin %}<span class="status">built-in</span>{% endif %}
+  {% if n.internal %}<span class="status">internal</span>{% endif %}
+  {% if not n.members %}<span class="status">unused</span>{% endif %}
+</h2>
+
+{% if n.id %}
+<div class="log-links">
+  <p>
+    <span class="log-links-label">Network inspect (new tab):</span>
+    <a class="chip" href="/networks/{{ n.name | urlencode }}/inspect" target="_blank" rel="noopener">Full JSON</a>
+  </p>
+</div>
+{% endif %}
+
+{% if not n.id %}
+<p class="notice">No details: <code>{{ n.name }}</code> is used by containers but is not a Docker network
+  (e.g. the <code>container:&lt;id&gt;</code> network mode), or the collector has not stored network data yet.</p>
+{% else %}
+<div class="cards">
+  <section class="card">
+    <h3>Overview</h3>
+    <dl>
+      <dt>ID</dt><dd class="mono wrap">{{ n.id }}</dd>
+      <dt>Driver</dt><dd>{{ n.driver or "—" }}</dd>
+      <dt>Scope</dt><dd>{{ n.scope or "—" }}</dd>
+      <dt>Created</dt><dd title="{{ n.created_at or '' }}">{{ n.created_at | age }}{% if n.created_at %} <span class="muted">({{ n.created_at[:19] | replace("T", " ") }})</span>{% endif %}</dd>
+      {% if n.compose_project %}<dt>Compose</dt><dd>project <a href="/compose/{{ n.compose_project | urlencode }}">{{ n.compose_project }}</a></dd>{% endif %}
+      <dt>Remove</dt>
+      <dd>{% if n.remove_command %}{{ copy_command(n.remove_command) }}
+          {% elif n.builtin %}<span class="muted">built-in network, cannot be removed</span>
+          {% else %}<span class="muted">in use: disconnect or remove its containers first</span>{% endif %}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h3>Settings</h3>
+    <dl>
+      <dt>IPv4</dt><dd>{{ "enabled" if n.enable_ipv4 else "disabled" }}</dd>
+      <dt>IPv6</dt><dd>{{ "enabled" if n.enable_ipv6 else "disabled" }}</dd>
+      <dt>Internal</dt><dd>{{ "yes: no access to outside networks" if n.internal else "no" }}</dd>
+      <dt>Attachable</dt><dd>{{ "yes" if n.attachable else "no" }}</dd>
+      {% if n.ingress %}<dt>Ingress</dt><dd>yes (swarm routing mesh)</dd>{% endif %}
+      <dt>IPAM driver</dt><dd>{{ n.ipam_driver or "—" }}</dd>
+    </dl>
+  </section>
+</div>
+
+<section>
+  <h3>Subnets</h3>
+  {% if n.subnets %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Version</th><th>Subnet</th><th>Gateway</th><th>Usable addresses</th><th class="num">Count</th><th>Dynamic pool</th><th class="num">In use</th><th class="num">Free (pool)</th></tr></thead>
+      <tbody>
+        {% for s in n.subnets %}
+        <tr>
+          <td>{{ "IPv" ~ s.version if s.version else "—" }}</td>
+          <td class="mono">{{ s.subnet }}</td>
+          <td class="mono">{{ s.gateway or "—" }}</td>
+          <td class="mono">{% if s.first %}{{ s.first }} – {{ s.last }}{% else %}—{% endif %}</td>
+          <td class="num">{{ s.usable or "—" }}</td>
+          <td class="mono">{{ s.ip_range or "whole subnet" }}</td>
+          <td class="num">{{ "{:,}".format(s.ips_in_use) if s.ips_in_use is not none else "—" }}</td>
+          <td class="num">{{ "{:,}".format(s.ips_available) if s.ips_available is not none else "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">"In use" counts Docker's reserved addresses too (network, gateway, broadcast). "In use" and "Free" need Docker 29 or newer.</p>
+  {% else %}<p class="muted">No subnets: the <code>{{ n.driver }}</code> driver does not use Docker's address management.</p>{% endif %}
+</section>
+
+{% endif %}
+
+<section>
+  <h3>Containers <span class="muted">{{ n.members | length }}</span></h3>
+  {% if n.members %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Container</th><th>Status</th><th>IPv4</th><th>IPv6</th><th>MAC</th></tr></thead>
+      <tbody>
+        {% for m in n.members %}
+        <tr>
+          <td><a class="name" href="/containers/{{ m.container.id | urlencode }}">{{ m.container.name }}</a></td>
+          <td><span class="status status-{{ m.container.status }}">{{ m.container.status }}</span></td>
+          <td class="mono">{{ m.ipv4 or "—" }}</td>
+          <td class="mono">{{ m.ipv6 or "—" }}</td>
+          <td class="mono">{{ m.mac or "—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Stopped containers stay connected but have no address until they start again.</p>
+  {% else %}<p class="muted">No container is connected to this network.</p>{% endif %}
+</section>
+
+{% if n.id %}
+<div class="cards">
+  <section class="card">
+    <h3>Driver options</h3>
+    {% if n.options %}
+    <dl>
+      {% for key, value in n.options | dictsort %}<dt class="mono">{{ key }}</dt><dd class="mono wrap">{{ value }}</dd>{% endfor %}
+    </dl>
+    {% else %}<p class="muted">None.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h3>Labels</h3>
+    {% if n.labels %}
+    <dl>
+      {% for key, value in n.labels | dictsort %}<dt class="mono">{{ key }}</dt><dd class="mono wrap">{% if value == "" %}<span class="muted">(empty)</span>{% else %}{{ value }}{% endif %}</dd>{% endfor %}
+    </dl>
+    {% else %}<p class="muted">No labels.</p>{% endif %}
+  </section>
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}

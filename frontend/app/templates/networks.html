@@ -1,29 +1,102 @@
 {% extends "base.html" %}
+{% from "_macros.html" import copy_button, bulk_command %}
 {% set active = "networks" %}
 {% block title %}Networks · Docker Status Page{% endblock %}
 
-{% from "_macros.html" import search_form %}
+{% macro th(key, title, cls="") -%}
+  {%- set is_current = sort == key -%}
+  {%- set next_order = ("asc" if order == "desc" else "desc") if is_current else none -%}
+  <th class="{{ cls }}{% if is_current %} sorted{% endif %}"{% if is_current %} aria-sort="{{ 'descending' if order == 'desc' else 'ascending' }}"{% endif %}>
+    <a href="{{ url_with(request, sort=key, order=next_order) }}">{{ title }}{% if is_current %} {{ "↓" if order == "desc" else "↑" }}{% endif %}</a>
+  </th>
+{%- endmacro %}
 
 {% block content %}
-{{ search_form("/networks", query, "Search network or container name…", networks | length, "network") }}
+{% if no_details %}
+<p class="notice">Only networks used by containers are listed: network details appear after the next collector pass (collector version with network support).</p>
+{% endif %}
+<p class="summary-line">{{ network_total }} network{{ "s" if network_total != 1 }} · unused: {{ unused_total }}</p>
+
+<div class="toolbar">
+  <form class="search" method="get" action="/networks" role="search">
+    <span class="search-field">
+      <input type="search" name="q" value="{{ query }}" placeholder="Search name, subnet, IP, container…" aria-label="Search networks">
+      {% if query %}<a class="search-clear" href="{{ url_with(request, q=none) }}" title="Clear search" aria-label="Clear search">×</a>{% endif %}
+    </span>
+    {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+    {% if sort != "name" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <button class="button" type="submit">Search</button>
+  </form>
+  <div class="chips" aria-label="Quick filters">
+    {% for key, title in [("all", "All"), ("used", "With containers"), ("unused", "Unused")] %}
+    <a class="chip{% if state == key %} active{% endif %}"
+       href="{{ url_with(request, state=(none if key == 'all' else key)) }}">{{ title }} <span class="muted">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+</div>
+
+{% if state == "unused" %}
+{{ bulk_command("Remove all unused networks on the host:", prune_networks,
+                "Not only the ones shown: any custom network no container uses. Built-in bridge, host and none are kept.") }}
+{% endif %}
+
+{% if query %}
+<p class="filter">Search: <code>{{ query }}</code> <a href="{{ url_with(request, q=none) }}" aria-label="Remove search">×</a> · {{ networks | length }} match{{ "es" if networks | length != 1 }}</p>
+{% endif %}
+
 {% if networks %}
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Network</th><th class="num">Containers</th><th class="num">Running</th><th>Attached containers</th></tr></thead>
+    <thead>
+      <tr>
+        {{ th("name", "Network") }}
+        {{ th("driver", "Driver") }}
+        <th>Subnet</th>
+        <th>Gateway</th>
+        {{ th("containers", "Containers", "num") }}
+        <th>Attached containers</th>
+        {{ th("created", "Created") }}
+        <th>Remove</th>
+      </tr>
+    </thead>
     <tbody>
       {% for n in networks %}
       <tr>
-        <td><a class="name" href="/networks/{{ n.name | urlencode }}">{{ n.name }}</a></td>
-        <td class="num">{{ n.total }}</td>
-        <td class="num">{{ n.running }}</td>
-        <td class="wrap">{{ n.containers | join(", ") }}</td>
+        <td>
+          <a class="name" href="/networks/{{ n.name | urlencode }}">{{ n.name }}</a>
+          {% if n.builtin %}<span class="status">built-in</span>{% endif %}
+          {% if n.internal %}<span class="status">internal</span>{% endif %}
+          {% if n.compose_project %}<span class="sub">compose: {{ n.compose_project }}</span>{% endif %}
+        </td>
+        <td>{{ n.driver or "—" }}</td>
+        <td class="mono">{% for s in n.subnets %}{{ s.subnet }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        <td class="mono">{% for s in n.subnets %}{{ s.gateway or "—" }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+        <td class="num">
+          {% if n.members %}{{ n.members | length }}{% if n.running != n.members | length %} <span class="muted">({{ n.running }} running)</span>{% endif %}
+          {% else %}<span class="muted">unused</span>{% endif %}
+        </td>
+        <td class="wrap">{% for m in n.members %}<a href="/containers/{{ m.container.id | urlencode }}">{{ m.container.name }}</a>{% if m.ipv4 %} <span class="muted mono">{{ m.ipv4 }}</span>{% endif %}{{ ", " if not loop.last }}{% else %}—{% endfor %}</td>
+        <td title="{{ n.created_at or '' }}">{{ n.created_at | age }}</td>
+        <td>
+          {% if n.remove_command %}{{ copy_button(n.remove_command) }}
+          {% elif n.builtin %}<span class="muted" title="Docker's built-in networks cannot be removed">—</span>
+          {% elif n.members %}<span class="muted" title="Disconnect or remove its containers first">in use</span>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
-<p class="hint">Only networks used by at least one container are listed.</p>
+{% elif query or state != "all" %}
+<p class="notice">No networks match the current filters. <a href="/networks">Show all</a></p>
 {% else %}
-<p class="notice">{% if query %}No networks match the search. <a href="/networks">Show all</a>{% else %}No networks found.{% endif %}</p>
+<p class="notice">No networks found.</p>
 {% endif %}
+
+<ul class="hints">
+  <li>"With containers" = at least one container (running or stopped) is connected; "Unused" = none.</li>
+  <li>IP addresses are shown only for running containers: Docker assigns them when a container starts.</li>
+  <li>"Copy" copies a <code>docker network rm</code> command (hover to see it). The dashboard is read-only: it only shows commands to run on the host yourself.</li>
+</ul>
 {% endblock %}
