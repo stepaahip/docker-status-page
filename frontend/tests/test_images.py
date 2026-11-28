@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 from app import inventory
 from tests.test_routes import IMAGES_SCHEMA, add_row, iso
@@ -14,7 +15,7 @@ NGINX_SHORT, OLD_SHORT, DANGLING_SHORT = "1" * 12, "2" * 12, "3" * 12
 
 
 def add_image(db_path, image_id, tags=(), size=1000, labels=None, digests=(), command="run"):
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(IMAGES_SCHEMA)
         conn.execute(
             "INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -207,7 +208,7 @@ def test_images_page_copy_buttons_and_bulk_commands(db_path, client):
 def test_images_real_disk_usage_from_host_usage(db_path, client):
     setup_images(db_path)
     assert "on disk:" not in client.get("/images").text  # not measured yet
-    with sqlite3.connect(db_path) as conn:
+    with closing(sqlite3.connect(db_path)) as conn, conn:
         conn.execute(
             "CREATE TABLE host_usage (key TEXT PRIMARY KEY, value INTEGER, measured_at TEXT NOT NULL)"
         )

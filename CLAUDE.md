@@ -31,7 +31,10 @@ ruff check . && ruff format .
 ```
 
 - CI (`.github/workflows/ci.yml`, pushes to `main` and pull requests) fails on any ruff lint or formatting problem: run both
-  ruff commands before committing. Line length is 110 (`pyproject.toml`).
+  ruff commands before committing. Line length is 110 (`pyproject.toml`). Ruff includes the bandit
+  security rules (`S`); silence a false positive only with `# noqa: S...` plus a comment why.
+- CI also fails on CRITICAL/HIGH image vulnerabilities with a fix (Trivy). Accepting one means an
+  entry in `.trivyignore` with a reason and an `exp:` date, never removing the scan.
 
 - Python 3.14 (same as the Docker images). Run modules from the service directory (`python3 -m app.<module>`).
 - Default DB path: `db/data/docker_status.db`, override with `COLLECTOR_DB_PATH`.
