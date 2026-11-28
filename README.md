@@ -74,7 +74,7 @@ Open http://127.0.0.1:8000.
 | --- | --- | --- |
 | `collector` (`docker-status-collector`) | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
 | `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
-| `sqlite` (optional, profile `tools`) | `alpine/sqlite:3.49.2` | `data` volume read-only, no network |
+| `sqlite` (optional, profile `tools`) | `alpine/sqlite` (version and digest in `docker-compose.yml`) | `data` volume read-only, no network |
 
 Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, base image `python:3.14.10-slim-trixie` pinned by digest, Python packages installed from lock files with hashes.
 
@@ -331,7 +331,7 @@ ruff format .                  # format the code (ruff format --check . only rep
 
 Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's `pyproject.toml`, so editors, CI and the commands above use the same rules.
 
-**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: ruff lint and format check, tests with coverage for both services on Python 3.14 (the version used in the images), and, after they pass, a build of both Docker images. The coverage table is shown in the run summary.
+**CI:** GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and on every pull request: ruff lint and format check, tests with coverage for both services on Python 3.14 (the version used in the images), and, after they pass, a build of both Docker images. The coverage table is shown in the run summary.
 
 #### Dependencies and lock files
 
@@ -613,7 +613,7 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 
 **6.2 Dependency pinning**
 - [x] Lock files with exact versions of all dependencies, including transitive ones, with hashes (pip-tools).
-- [ ] Dependabot for Python packages, base images and GitHub Actions (weekly, minor/patch grouped).
+- [x] Dependabot for Python packages, base images and GitHub Actions (weekly, minor/patch grouped).
 - [x] Pin base images by digest; pin GitHub Actions by commit SHA.
 
 **6.3 Security scanning**
