@@ -5,7 +5,10 @@
 name: CI
 
 on:
+  # Pushes to main only: changes from other branches arrive as pull requests
+  # (e.g. from Dependabot), so a branch push and its pull request do not run CI twice
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch: # "Run workflow" button in the Actions tab
 
