@@ -1,7 +1,7 @@
 """
 All SQLite access for the collector.
 
-Storage model: one row per container ID (and per image ID, per volume name)
+Storage model: one row per container ID (and per image ID, volume name, network ID)
 holding its latest snapshot. Every collector run writes rows with the same
 `last_seen_at` timestamp; rows that were not refreshed in a run belong to
 objects removed from Docker. The small `host_usage` table keeps host-wide
@@ -18,7 +18,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from app.models import ContainerSnapshot, DiskUsage, ImageSnapshot, VolumeSnapshot
+from app.models import ContainerSnapshot, DiskUsage, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS containers (
@@ -80,6 +80,28 @@ CREATE TABLE IF NOT EXISTS volumes (
     last_seen_at     TEXT NOT NULL,
     size_bytes       INTEGER,           -- from `docker system df`, NULL = not measured
     size_measured_at TEXT
+)
+"""
+
+NETWORKS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS networks (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    driver           TEXT,
+    scope            TEXT,
+    created_at       TEXT,
+    internal         INTEGER NOT NULL,
+    attachable       INTEGER NOT NULL,
+    ingress          INTEGER NOT NULL,
+    enable_ipv4      INTEGER NOT NULL,
+    enable_ipv6      INTEGER NOT NULL,
+    ipam_driver      TEXT,
+    subnets          TEXT NOT NULL,     -- JSON array of subnet objects
+    options          TEXT NOT NULL,     -- JSON object, secrets masked
+    labels           TEXT NOT NULL,     -- JSON object
+    containers       TEXT NOT NULL,     -- JSON array: endpoints of running containers
+    compose_project  TEXT,
+    last_seen_at     TEXT NOT NULL
 )
 """
 
@@ -205,11 +227,40 @@ ON CONFLICT(name) DO UPDATE SET
     last_seen_at    = excluded.last_seen_at
 """
 
+UPSERT_NETWORK = """
+INSERT INTO networks (
+    id, name, driver, scope, created_at, internal, attachable, ingress, enable_ipv4, enable_ipv6,
+    ipam_driver, subnets, options, labels, containers, compose_project, last_seen_at
+)
+VALUES (
+    :id, :name, :driver, :scope, :created_at, :internal, :attachable, :ingress, :enable_ipv4, :enable_ipv6,
+    :ipam_driver, :subnets, :options, :labels, :containers, :compose_project, :last_seen_at
+)
+ON CONFLICT(id) DO UPDATE SET
+    name            = excluded.name,
+    driver          = excluded.driver,
+    scope           = excluded.scope,
+    created_at      = excluded.created_at,
+    internal        = excluded.internal,
+    attachable      = excluded.attachable,
+    ingress         = excluded.ingress,
+    enable_ipv4     = excluded.enable_ipv4,
+    enable_ipv6     = excluded.enable_ipv6,
+    ipam_driver     = excluded.ipam_driver,
+    subnets         = excluded.subnets,
+    options         = excluded.options,
+    labels          = excluded.labels,
+    containers      = excluded.containers,
+    compose_project = excluded.compose_project,
+    last_seen_at    = excluded.last_seen_at
+"""
+
 # One constant statement per table: table names cannot be query parameters
 DELETE_MISSING = {
     "containers": "DELETE FROM containers WHERE last_seen_at < ?",
     "images": "DELETE FROM images WHERE last_seen_at < ?",
     "volumes": "DELETE FROM volumes WHERE last_seen_at < ?",
+    "networks": "DELETE FROM networks WHERE last_seen_at < ?",
 }
 
 
@@ -229,6 +280,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(SCHEMA)
     conn.execute(IMAGES_SCHEMA)
     conn.execute(VOLUMES_SCHEMA)
+    conn.execute(NETWORKS_SCHEMA)
     conn.execute(HOST_USAGE_SCHEMA)
     for table, columns in ADDED_TABLE_COLUMNS.items():
         existing_columns = {row["name"] for row in conn.execute(TABLE_INFO[table])}
@@ -296,6 +348,31 @@ def upsert_volume(conn: sqlite3.Connection, volume: VolumeSnapshot, seen_at: str
     row["anonymous"] = int(row["anonymous"])
     row["last_seen_at"] = seen_at
     conn.execute(UPSERT_VOLUME, row)
+
+
+def upsert_network(conn: sqlite3.Connection, network: NetworkSnapshot, seen_at: str) -> None:
+    """Insert a new network row or update the existing one (by ID)."""
+    row = network.to_dict()
+    for key in ("subnets", "containers"):
+        row[key] = json.dumps(row[key])
+    for key in ("options", "labels"):
+        row[key] = json.dumps(row[key], sort_keys=True)
+    for key in ("internal", "attachable", "ingress", "enable_ipv4", "enable_ipv6"):
+        row[key] = int(row[key])
+    row["last_seen_at"] = seen_at
+    conn.execute(UPSERT_NETWORK, row)
+
+
+def fetch_networks(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """Read all network rows back with JSON fields decoded (used by tests)."""
+    rows = conn.execute("SELECT * FROM networks ORDER BY name").fetchall()
+    result = []
+    for r in rows:
+        item = dict(r)
+        for key in ("subnets", "options", "labels", "containers"):
+            item[key] = json.loads(item[key])
+        result.append(item)
+    return result
 
 
 def fetch_image_details(conn: sqlite3.Connection) -> Dict[str, Tuple[Any, Any, Any, Any]]:

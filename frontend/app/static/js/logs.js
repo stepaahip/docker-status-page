@@ -14,6 +14,7 @@
 
   var isInspect = root.dataset.kind === "inspect";
   var containerId = root.dataset.containerId;
+  var requestUrl = root.dataset.requestUrl;  // inspect pages: where to POST the request
   var containerName = root.dataset.containerName;
   var output = document.getElementById("logs-output");
   var statusText = document.getElementById("logs-status");
@@ -60,8 +61,8 @@
       buttons.forEach(function (b) { b.classList.toggle("active", b.dataset.lines === lines); });
     }
     setStatus("Loading…");
-    var url = "/containers/" + encodeURIComponent(containerId) +
-              (isInspect ? "/inspect" : "/logs?lines=" + encodeURIComponent(lines));
+    var url = isInspect ? requestUrl
+            : "/containers/" + encodeURIComponent(containerId) + "/logs?lines=" + encodeURIComponent(lines);
     try {
       var response = await fetch(url, { method: "POST", headers: { "X-Requested-By": "dashboard" } });
       var data = await response.json().catch(function () { return {}; });

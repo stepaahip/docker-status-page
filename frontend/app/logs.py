@@ -3,7 +3,8 @@ Container logs and `docker inspect` on demand: requests to the collector and the
 
 Protocol (shared with collector/app/logs.py), files in `<trigger dir>/logs/`:
 - dashboard writes `<id>.request`, JSON {"container_id": "...", "lines": 100 | "all"}
-  for logs or {"container_id": "...", "kind": "inspect"} for inspect data;
+  for logs, {"container_id": "...", "kind": "inspect"} for inspect data or
+  {"network_id": "...", "kind": "network_inspect"} for a network's inspect data;
 - collector writes `<id>.log` (text, only on success) and then `<id>.json`
   (status, truncated flag), and deletes the request;
 - dashboard serves the text once and deletes both files.
@@ -74,15 +75,19 @@ def create_request(
     trigger_dir: Path, container_id: str, lines: Union[int, str, None], kind: str = "logs"
 ) -> Optional[str]:
     """
-    Write a request for the collector: logs (`lines`) or inspect data
-    (`kind="inspect"`). Returns its id, or None if too many are pending.
+    Write a request for the collector: logs (`lines`), inspect data
+    (`kind="inspect"`) or a network's inspect data (`kind="network_inspect"`,
+    `container_id` is then the network ID). Returns its id, or None if too
+    many are pending.
     """
     directory = logs_dir(trigger_dir)
     directory.mkdir(parents=True, exist_ok=True)
     if pending_count(directory) >= MAX_PENDING_REQUESTS:
         return None
     request_id = secrets.token_hex(16)
-    if kind == "inspect":
+    if kind == "network_inspect":
+        data = json.dumps({"network_id": container_id, "kind": "network_inspect"})
+    elif kind == "inspect":
         data = json.dumps({"container_id": container_id, "kind": "inspect"})
     else:
         data = json.dumps({"container_id": container_id, "lines": lines})

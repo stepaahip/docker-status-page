@@ -116,6 +116,27 @@ def fetch_volumes(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     return result
 
 
+def fetch_networks(db_path: Path) -> Optional[List[Dict[str, Any]]]:
+    """All network rows, or None if the collector has not created the table yet."""
+    rows = _fetch_rows(
+        db_path,
+        "SELECT id, name, driver, scope, created_at, internal, attachable, ingress, enable_ipv4, "
+        "enable_ipv6, ipam_driver, subnets, options, labels, containers, compose_project, last_seen_at "
+        "FROM networks",
+    )
+    if rows is None:
+        return None
+    result = []
+    for r in rows:
+        item = dict(r)
+        for key in ("subnets", "options", "labels", "containers"):
+            item[key] = json.loads(item[key])
+        for key in ("internal", "attachable", "ingress", "enable_ipv4", "enable_ipv6"):
+            item[key] = bool(item[key])
+        result.append(item)
+    return result
+
+
 def fetch_host_usage(db_path: Path) -> Dict[str, Dict[str, Any]]:
     """
     Host-wide values from `docker system df`, e.g.
