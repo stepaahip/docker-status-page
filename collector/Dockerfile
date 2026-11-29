@@ -40,4 +40,22 @@ ENV COLLECTOR_DB_PATH=/data/docker_status.db \
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "-m", "app.healthcheck"]
 
+# Version information, passed as build arguments by CI (from the git tag) or by
+# `docker compose build` (see .env.example). Defined last: a new version does not
+# invalidate the cached layers above.
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=""
+ARG BUILD_DATE=""
+ENV APP_VERSION=${APP_VERSION} \
+    GIT_COMMIT=${GIT_COMMIT} \
+    BUILD_DATE=${BUILD_DATE}
+# Standard OCI image labels: shown by `docker inspect` and by GitHub Container Registry
+LABEL org.opencontainers.image.title="Docker Status Page collector" \
+      org.opencontainers.image.description="Reads container, image, volume and network data from the Docker API and stores it in SQLite" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.source="https://github.com/stepaahip/docker-status-page" \
+      org.opencontainers.image.licenses="MIT"
+
 CMD ["python", "-m", "app.main"]

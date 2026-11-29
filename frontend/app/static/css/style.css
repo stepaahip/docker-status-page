@@ -56,6 +56,13 @@ body {
 
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
+/* Application version, top-right corner */
+.app-version {
+  color: var(--muted);
+  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+
 .refresh-message { color: var(--muted); font-size: 13px; }
 
 .button {

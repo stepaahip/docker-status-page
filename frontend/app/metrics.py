@@ -21,6 +21,7 @@ import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
+from app import config
 from app.state import attention_reasons
 from app.templating import parse_time
 
@@ -202,6 +203,11 @@ def render_metrics(
     data_available = MetricFamily("data_available", "1 if the collector database has data.")
     data_available.add({}, containers is not None)
 
+    # Standard Prometheus pattern: the build details are labels, the value is always 1
+    build = config.get_build_info()
+    build_info = MetricFamily("build_info", "Dashboard version and git commit (value is always 1).")
+    build_info.add({"version": build["version"], "revision": build["revision"]}, 1)
+
     last_pass = MetricFamily(
         "last_pass_timestamp_seconds", "Unix time of the last successful collector pass."
     )
@@ -283,6 +289,7 @@ def render_metrics(
     lines: List[str] = []
     inventory = _inventory_families(images, volumes, host_usage or {})
     for family in (
+        build_info,
         data_available,
         last_pass,
         data_age,

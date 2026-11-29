@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -11,6 +12,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
+from app import config
 from app.logs import LINE_CHOICES
 from app.state import attention_reasons, display_ports, exit_code_meaning
 
@@ -98,6 +100,14 @@ def breakable(value: Optional[str]) -> Markup:
     return Markup(str(escape(value)).replace("/", "/<wbr>").replace(":", ":<wbr>"))  # noqa: S704
 
 
+def version_label(version: str) -> str:
+    """
+    "1.0.0" -> "v1.0.0" (also "1.0.0-3-gabc1234"); anything else as it is:
+    "dev", or a bare commit hash like "189fd56" before the first release tag.
+    """
+    return f"v{version}" if re.match(r"\d+\.\d+\.\d+", version) else version
+
+
 def url_with(request: Request, **changes: Optional[str]) -> str:
     """
     Current page URL with some query parameters changed, e.g.
@@ -119,6 +129,9 @@ def url_with(request: Request, **changes: Optional[str]) -> str:
 # filters are used as {{ value | bytes }}
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals["url_with"] = url_with
+# Version shown in the page header (read from the environment set in the image)
+templates.env.globals["build_info"] = config.get_build_info
+templates.env.filters["version_label"] = version_label
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
 templates.env.globals["display_ports"] = display_ports
