@@ -340,7 +340,7 @@ Tool settings (ruff rules, line length 110, pytest and coverage options) live in
 | Job | What it does |
 | --- | --- |
 | `collector`, `frontend` | ruff lint (including the bandit security rules `S`) and format check, tests with coverage on Python 3.14 (the version used in the images); the coverage table is shown in the run summary |
-| `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage) with the coverage reports of the test jobs; skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
+| `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage) with the coverage reports of the test jobs; fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
 | `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations |
 
 **Vulnerability scanning:** Trivy fails the run on CRITICAL and HIGH vulnerabilities that already have a fix (`--ignore-unfixed`): there is something to update. Accepted exceptions go to [`.trivyignore`](.trivyignore) with a reason and an expiry date, after which they fail again. The weekly run catches vulnerabilities published after the last change; a failed scheduled run is reported by e-mail. Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates. The images contain no `pip`: it is removed after installing the dependencies, because the application does not need it and its bundled libraries were the main source of findings.
@@ -635,7 +635,7 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [ ] Weekly scheduled CI run (Mondays) with the Trivy scan (new CVEs appear without code changes); after 6.5 it can scan the published images instead.
 - [x] Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates.
 - [x] Security lint rules in ruff (bandit, `S`).
-- [x] Static code analysis (SonarQube Cloud): quality gate "Sonar way"; first analysis passed (87% coverage, 0% duplication), findings fixed or accepted with a reason. The gate becomes blocking in CI (`sonar.qualitygate.wait`) once it is green on all code.
+- [x] Static code analysis (SonarQube Cloud): quality gate "Sonar way"; first analysis passed (87% coverage, 0% duplication), findings fixed or accepted with a reason. The gate is blocking: CI fails when it fails (`sonar.qualitygate.wait`).
 - [x] Document security limitations (`SECURITY.md`).
 
 **6.4 Version and branding**
