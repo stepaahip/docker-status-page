@@ -14,7 +14,13 @@ x-logging: &logging
 services:
   collector:
     container_name: docker-status-collector
-    build: ./collector
+    build:
+      context: ./collector
+      # Version information (see .env.example); "dev" when not set
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-}
+        BUILD_DATE: ${BUILD_DATE:-}
     image: docker-status-page-collector:local
     restart: unless-stopped
     logging: *logging
@@ -50,7 +56,13 @@ services:
 
   frontend:
     container_name: docker-status-frontend
-    build: ./frontend
+    build:
+      context: ./frontend
+      # Version information (see .env.example); "dev" when not set
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-}
+        BUILD_DATE: ${BUILD_DATE:-}
     image: docker-status-page-frontend:local
     restart: unless-stopped
     logging: *logging

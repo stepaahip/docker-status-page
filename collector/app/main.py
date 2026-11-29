@@ -307,7 +307,14 @@ def main() -> int:
     usage_interval = config.get_disk_usage_interval_seconds()
     next_usage_at = 0.0  # measure right after the first successful pass
 
-    logger.info("Collector started: interval=%ds workers=%d", interval, max_workers)
+    build = config.get_build_info()
+    logger.info(
+        "Collector %s (%s) started: interval=%ds workers=%d",
+        build["version"],
+        build["revision"] or "unknown commit",
+        interval,
+        max_workers,
+    )
     while not stop.is_set():
         # Remember whether a manual request was already waiting when the pass
         # started. A request made during the pass stays for the next pass, so

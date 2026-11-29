@@ -80,3 +80,20 @@ def test_disk_usage_interval(monkeypatch):
     monkeypatch.setenv("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", "0")
     with pytest.raises(ValueError):
         config.get_disk_usage_interval_seconds()
+
+
+def test_build_info_defaults_to_dev(monkeypatch):
+    for name in ("APP_VERSION", "GIT_COMMIT", "BUILD_DATE"):
+        monkeypatch.delenv(name, raising=False)
+    assert config.get_build_info() == {"version": "dev", "revision": "", "build_date": ""}
+
+
+def test_build_info_from_environment(monkeypatch):
+    monkeypatch.setenv("APP_VERSION", " 1.2.3 ")
+    monkeypatch.setenv("GIT_COMMIT", "abc1234")
+    monkeypatch.setenv("BUILD_DATE", "2026-11-29T10:00:00Z")
+    assert config.get_build_info() == {
+        "version": "1.2.3",
+        "revision": "abc1234",
+        "build_date": "2026-11-29T10:00:00Z",
+    }

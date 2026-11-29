@@ -96,3 +96,16 @@ def get_disk_usage_interval_seconds() -> int:
     Turned off together with the other sizes by COLLECTOR_COLLECT_SIZE=false.
     """
     return _get_positive_int("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", DEFAULT_DISK_USAGE_INTERVAL_SECONDS)
+
+
+def get_build_info() -> dict[str, str]:
+    """
+    Version of this build, set in the Docker image at build time (APP_VERSION,
+    GIT_COMMIT, BUILD_DATE). The version comes from the git tag: "1.0.0" for a
+    release, e.g. "1.0.0-3-gabc1234" between releases, "dev" when not set.
+    """
+    return {
+        "version": os.environ.get("APP_VERSION", "").strip() or "dev",
+        "revision": os.environ.get("GIT_COMMIT", "").strip(),
+        "build_date": os.environ.get("BUILD_DATE", "").strip(),
+    }
