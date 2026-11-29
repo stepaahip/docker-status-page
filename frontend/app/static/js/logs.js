@@ -93,8 +93,9 @@
     }
   }
 
+  // load() handles its own errors, so nothing waits for it: `void` marks that on purpose
   buttons.forEach(function (b) {
-    b.addEventListener("click", function () { load(b.dataset.lines); });
+    b.addEventListener("click", function () { void load(b.dataset.lines); });
   });
 
   wrap.addEventListener("change", function () {
@@ -112,6 +113,6 @@
     URL.revokeObjectURL(link.href);
   });
 
-  if (isInspect) load();
-  else if (root.dataset.initialLines) load(root.dataset.initialLines);
+  if (isInspect) void load();
+  else if (root.dataset.initialLines) void load(root.dataset.initialLines);
 })();
