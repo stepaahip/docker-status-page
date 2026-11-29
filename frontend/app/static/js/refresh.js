@@ -56,12 +56,13 @@
       showMessage("Could not request a refresh.");
       return;
     }
-    waitUntilDone();
+    // waitUntilDone() handles its own errors: `void` marks that nothing waits for it
+    void waitUntilDone();
   });
 
   // Someone already requested a refresh (e.g. in another tab): wait for it too
   if (button.dataset.pending === "true") {
     setBusy(true);
-    waitUntilDone();
+    void waitUntilDone();
   }
 })();
