@@ -234,6 +234,7 @@ The database schema is created by the collector on start (`db.py`), and new colu
 - [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
 - [x] Code quality: ruff lint and formatting, `pyproject.toml` per service, GitHub Actions CI with tests, coverage and image build.
 - [x] Container inspect on demand: full `docker inspect` JSON in a separate tab (via the collector, not stored).
+- [x] Security scanning in CI: Trivy (images, Dockerfiles), ruff bandit rules, SonarQube Cloud; `SECURITY.md`; no pip in the images.
 - [x] Networks inventory: all networks (new `networks` table), filters, detail page with subnets, address ranges and container IPs, network inspect, IP addresses on the container page, metrics.
 
 ### In progress / not yet verified
@@ -630,11 +631,11 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [x] Pin base images by digest; pin GitHub Actions by commit SHA.
 
 **6.3 Security scanning**
-- [ ] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason and an expiry date. Dockerfiles are checked for misconfigurations (`trivy config`).
+- [x] Scan container images and dependencies for known vulnerabilities (Trivy) in CI, after the image build; only vulnerabilities with an available fix fail the run (`--ignore-unfixed`), accepted exceptions go to `.trivyignore` with a reason and an expiry date. Dockerfiles are checked for misconfigurations (`trivy config`).
 - [ ] Weekly scheduled CI run (Mondays) with the Trivy scan (new CVEs appear without code changes); after 6.5 it can scan the published images instead.
 - [x] Response policy: CRITICAL with a fix → patch release soon; HIGH with a fix → next planned release; the rest → regular Dependabot updates.
 - [x] Security lint rules in ruff (bandit, `S`).
-- [ ] Static code analysis (SonarQube Cloud).
+- [x] Static code analysis (SonarQube Cloud): quality gate "Sonar way"; first analysis passed (87% coverage, 0% duplication), findings fixed or accepted with a reason. The gate becomes blocking in CI (`sonar.qualitygate.wait`) once it is green on all code.
 - [x] Document security limitations (`SECURITY.md`).
 
 **6.4 Version and branding**
