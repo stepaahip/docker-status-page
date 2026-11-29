@@ -37,6 +37,24 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
 
+# Version information, passed as build arguments by CI (from the git tag) or by
+# `docker compose build` (see .env.example). Defined last: a new version does not
+# invalidate the cached layers above.
+ARG APP_VERSION=dev
+ARG GIT_COMMIT=""
+ARG BUILD_DATE=""
+ENV APP_VERSION=${APP_VERSION} \
+    GIT_COMMIT=${GIT_COMMIT} \
+    BUILD_DATE=${BUILD_DATE}
+# Standard OCI image labels: shown by `docker inspect` and by GitHub Container Registry
+LABEL org.opencontainers.image.title="Docker Status Page dashboard" \
+      org.opencontainers.image.description="Read-only web dashboard and Prometheus metrics for the data collected by the collector" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.source="https://github.com/stepaahip/docker-status-page" \
+      org.opencontainers.image.licenses="MIT"
+
 # 0.0.0.0 inside the container is needed for port publishing to work;
 # docker-compose.yml publishes it on the host's 127.0.0.1 by default
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

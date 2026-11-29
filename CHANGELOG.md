@@ -1,0 +1,51 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub Release notes.
+
+## [Unreleased]
+
+First public release, planned as `1.0.0`.
+
+### Added
+
+- **Collector** service: reads containers, images, volumes and networks from the Docker Engine API
+  (in parallel, every 30 s) and keeps the latest state in SQLite; survives Docker outages and
+  stops gracefully.
+- **Dashboard** (FastAPI + Jinja2, no JavaScript framework): container table with search, quick
+  filters, sorting and a "Needs attention" block (unhealthy, crashed, OOM-killed, restart loops).
+- Container details: state, health, exit code explained, resources, published ports, networks
+  with IP and MAC addresses, mounts, labels.
+- Container logs (last 100 / 500 / 1000 lines or all, size-capped) and full `docker inspect`
+  JSON on demand, in a separate tab; never stored.
+- Docker Compose projects page: projects found by their labels, services, state, paths and
+  copyable `docker compose` commands.
+- Images page: usage, dangling images named from their digest, sizes and real disk usage,
+  copyable remove commands.
+- Volumes page: usage, anonymous volumes, sizes (`docker system df`), masked credential
+  options, copyable remove commands.
+- Networks page: all networks with subnets, gateways, address ranges and usage, connected
+  containers with their IPs, network inspect, copyable remove commands.
+- Labels index and filters by label and network.
+- Manual **Refresh** button that triggers an immediate collector pass.
+- Prometheus `/metrics` endpoint: containers, images, volumes, networks, Compose projects,
+  data freshness and `docker_status_build_info`.
+- Application version in the page header, in `/metrics` and in OCI image labels.
+- Docker Compose deployment with health checks, log rotation and persistent volumes.
+
+### Security
+
+- Only the collector can access the Docker socket; it has no network. The dashboard has
+  read-only database access and no endpoint that changes anything in Docker.
+- Hardened containers: non-root user, read-only root filesystem, all capabilities dropped,
+  `no-new-privileges`, dashboard published on `127.0.0.1` only.
+- Supply chain: lock files with hashes, base images and GitHub Actions pinned by digest / commit
+  SHA, weekly Dependabot updates, no `pip` in the images.
+- CI: ruff (including bandit security rules), tests with coverage, SonarQube Cloud quality gate,
+  Trivy image and Dockerfile scans, weekly scheduled run.
+- `SECURITY.md` with the security model and known limitations.
+
+[Unreleased]: https://github.com/stepaahip/docker-status-page/commits/main

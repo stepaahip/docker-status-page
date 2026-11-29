@@ -84,6 +84,7 @@ Hardening applied to both application containers: non-root user (UID 10001), rea
 - **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker becomes unreachable, the collector turns `unhealthy`.
 - **Collector network:** `network_mode: none` gives the collector no network interfaces except loopback; it reaches Docker only through the mounted unix socket. The dashboard therefore lists its network as `none`.
 - **Docker socket group:** the collector runs as a non-root user and gets socket access through `group_add: DOCKER_GID`. The socket's group ID differs between hosts, hence the `.env` setting.
+- **Version:** shown in the top-right corner of the dashboard, in `/metrics` (`docker_status_build_info`), in the collector's start-up log line and in the images' OCI labels (`docker inspect`). It comes from the git tag: `1.0.0` for a release, e.g. `1.0.0-3-gabc1234` for later commits; a local `docker compose up --build` shows `dev` unless `APP_VERSION` is set (see `.env.example`).
 - **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives `docker compose down` and image rebuilds. `docker compose down -v` deletes it (it is rebuilt on the next pass anyway).
 
 Common commands:
@@ -132,6 +133,7 @@ docker-status-page/
 ├── docker-compose.yml          # Both services, volumes, hardening, log rotation
 ├── .env.example                # Compose settings (copy to .env)
 ├── README.md
+├── CHANGELOG.md                # Changes per release (Keep a Changelog)
 ├── SECURITY.md                 # Security model, known limitations, how to report a vulnerability
 ├── CLAUDE.md                   # Working rules for AI-assisted development
 ├── sonar-project.properties    # SonarQube Cloud analysis settings
@@ -234,6 +236,7 @@ The database schema is created by the collector on start (`db.py`), and new colu
 - [x] Repository cleanup: removed empty placeholders, log rotation in Compose, Docker SDK 7.2.0, comments reviewed.
 - [x] Code quality: ruff lint and formatting, `pyproject.toml` per service, GitHub Actions CI with tests, coverage and image build.
 - [x] Container inspect on demand: full `docker inspect` JSON in a separate tab (via the collector, not stored).
+- [x] Application version (header, `/metrics`, OCI labels) from the git tag; `CHANGELOG.md`.
 - [x] Security scanning in CI: Trivy (images, Dockerfiles), ruff bandit rules, SonarQube Cloud; `SECURITY.md`; no pip in the images.
 - [x] Networks inventory: all networks (new `networks` table), filters, detail page with subnets, address ranges and container IPs, network inspect, IP addresses on the container page, metrics.
 
@@ -492,6 +495,7 @@ The detail page also has a **Container inspect (new tab)** link: the full `docke
 
 | Metric | Meaning |
 | --- | --- |
+| `docker_status_build_info{version,revision}` | Dashboard version and git commit, value always `1` |
 | `docker_status_data_available` | `1` if the collector database has data |
 | `docker_status_last_pass_timestamp_seconds`, `docker_status_data_age_seconds` | Freshness of the data (alert if the collector stops) |
 | `docker_status_containers{status}` | Number of containers per status |
@@ -639,9 +643,9 @@ Each step is discussed before it starts. The first public release is `v1.0.0`.
 - [x] Document security limitations (`SECURITY.md`).
 
 **6.4 Version and branding**
-- [ ] Application version shown in the dashboard header (top right), in `/metrics` (`docker_status_build_info`) and in image labels (OCI).
+- [x] Application version from the git tag, shown in the dashboard header (top right), in `/metrics` (`docker_status_build_info`), in the collector log and in image labels (OCI).
 - [x] Own logo next to the "Docker Status Page" title and as the browser tab icon (favicon).
-- [ ] `CHANGELOG.md` (Keep a Changelog format).
+- [x] `CHANGELOG.md` (Keep a Changelog format); the `Unreleased` section becomes `1.0.0` in 6.5.
 
 **6.5 Release workflow**
 - [ ] Release = Git tag `vX.Y.Z` on `main` (no release branches), separate `release.yml` that reuses `ci.yml`: tests → build → Trivy scan → only then publishes both images to GitHub Container Registry (`1.0.0`, `1.0`, `latest`) and creates a GitHub Release from `CHANGELOG.md`.

@@ -26,6 +26,10 @@
     </div>
     <div class="header-actions">
       <span id="refresh-message" class="refresh-message" role="status"></span>
+      {% set build = build_info() %}
+      <span class="app-version"
+            title="Version {{ build.version }}{% if build.revision %} · commit {{ build.revision }}{% endif %}{% if build.build_date %} · built {{ build.build_date }}{% endif %}">
+        {{ build.version | version_label }}</span>
       <a class="button" href="/metrics" target="_blank" rel="noopener"
          title="Prometheus metrics in text format (opens in a new tab)">Metrics ↗</a>
       <button id="refresh-button" class="button" type="button"
