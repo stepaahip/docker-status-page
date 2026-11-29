@@ -85,11 +85,15 @@ def display_ports(ports: List[Dict[str, Any]], request_host: str) -> List[Dict[s
         link_host = request_host if (wildcard or loopback) else host_ip
         if ":" in link_host:
             link_host = f"[{link_host}]"  # IPv6 literal in a URL
+        # A link for the user's browser to another container's port. The dashboard does not
+        # connect to it and cannot know whether that service speaks HTTP or HTTPS; local
+        # services are usually plain HTTP (SonarQube "use HTTPS" does not apply here).
+        url = f"http://{link_host}:{p['host_port']}" if p["protocol"] == "tcp" else None  # NOSONAR
         result.append(
             {
                 "label": f"{p['host_port']} → {p['container_port']}/{p['protocol']}",
                 "bind": "all interfaces" if wildcard else host_ip,
-                "url": f"http://{link_host}:{p['host_port']}" if p["protocol"] == "tcp" else None,
+                "url": url,
             }
         )
     return result
