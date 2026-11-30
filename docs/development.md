@@ -1,0 +1,165 @@
+# Development
+
+Rules for code changes (also for AI assistants) are in [CLAUDE.md](../CLAUDE.md). Work happens in
+`feature/<name>` branches that are merged into `main` after tests and a check on a live Docker host.
+
+## Repository layout
+
+```text
+docker-status-page/
+├── docker-compose.yml          # Both services from the published images: volumes, hardening, log rotation
+├── docker-compose.dev.yml      # Development: build the images from this checkout
+├── .env.example                # Settings (copy to .env)
+├── README.md, CHANGELOG.md, SECURITY.md, LICENSE
+├── CLAUDE.md                   # Working rules for AI-assisted development
+├── sonar-project.properties    # SonarQube Cloud analysis settings
+├── .trivyignore                # Accepted vulnerabilities (reason + expiry date)
+├── .github/
+│   ├── workflows/ci.yml        # CI: lint, tests, coverage, SonarQube, image build and Trivy scan
+│   ├── workflows/release.yml   # Release on a version tag: images to GHCR, GitHub Release
+│   └── dependabot.yml          # Weekly dependency update pull requests
+├── docs/                       # This documentation
+├── collector/                  # Only writer; the only service with Docker access
+│   ├── Dockerfile
+│   ├── requirements*.in        # Direct dependencies (edited by hand)
+│   ├── requirements*.txt       # Generated lock files with hashes
+│   ├── pyproject.toml          # Tool settings: ruff, pytest, coverage
+│   ├── app/
+│   │   ├── main.py             # Entry point: collection loop, signals, threads
+│   │   ├── config.py           # Settings from environment variables, version
+│   │   ├── docker_client.py    # Docker SDK client initialization
+│   │   ├── collector.py        # Container metadata and CPU/memory stats
+│   │   ├── inventory.py        # Images, volumes, networks, docker system df
+│   │   ├── models.py           # Snapshot dataclasses
+│   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
+│   │   ├── trigger.py          # Manual refresh requests
+│   │   ├── logs.py             # Logs and inspect data on demand
+│   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
+│   └── tests/                  # pytest with a fake Docker client (no Docker needed)
+└── frontend/                   # Read-only dashboard (FastAPI + Jinja2), same file scheme
+    ├── app/
+    │   ├── main.py             # FastAPI app and routers
+    │   ├── config.py           # Settings from environment variables, version
+    │   ├── db.py               # Read-only SQLite access
+    │   ├── state.py            # "Needs attention" rules, ports, exit codes
+    │   ├── inventory.py        # Images and volumes: usage, filters, sorting, remove commands
+    │   ├── networks.py         # Networks: container IPs, address ranges, filters, remove commands
+    │   ├── compose.py          # Docker Compose projects from labels
+    │   ├── metrics.py          # Prometheus text format
+    │   ├── trigger.py, logs.py # Request files shared with the collector
+    │   ├── templating.py       # Jinja2 setup and formatting filters
+    │   ├── routes/             # One module per page group
+    │   ├── templates/          # Jinja2 HTML templates
+    │   └── static/             # CSS, small plain JavaScript files, logo and favicons
+    └── tests/
+```
+
+## Build and run the stack locally
+
+```bash
+echo "COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml" >> .env   # once
+docker compose up -d --build
+```
+
+The images get local names (`docker-status-page-collector:local`), so a local build never
+overwrites a released image. They show the version `dev`; to see a real one:
+
+```bash
+APP_VERSION=$(git describe --tags --always --dirty | sed 's/^v//') \
+GIT_COMMIT=$(git rev-parse --short HEAD) BUILD_DATE=$(date -u +%FT%TZ) \
+docker compose up -d --build
+```
+
+## Run the services without Docker
+
+Python 3.14 (the version in the images). Outside Docker the services use `db/data/` and
+`db/trigger/` in the repository (ignored by Git, created automatically).
+
+```bash
+cd collector
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python3 -m app.main                 # one pass every 30 s, stop with Ctrl+C
+python3 -m app.main --once          # single pass, then exit (exit code 1 if it failed)
+python3 -m app.main --once --json   # also print the full JSON snapshots
+COLLECTOR_LOG_LEVEL=DEBUG python3 -m app.main --once   # one summary line per container
+
+cd ../frontend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Each pass logs one summary line (`found`, `saved`, `failed`, `removed`, `images`, `volumes`,
+`networks`, `duration`). Inspect the data with
+`sqlite3 db/data/docker_status.db 'SELECT name, status, cpu_percent, last_seen_at FROM containers;'`.
+
+## Tests and lint
+
+```bash
+cd collector                   # the same commands work in frontend/
+python3 -m pytest              # tests
+python3 -m pytest --cov        # tests + coverage report
+ruff check .                   # lint, including the bandit security rules (S)
+ruff format .                  # format (ruff format --check . only reports)
+```
+
+Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's
+`pyproject.toml`, so editors, CI and these commands use the same rules.
+
+The tests need no Docker Engine: the collector is tested with a fake Docker client (full passes,
+stopped containers, unavailable stats, Docker failures, removed objects, request files), the
+dashboard with a temporary SQLite file shaped like the collector's (pages, filters, escaping,
+read-only access, metrics format).
+
+## Dependencies and lock files
+
+| File | Content | Edited |
+| --- | --- | --- |
+| `requirements.in` | Direct runtime dependencies (`fastapi==…`, `docker==…`) | by hand |
+| `requirements.txt` | **Lock file:** every package, including transitive ones, with an exact version and `sha256` hashes | generated |
+| `requirements-dev.in` | Test, lint and lock tools; includes `requirements.in` | by hand |
+| `requirements-dev.txt` | Lock file for development and CI | generated |
+
+The images run `pip install --require-hashes -r requirements.txt`: the same commit always installs
+the same packages, and pip refuses any file whose hash does not match. To change a dependency, edit
+the `.in` file and regenerate the lock files with [pip-tools](https://pip-tools.readthedocs.io/):
+
+```bash
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in
+pip-compile --allow-unsafe --generate-hashes --strip-extras requirements-dev.in
+pip install -r requirements-dev.txt
+```
+
+Base images are pinned by tag **and** digest (the tag is re-pushed with Debian security fixes, the
+digest names one exact image); GitHub Actions are pinned by commit SHA with the version in a comment.
+
+**Dependabot** ([`dependabot.yml`](../.github/dependabot.yml)) checks every Monday and opens pull
+requests for Python packages (it regenerates the lock files), base images, the sqlite tool image and
+GitHub Actions. Minor and patch updates are grouped into one pull request per ecosystem; major
+updates come separately; Python stays on 3.14.x. CI runs on each pull request; merge it on GitHub
+when it is green, then `git pull`.
+
+## CI
+
+[`ci.yml`](../.github/workflows/ci.yml) runs on every push to `main`, on every pull request, every
+Monday and as part of each release:
+
+| Job | What it does |
+| --- | --- |
+| `collector`, `frontend` | ruff lint (including bandit rules) and format check, tests with coverage on Python 3.14; the coverage table is shown in the run summary |
+| `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage); fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
+| `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations |
+
+- **Vulnerabilities:** Trivy fails on CRITICAL and HIGH vulnerabilities that already have a fix
+  (`--ignore-unfixed`). Accepted exceptions go to [`.trivyignore`](../.trivyignore) with a reason
+  and an expiry date. The Monday run catches vulnerabilities published after the last change; a
+  failed scheduled run is reported by e-mail.
+- **Response policy:** CRITICAL with a fix → patch release soon; HIGH with a fix → next planned
+  release; the rest → regular Dependabot updates.
+- **False positives:** ruff findings are silenced only with `# noqa: S…` plus a comment why;
+  SonarQube findings in Python with `# NOSONAR` plus a comment, elsewhere by "Accept" in SonarQube
+  with a reason. The small JavaScript files are analysed but left out of the coverage figures (no
+  JavaScript test toolchain).
+
+Releases are described in [releasing](releasing.md).
