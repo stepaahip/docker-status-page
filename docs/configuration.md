@@ -1,0 +1,122 @@
+# Installation and configuration
+
+## Requirements and platforms
+
+- Docker Engine with the Docker Compose plugin.
+- Images are published for **linux/amd64** and **linux/arm64**; Docker picks the right one.
+
+| Platform | Status |
+| --- | --- |
+| Linux, amd64 | Tested |
+| Linux, arm64 (Raspberry Pi with a 64-bit OS, ARM servers) | Supported (arm64 images); 32-bit ARM is not supported |
+| macOS, Windows (Docker Desktop) | Expected to work with `DOCKER_GID=0`, not tested |
+
+Docker Desktop runs containers in a Linux VM and passes `/var/run/docker.sock` through to them,
+so the Compose file stays the same. What differs is `DOCKER_GID`: it is the group of the socket
+**inside that VM**, usually `0` (and `stat -c` does not exist on macOS anyway). Paths shown by the
+dashboard (e.g. volume locations) are paths inside the VM.
+
+## Install
+
+```bash
+git clone https://github.com/stepaahip/docker-status-page.git
+cd docker-status-page
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # Linux; see .env.example
+docker compose up -d
+docker compose ps        # both services should become "healthy"
+```
+
+Open http://127.0.0.1:8000.
+
+## Services
+
+| Service (container name) | Image | Access |
+| --- | --- | --- |
+| `collector` (`docker-status-collector`) | `ghcr.io/stepaahip/docker-status-page/collector` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `frontend` (`docker-status-frontend`) | `ghcr.io/stepaahip/docker-status-page/frontend` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
+| `sqlite` (optional, profile `tools`) | `alpine/sqlite` (version and digest in `docker-compose.yml`) | `data` volume read-only, no network |
+
+The `sqlite` service is only a CLI for manual inspection and is not started by
+`docker compose up`. SQLite itself is a library inside the Python processes: no server, no port.
+
+## Common commands
+
+```bash
+docker compose logs -f collector                 # collection passes
+docker compose run --rm sqlite                   # interactive SQLite shell (read-only)
+docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
+docker compose pull && docker compose up -d      # after changing the version in docker-compose.yml
+docker compose down                              # stop (the data volume is kept)
+```
+
+**Upgrade:** `git pull` (the new release changes the image version in `docker-compose.yml`), then
+`docker compose pull && docker compose up -d`. Database changes are applied automatically by the
+collector on start; existing data is kept.
+
+## Settings
+
+All settings are environment variables, set in `.env` (see [`.env.example`](../.env.example), where
+every option is listed with its default). Only `DOCKER_GID` is required.
+
+### Compose
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DOCKER_GID` | — (required) | Group ID of `/var/run/docker.sock` on the host: `stat -c %g /var/run/docker.sock` |
+| `DASHBOARD_BIND` | `127.0.0.1` | Address the dashboard is published on. There is no authentication: do not use `0.0.0.0` without a reverse proxy with auth |
+| `DASHBOARD_PORT` | `8000` | Port on the host |
+| `COMPOSE_FILE` | — | Development: `docker-compose.yml:docker-compose.dev.yml` builds the images locally (see [development](development.md)) |
+
+### Collector
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COLLECTOR_INTERVAL_SECONDS` | `30` | Pause between collection passes |
+| `COLLECTOR_MAX_WORKERS` | `8` | Containers inspected in parallel |
+| `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `COLLECTOR_COLLECT_SIZE` | `true` | Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
+| `COLLECTOR_LOGS_MAX_MB` | `50` | Size cap for container logs opened from the dashboard |
+| `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | How often volume sizes and real image disk usage are measured (`docker system df`) |
+| `COLLECTOR_DB_PATH` | `/data/docker_status.db` | SQLite file (outside Docker: `db/data/docker_status.db`) |
+| `COLLECTOR_TRIGGER_DIR` | `/trigger` | Directory shared with the dashboard for refresh, logs and inspect requests (outside Docker: `db/trigger`) |
+
+### Dashboard
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DASHBOARD_REFRESH_SECONDS` | `30` | Browser auto-refresh period |
+| `DASHBOARD_STALE_AFTER_SECONDS` | `90` | Show a "data is stale" warning after this age |
+| `DASHBOARD_DB_PATH` | `/data/docker_status.db` | SQLite file written by the collector |
+| `DASHBOARD_TRIGGER_DIR` | `/trigger` | Shared directory for requests to the collector |
+
+Invalid numeric values stop the service at start-up with a clear error.
+
+## What the Compose file sets up
+
+- **Hardening** of both application containers: non-root user (UID 10001), read-only root
+  filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks,
+  `restart: unless-stopped`. Base image `python:3.14.10-slim-trixie` pinned by digest, Python
+  packages installed from lock files with hashes, no `pip` in the final images.
+- **Collector network:** `network_mode: none`. The collector reaches Docker only through the
+  mounted socket, so the dashboard lists its network as `none`.
+- **Docker socket group:** the collector runs as a non-root user and gets socket access through
+  `group_add: DOCKER_GID`, because the socket's group ID differs between hosts.
+- **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has
+  completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker
+  becomes unreachable, the collector turns `unhealthy`.
+- **Graceful stop:** `stop_grace_period: 30s` lets the collector finish the current pass on
+  `docker stop`.
+- **Log rotation:** each service keeps at most 3 log files of 10 MB (`json-file` driver). Without
+  limits Docker keeps container logs forever in `/var/lib/docker/containers/`. To limit the logs of
+  **all** containers on the host, set the same options in `/etc/docker/daemon.json`
+  (`{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}`), restart
+  Docker and recreate the containers (the setting applies when a container is created).
+- **Data:** the SQLite file lives in the named volume `docker-status-page_data` and survives
+  `docker compose down` and upgrades. `docker compose down -v` deletes it; the next pass rebuilds it.
+
+## Version
+
+The version is shown in the top-right corner of the dashboard, in `/metrics`
+(`docker_status_build_info`), in the collector's first log line and in the images' OCI labels
+(`docker inspect`). Released images carry the release version (`1.0.0`); images built locally show
+`dev` unless `APP_VERSION` is set (see `.env.example`).
