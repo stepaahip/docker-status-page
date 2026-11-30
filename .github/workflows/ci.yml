@@ -15,15 +15,21 @@ on:
     # Every Monday 06:00 UTC: new vulnerabilities are published even when our code does not change
     - cron: "0 6 * * 1"
   workflow_dispatch: # "Run workflow" button in the Actions tab
+  # Called by release.yml: a release runs exactly the same checks first
+  workflow_call:
+    secrets:
+      SONAR_TOKEN:
+        required: false
 
 # The workflow only reads the repository
 permissions:
   contents: read
 
 # A new push to the same branch cancels the run that is still going
+# (not when called by a release: the release workflow has its own group)
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   # Trivy as a Docker image pinned by digest (no third-party action needed)
@@ -144,7 +150,8 @@ jobs:
           GIT_COMMIT: ${{ steps.version.outputs.commit }}
           BUILD_DATE: ${{ steps.version.outputs.date }}
         run: |
-          docker compose build
+          # docker-compose.dev.yml adds the build sections (the main file uses published images)
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml build
           # Trivy reads the images from files, so it needs no access to the Docker socket
           mkdir -p images
           docker save -o images/collector.tar docker-status-page-collector:local
