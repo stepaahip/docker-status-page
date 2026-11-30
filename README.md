@@ -64,16 +64,18 @@ Requirements: Linux host with Docker Engine and the Docker Compose plugin.
 git clone <repository-url> docker-status-page
 cd docker-status-page
 echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # see .env.example for more options
-docker compose up -d --build
+docker compose up -d     # pulls the released images (amd64 or arm64)
 docker compose ps        # both services should become "healthy"
 ```
+
+To build the images from the checkout instead (development), add `docker-compose.dev.yml`: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`, or set `COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml` in `.env`.
 
 Open http://127.0.0.1:8000.
 
 | Service (container name) | Image | Access |
 | --- | --- | --- |
-| `collector` (`docker-status-collector`) | built from `collector/Dockerfile` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
-| `frontend` (`docker-status-frontend`) | built from `frontend/Dockerfile` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
+| `collector` (`docker-status-collector`) | `ghcr.io/stepaahip/docker-status-page/collector` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `frontend` (`docker-status-frontend`) | `ghcr.io/stepaahip/docker-status-page/frontend` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
 | `sqlite` (optional, profile `tools`) | `alpine/sqlite` (version and digest in `docker-compose.yml`) | `data` volume read-only, no network |
 
 Hardening applied to both application containers: non-root user (UID 10001), read-only root filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks, `restart: unless-stopped`, base image `python:3.14.10-slim-trixie` pinned by digest, Python packages installed from lock files with hashes.
@@ -93,7 +95,7 @@ Common commands:
 docker compose logs -f collector                 # collection passes
 docker compose run --rm sqlite                   # interactive SQLite shell (read-only)
 docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
-git pull && docker compose up -d --build         # upgrade to a new version
+git pull && docker compose up -d                 # upgrade to a new version
 docker compose down                              # stop (data volume is kept)
 ```
 
