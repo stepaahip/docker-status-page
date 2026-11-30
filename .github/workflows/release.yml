@@ -1,0 +1,222 @@
+# Release: runs when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0).
+#
+# 1. verify   the tag is a SemVer version on a commit of main; CHANGELOG.md and
+#             docker-compose.yml are prepared for this version
+# 2. ci       the whole CI (ci.yml): lint, tests, SonarQube, image build and Trivy scan
+# 3. publish  builds both images for amd64 and arm64, scans them (Trivy) and only then
+#             pushes them to GitHub Container Registry
+# 4. release  creates the GitHub Release with the CHANGELOG section and the image digests
+#
+# A tag with a suffix (v1.0.0-rc.1) is a pre-release: images get only that exact tag,
+# not "1.0" / "latest", and the GitHub Release is marked as a pre-release.
+# See docs/releasing.md.
+
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+# Default for all jobs: read only. Jobs that publish get more below.
+permissions:
+  contents: read
+
+# Never cancel a release that is already publishing
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_PREFIX: ghcr.io/stepaahip/docker-status-page
+  PLATFORMS: linux/amd64,linux/arm64
+  # Same Trivy image as in ci.yml
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  verify:
+    name: Verify the tag
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needed to check that the tag is on main
+
+      - name: Check version, branch, CHANGELOG and compose file
+        id: check
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not a SemVer version (vX.Y.Z or vX.Y.Z-suffix)"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tag must point to a commit on main"
+            exit 1
+          fi
+          # A pre-release has a suffix after X.Y.Z, e.g. 1.0.0-rc.1
+          if [[ "$version" == *-* ]]; then prerelease=true; else prerelease=false; fi
+          # Release notes: the section of this version; a pre-release may use [Unreleased]
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            if [[ "$prerelease" == false ]] || ! grep -q '^## \[Unreleased\]' CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no section '## [$version]'"
+              exit 1
+            fi
+          fi
+          for service in collector frontend; do
+            if ! grep -q "image: $IMAGE_PREFIX/$service:$version$" docker-compose.yml; then
+              echo "::error::docker-compose.yml must use $IMAGE_PREFIX/$service:$version"
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "Release $version (pre-release: $prerelease)"
+
+  ci:
+    name: CI
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  publish:
+    name: Publish images
+    needs: [verify, ci]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GitHub Container Registry with GITHUB_TOKEN
+    outputs:
+      digests: ${{ steps.push.outputs.digests }}
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Emulation for building arm64 images on an amd64 runner
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      # A BuildKit builder that can build several platforms into one image
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build arguments
+        id: args
+        run: |
+          {
+            echo "commit=$(git rev-parse --short HEAD)"
+            echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and scan every platform (Trivy)
+        # Each platform is built separately, loaded into Docker and scanned; nothing is pushed
+        # if a scan fails. The multi-platform push below reuses the same cached layers.
+        env:
+          COMMIT: ${{ steps.args.outputs.commit }}
+          DATE: ${{ steps.args.outputs.date }}
+        run: |
+          mkdir -p images ~/.cache/trivy
+          status=0
+          for service in collector frontend; do
+            for platform in ${PLATFORMS//,/ }; do
+              arch="${platform#linux/}"
+              echo "::group::$service ($arch)"
+              docker buildx build "./$service" --platform "$platform" --load \
+                --build-arg APP_VERSION="$VERSION" --build-arg GIT_COMMIT="$COMMIT" \
+                --build-arg BUILD_DATE="$DATE" \
+                --tag "scan/$service:$arch"
+              docker save -o "images/$service-$arch.tar" "scan/$service:$arch"
+              docker run --rm --user "$(id -u):$(id -g)" \
+                -v ~/.cache/trivy:/cache -v "$PWD:/repo:ro" \
+                "$TRIVY_IMAGE" image --cache-dir /cache \
+                --input "/repo/images/$service-$arch.tar" \
+                --ignorefile /repo/.trivyignore \
+                --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 || status=1
+              echo "::endgroup::"
+            done
+          done
+          exit $status
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push multi-platform images
+        id: push
+        env:
+          COMMIT: ${{ steps.args.outputs.commit }}
+          DATE: ${{ steps.args.outputs.date }}
+        run: |
+          # Tags: always the exact version; for a final release also "MAJOR.MINOR" and "latest"
+          major_minor="${VERSION%.*}"
+          : > digests.md
+          for service in collector frontend; do
+            image="$IMAGE_PREFIX/$service"
+            tags=(--tag "$image:$VERSION")
+            if [[ "$PRERELEASE" == false ]]; then
+              tags+=(--tag "$image:$major_minor" --tag "$image:latest")
+            fi
+            docker buildx build "./$service" --platform "$PLATFORMS" --push \
+              --build-arg APP_VERSION="$VERSION" --build-arg GIT_COMMIT="$COMMIT" \
+              --build-arg BUILD_DATE="$DATE" \
+              "${tags[@]}" --metadata-file "meta-$service.json"
+            digest=$(jq -r '."containerimage.digest"' "meta-$service.json")
+            echo "- \`$image:$VERSION\`: \`$digest\`" >> digests.md
+            echo "Pushed $image:$VERSION ($digest)"
+          done
+          {
+            echo "digests<<EOF"
+            cat digests.md
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    name: GitHub Release
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the GitHub Release
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+      DIGESTS: ${{ needs.publish.outputs.digests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          # The text between "## [VERSION]" (or "## [Unreleased]" for a pre-release)
+          # and the next "## [" heading
+          section="$VERSION"
+          grep -q "^## \[$VERSION\]" CHANGELOG.md || section="Unreleased"
+          # (link definitions like "[1.0.0]: https://..." at the end of the file are skipped)
+          awk -v s="## [$section]" '
+            index($0, s) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found && /^\[[^]]+\]: / { next }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "## Images"
+            echo
+            echo "Platforms: linux/amd64, linux/arm64. Pin by digest for a stronger guarantee:"
+            echo
+            echo "$DIGESTS"
+          } >> notes.md
+          cat notes.md
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Docker Status Page $GITHUB_REF_NAME" \
+            --notes-file notes.md "${flags[@]}"

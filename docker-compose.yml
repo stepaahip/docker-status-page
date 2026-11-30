@@ -1,6 +1,10 @@
 # Docker Status Page: collector (writer) + frontend (read-only dashboard).
 # Setup: echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
-# Run:   docker compose up -d --build   ->  http://127.0.0.1:8000
+# Run:   docker compose up -d   ->  http://127.0.0.1:8000
+#
+# Uses the published images (amd64 and arm64). The version below is changed in the
+# release commit together with CHANGELOG.md. To build the images from this checkout
+# instead (development), add docker-compose.dev.yml, see that file.
 
 # Log rotation for both services. Without it Docker's json-file driver keeps
 # container logs forever in /var/lib/docker/containers/. Here each container
@@ -14,14 +18,7 @@ x-logging: &logging
 services:
   collector:
     container_name: docker-status-collector
-    build:
-      context: ./collector
-      # Version information (see .env.example); "dev" when not set
-      args:
-        APP_VERSION: ${APP_VERSION:-dev}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        BUILD_DATE: ${BUILD_DATE:-}
-    image: docker-status-page-collector:local
+    image: ghcr.io/stepaahip/docker-status-page/collector:1.0.0-rc.1
     restart: unless-stopped
     logging: *logging
     # On `docker stop` the collector finishes the current pass before exiting;
@@ -56,14 +53,7 @@ services:
 
   frontend:
     container_name: docker-status-frontend
-    build:
-      context: ./frontend
-      # Version information (see .env.example); "dev" when not set
-      args:
-        APP_VERSION: ${APP_VERSION:-dev}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        BUILD_DATE: ${BUILD_DATE:-}
-    image: docker-status-page-frontend:local
+    image: ghcr.io/stepaahip/docker-status-page/frontend:1.0.0-rc.1
     restart: unless-stopped
     logging: *logging
     depends_on:
