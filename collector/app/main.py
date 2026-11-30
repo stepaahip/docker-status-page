@@ -150,6 +150,12 @@ def run_once(
     )
 
 
+def startup_message(build: dict[str, str], interval: int, max_workers: int) -> str:
+    """First log line: version, commit and the main settings."""
+    revision = build["revision"] or "unknown commit"
+    return f"Collector {build['version']} ({revision}) started: interval={interval}s workers={max_workers}"
+
+
 def _connect_docker(max_workers: int) -> DockerClient:
     """Create a client and check the connection (raises if Docker is unavailable)."""
     client = get_client(max_workers)
@@ -307,14 +313,7 @@ def main() -> int:
     usage_interval = config.get_disk_usage_interval_seconds()
     next_usage_at = 0.0  # measure right after the first successful pass
 
-    build = config.get_build_info()
-    logger.info(
-        "Collector %s (%s) started: interval=%ds workers=%d",
-        build["version"],
-        build["revision"] or "unknown commit",
-        interval,
-        max_workers,
-    )
+    logger.info(startup_message(config.get_build_info(), interval, max_workers))
     while not stop.is_set():
         # Remember whether a manual request was already waiting when the pass
         # started. A request made during the pass stays for the next pass, so
