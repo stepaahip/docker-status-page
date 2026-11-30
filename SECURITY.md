@@ -23,6 +23,11 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
   collector validates: the only possible actions are reading data about one container or network.
 - **No endpoint changes anything in Docker.** The dashboard only shows `docker` commands
   for the user to copy and run themselves.
+- **Localhost only by default:** the dashboard is published on `127.0.0.1`. Its only `POST`
+  requests (refresh, logs, inspect) require an `X-Requested-By` header, so other websites cannot
+  trigger them from a user's browser. FastAPI's API docs (`/docs`, `/openapi.json`) are disabled,
+  and every value is HTML-escaped by Jinja2.
+- **SQLite is a file**, never exposed over the network; the dashboard opens it with `mode=ro`.
 - **Supply chain:** dependencies are installed from lock files with hashes, base images and
   GitHub Actions are pinned by digest / commit SHA, Dependabot proposes updates weekly, and CI
   scans the images (Trivy) and the code (ruff bandit rules, SonarQube Cloud).
