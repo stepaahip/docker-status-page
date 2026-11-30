@@ -1,0 +1,28 @@
+# Development: build both images from this checkout instead of pulling the released ones.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Or once in .env:  COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml
+# and then plain `docker compose up -d --build`.
+#
+# The values here are merged into docker-compose.yml; `image` replaces the
+# published name, so a local build never overwrites a released image tag.
+
+x-version-args: &version-args
+  # Version information (see .env.example); "dev" when not set
+  APP_VERSION: ${APP_VERSION:-dev}
+  GIT_COMMIT: ${GIT_COMMIT:-}
+  BUILD_DATE: ${BUILD_DATE:-}
+
+services:
+  collector:
+    image: docker-status-page-collector:local
+    build:
+      context: ./collector
+      args: *version-args
+
+  frontend:
+    image: docker-status-page-frontend:local
+    build:
+      context: ./frontend
+      args: *version-args
