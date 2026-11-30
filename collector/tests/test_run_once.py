@@ -382,3 +382,12 @@ def test_network_without_status_and_secret_options(conn):
     assert net["subnets"][0]["gateway"] is None
     assert net["subnets"][0]["ips_in_use"] is None  # older Docker: no Status.IPAM
     assert net["options"] == {"parent": "eth0", "password": "***"}
+
+
+def test_startup_message():
+    from app.main import startup_message
+
+    build = {"version": "1.0.0", "revision": "abc1234", "build_date": ""}
+    assert startup_message(build, 30, 8) == "Collector 1.0.0 (abc1234) started: interval=30s workers=8"
+    dev = {"version": "dev", "revision": "", "build_date": ""}
+    assert startup_message(dev, 10, 2) == "Collector dev (unknown commit) started: interval=10s workers=2"
