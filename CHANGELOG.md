@@ -35,6 +35,11 @@ First public release, planned as `1.0.0`.
   data freshness and `docker_status_build_info`.
 - Application version in the page header, in `/metrics` and in OCI image labels.
 - Docker Compose deployment with health checks, log rotation and persistent volumes.
+- Images for `linux/amd64` and `linux/arm64` in GitHub Container Registry
+  (`ghcr.io/stepaahip/docker-status-page/collector`, `…/frontend`); `docker-compose.dev.yml` for
+  local builds.
+- Documentation in `docs/`: installation and configuration, dashboard, metrics, architecture,
+  development, releasing, roadmap.
 
 ### Security
 

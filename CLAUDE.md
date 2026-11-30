@@ -1,9 +1,11 @@
 # CLAUDE.md — Docker Status Page
 
-Project overview, roadmap and current progress live in the README (imported below).
-Keep this file for working rules; update progress in README.md, not here.
+Project overview is in the README, the roadmap and progress in docs/roadmap.md (both imported
+below); the rest of the documentation is in docs/. Keep this file for working rules; update
+progress in docs/roadmap.md, not here.
 
 @README.md
+@docs/roadmap.md
 
 ## What this project is
 
@@ -91,10 +93,14 @@ ruff check . && ruff format .
 ## Workflow
 
 - Feature branches (`feature/<name>`), merged into `main` after local testing.
-- Work in small, verifiable steps matching the README roadmap phases; do not jump ahead
-  to later phases (CI, SonarQube, containerization) unless asked.
+- Work in small, verifiable steps matching docs/roadmap.md; do not jump ahead to later items
+  unless asked.
 - When changing behavior, add or update tests in `collector/tests/`.
-- After finishing a roadmap item, update the checkboxes in README.md
-  ("Current progress" and "Roadmap") so they reflect reality — mark only verified items.
+- After finishing a roadmap item, update docs/roadmap.md and add the change to the
+  `[Unreleased]` section of CHANGELOG.md — mark only verified items.
+- Documentation: README stays short (what it is, features, quick start, links); details go to
+  the matching file in docs/. Update the docs together with the behavior they describe.
+- Local stack: `COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml` in `.env` builds the
+  images from the checkout; docker-compose.yml alone uses the published images.
 - Code, comments, commit messages and docs are in English.
 - Communicate with the developer in Ukrainian.
