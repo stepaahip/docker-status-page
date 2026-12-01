@@ -1,6 +1,4 @@
-<img src="frontend/app/static/img/logo.svg" alt="Docker Status Page logo" width="80">
-
-# Docker Status Page
+# <img src="frontend/app/static/img/logo.svg" alt="" width="48" align="absmiddle"> Docker Status Page
 
 [![CI](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml/badge.svg)](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
