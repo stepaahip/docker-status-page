@@ -29,12 +29,16 @@ updates:
       base-images:
         update-types: [minor, patch]
 
-  # Images in docker-compose.yml (the optional sqlite tool)
+  # Images in docker-compose.yml: only the optional sqlite tool. Our own images are skipped:
+  # their version is set by the release commit (docs/releasing.md), and Dependabot cannot
+  # read them while the packages are private.
   - package-ecosystem: docker-compose
     directory: "/"
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      - dependency-name: "*docker-status-page*"
 
   # Actions used in .github/workflows (pinned by commit SHA)
   - package-ecosystem: github-actions

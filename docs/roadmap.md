@@ -9,7 +9,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Dependency pinning: lock files with hashes, base images and actions pinned, Dependabot.
 - [x] Security scanning: Trivy (images, Dockerfiles), ruff bandit rules, SonarQube Cloud quality
   gate, `SECURITY.md`.
-- [ ] Weekly scheduled CI run with the Trivy scan: verify the first Monday run.
+- [x] Weekly scheduled CI run (Mondays) with the Trivy scan.
 - [x] Application version (header, `/metrics`, OCI labels), own logo, `CHANGELOG.md`.
 - [x] Release workflow: tag → CI → amd64/arm64 images scanned and pushed to GHCR → GitHub Release.
 - [x] Documentation split into a short README and `docs/`.
