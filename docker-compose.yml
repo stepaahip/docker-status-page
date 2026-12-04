@@ -1,4 +1,5 @@
 # Docker Status Page: collector (writer) + frontend (read-only dashboard).
+# Works on its own (attached to every GitHub Release) or inside the repository.
 # Setup: echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
 # Run:   docker compose up -d   ->  http://127.0.0.1:8000
 #
@@ -14,6 +15,9 @@ x-logging: &logging
   options:
     max-size: "10m"
     max-file: "3"
+
+# Fixed project name: the same volume names (docker-status-page_data) in any directory
+name: docker-status-page
 
 services:
   collector:
