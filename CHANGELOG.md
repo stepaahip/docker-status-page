@@ -49,6 +49,7 @@ First public release, planned as `1.0.0`.
   `no-new-privileges`, dashboard published on `127.0.0.1` only.
 - Supply chain: lock files with hashes, base images and GitHub Actions pinned by digest / commit
   SHA, weekly Dependabot updates, no `pip` in the images.
+- Released images are signed with cosign (keyless, GitHub OIDC) and carry an SBOM (SPDX).
 - CI: ruff (including bandit security rules), tests with coverage, SonarQube Cloud quality gate,
   Trivy image and Dockerfile scans, weekly scheduled run.
 - `SECURITY.md` with the security model and known limitations.
