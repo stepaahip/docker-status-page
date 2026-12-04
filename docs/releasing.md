@@ -51,7 +51,7 @@ gitGraph
 | --- | --- |
 | Verify the tag | The tag is SemVer and on a commit of `main`; `CHANGELOG.md` has the section; `docker-compose.yml` uses this version |
 | CI | The whole [CI](development.md#ci): lint, tests, SonarQube, image build and Trivy scan |
-| Publish images | Builds both images for `linux/amd64` and `linux/arm64`, scans every platform with Trivy and only then pushes them to GitHub Container Registry |
+| Publish images | Builds both images for `linux/amd64` and `linux/arm64`, scans every platform with Trivy and only then pushes them to GitHub Container Registry with an SBOM, and signs them with cosign |
 | GitHub Release | Creates the release with the `CHANGELOG.md` section and the image digests |
 
 If a job fails before "Publish images", nothing is published: fix the problem, delete the tag
@@ -72,3 +72,30 @@ the version, commit, build date and source repository. A released tag is never p
 strictly (`image: …@sha256:…`).
 
 A pre-release (`-rc.N`) may use the `[Unreleased]` section of `CHANGELOG.md` as its notes.
+
+## Signatures and SBOM
+
+**Signature (cosign, keyless).** Every released image is signed by digest with
+[cosign](https://docs.sigstore.dev/). There is no key to keep secret: the release job gets a
+short-lived certificate from Sigstore for its GitHub identity (this repository,
+`release.yml`, the tag), and the signature is stored next to the image in GHCR and recorded in
+Sigstore's public transparency log. A valid signature proves that the image was built by this
+repository's release workflow and has not been changed since:
+
+```bash
+cosign verify ghcr.io/stepaahip/docker-status-page/collector:1.0.0 \
+  --certificate-identity-regexp '^https://github.com/stepaahip/docker-status-page/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+**SBOM.** Each image carries a Software Bill of Materials (SPDX): every Debian and Python
+package in it, with versions and licenses. It is attached by BuildKit, per platform, and can be
+read without pulling the image:
+
+```bash
+docker buildx imagetools inspect ghcr.io/stepaahip/docker-status-page/collector:1.0.0 \
+  --format '{{ json (index .SBOM "linux/amd64").SPDX }}'
+```
+
+Because the attachments live in the registry, GHCR lists a few extra entries next to each image
+(platform `unknown/unknown` for the SBOM, and the signature).

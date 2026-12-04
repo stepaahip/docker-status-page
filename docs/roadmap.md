@@ -13,7 +13,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Application version (header, `/metrics`, OCI labels), own logo, `CHANGELOG.md`.
 - [x] Release workflow: tag → CI → amd64/arm64 images scanned and pushed to GHCR → GitHub Release.
 - [x] Documentation split into a short README and `docs/`.
-- [ ] Trial release `v1.0.0-rc.1` (private repository).
+- [x] Trial release `v1.0.0-rc.1` (private repository): published images pulled and run.
 - [ ] Image signing with cosign (keyless, GitHub OIDC) and an SBOM attached to every image.
 - [ ] Make the repository public: social preview image, private vulnerability reporting, protected
   `main` (merge only with green CI), public GHCR packages, Trivy results in the Security tab
