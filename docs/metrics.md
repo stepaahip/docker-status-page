@@ -44,9 +44,16 @@ Prometheus on the same host (the dashboard listens on `127.0.0.1:8000`):
 scrape_configs:
   - job_name: docker-status-page
     scrape_interval: 30s
+    metrics_path: /metrics             # Prometheus' default, written out for clarity
     static_configs:
-      - targets: ["127.0.0.1:8000"]
+      - targets: ["127.0.0.1:8000"]    # host:port only; the path comes from metrics_path
 ```
+
+- `targets` take only `host:port`; the URL path is set by `metrics_path`, which is `/metrics` by
+  default, so the line can be left out.
+- `127.0.0.1` works only for Prometheus installed directly on the host (or a container with
+  `network_mode: host`). Inside an ordinary container, `127.0.0.1` is the Prometheus container
+  itself, and the dashboard is not reachable there while it is published on `127.0.0.1`.
 
 ## Alert ideas
 

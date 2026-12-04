@@ -67,7 +67,7 @@ services:
       - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8000}:8000"
     volumes:
       - data:/data:ro        # database: read-only
-      - trigger:/trigger     # only for refresh and logs request files
+      - trigger:/trigger     # only for refresh, logs and inspect request files
     read_only: true
     tmpfs:
       - /tmp
