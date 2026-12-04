@@ -39,6 +39,11 @@ Open http://127.0.0.1:8000.
 The `sqlite` service is only a CLI for manual inspection and is not started by
 `docker compose up`. SQLite itself is a library inside the Python processes: no server, no port.
 
+The `tools` profile only keeps `sqlite` out of `docker compose up`. To use it, run it on demand:
+`docker compose run --rm sqlite` (naming a service in `docker compose run` enables its profile
+automatically; `docker compose --profile tools run --rm sqlite` is the same, spelled out). It
+opens the database read-only (`-readonly`) and exits with `.quit` or Ctrl+D.
+
 ## Common commands
 
 ```bash

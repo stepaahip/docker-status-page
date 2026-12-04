@@ -16,7 +16,7 @@ docker-status-page/
 ├── .trivyignore                # Accepted vulnerabilities (reason + expiry date)
 ├── .github/
 │   ├── workflows/ci.yml        # CI: lint, tests, coverage, SonarQube, image build and Trivy scan
-│   ├── workflows/release.yml   # Release on a version tag: images to GHCR, GitHub Release
+│   ├── workflows/release.yml   # Release on a version tag: signed images to GHCR, GitHub Release
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── docs/                       # This documentation
 ├── collector/                  # Only writer; the only service with Docker access
@@ -159,7 +159,8 @@ Monday and as part of each release:
   release; the rest → regular Dependabot updates.
 - **False positives:** ruff findings are silenced only with `# noqa: S…` plus a comment why;
   SonarQube findings in Python with `# NOSONAR` plus a comment, elsewhere by "Accept" in SonarQube
-  with a reason. The small JavaScript files are analysed but left out of the coverage figures (no
-  JavaScript test toolchain).
+  with a reason. The small JavaScript files are analysed but left out of the coverage figures: the
+  project has no JavaScript tests (they would need Node.js and a test framework only for a few
+  buttons), so their coverage would always be 0 %.
 
 Releases are described in [releasing](releasing.md).
