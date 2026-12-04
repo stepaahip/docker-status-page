@@ -46,7 +46,8 @@ JavaScript framework, two small containers.
   database access and no Docker access.
 - Hardened containers: non-root, read-only filesystem, no capabilities, published on `127.0.0.1`.
 - Images for **amd64 and arm64**, built from lock files with hashes, scanned with Trivy before
-  every release; code checked by ruff, tests and a SonarQube quality gate.
+  every release, **signed with cosign** and shipped with an **SBOM**; code checked by ruff, tests
+  and a SonarQube quality gate.
 
 ## Quick start
 

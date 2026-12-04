@@ -5,7 +5,7 @@ small extras: the Refresh button, loading logs and inspect data, and the Copy bu
 only reads: it never starts, stops or removes anything. Where cleaning up makes sense, it shows a
 `docker` command to copy and run on the host yourself.
 
-![Networks page](images/networks.png)
+![Dashboard](images/dashboard.png)
 
 ## Pages
 

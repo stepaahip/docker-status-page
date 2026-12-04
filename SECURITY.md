@@ -30,7 +30,9 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
 - **SQLite is a file**, never exposed over the network; the dashboard opens it with `mode=ro`.
 - **Supply chain:** dependencies are installed from lock files with hashes, base images and
   GitHub Actions are pinned by digest / commit SHA, Dependabot proposes updates weekly, and CI
-  scans the images (Trivy) and the code (ruff bandit rules, SonarQube Cloud).
+  scans the images (Trivy) and the code (ruff bandit rules, SonarQube Cloud). Released images
+  are signed with cosign (keyless) and carry an SBOM; see
+  [docs/releasing.md](docs/releasing.md#signatures-and-sbom) for how to verify them.
 
 ## Known limitations
 

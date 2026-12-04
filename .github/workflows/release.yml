@@ -4,7 +4,8 @@
 #             docker-compose.yml are prepared for this version
 # 2. ci       the whole CI (ci.yml): lint, tests, SonarQube, image build and Trivy scan
 # 3. publish  builds both images for amd64 and arm64, scans them (Trivy) and only then
-#             pushes them to GitHub Container Registry
+#             pushes them to GitHub Container Registry, with an SBOM attached and signed
+#             with cosign (keyless: the signature names this workflow and this repository)
 # 4. release  creates the GitHub Release with the CHANGELOG section and the image digests
 #
 # A tag with a suffix (v1.0.0-rc.1) is a pre-release: images get only that exact tag,
@@ -88,6 +89,7 @@ jobs:
     permissions:
       contents: read
       packages: write # push to GitHub Container Registry with GITHUB_TOKEN
+      id-token: write # OIDC token for keyless cosign signing (proves this workflow built the image)
     outputs:
       digests: ${{ steps.push.outputs.digests }}
     env:
@@ -103,6 +105,9 @@ jobs:
 
       # A BuildKit builder that can build several platforms into one image
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # cosign for signing the images; the installer checks the binary's checksum
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
 
       - name: Build arguments
         id: args
@@ -161,13 +166,19 @@ jobs:
             if [[ "$PRERELEASE" == false ]]; then
               tags+=(--tag "$image:$major_minor" --tag "$image:latest")
             fi
-            docker buildx build "./$service" --platform "$PLATFORMS" --push \
+            # --sbom=true: BuildKit attaches an SBOM (list of every package in the image,
+            # SPDX format) to the image for each platform
+            docker buildx build "./$service" --platform "$PLATFORMS" --push --sbom=true \
               --build-arg APP_VERSION="$VERSION" --build-arg GIT_COMMIT="$COMMIT" \
               --build-arg BUILD_DATE="$DATE" \
               "${tags[@]}" --metadata-file "meta-$service.json"
             digest=$(jq -r '."containerimage.digest"' "meta-$service.json")
+            # Sign by digest (not by tag): the signature covers exactly these bytes.
+            # Keyless: a short-lived certificate from Sigstore for this workflow's OIDC identity;
+            # the signature is stored next to the image and logged in Sigstore's public log.
+            cosign sign --yes "$image@$digest"
             echo "- \`$image:$VERSION\`: \`$digest\`" >> digests.md
-            echo "Pushed $image:$VERSION ($digest)"
+            echo "Pushed and signed $image:$VERSION ($digest)"
           done
           {
             echo "digests<<EOF"
@@ -208,6 +219,14 @@ jobs:
             echo "Platforms: linux/amd64, linux/arm64. Pin by digest for a stronger guarantee:"
             echo
             echo "$DIGESTS"
+            echo
+            echo "The images are signed with cosign and carry an SBOM. Verify a signature:"
+            echo
+            echo '```bash'
+            echo "cosign verify $IMAGE_PREFIX/collector:$VERSION \\"
+            echo "  --certificate-identity-regexp '^https://github.com/stepaahip/docker-status-page/.github/workflows/release.yml@refs/tags/v' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
           } >> notes.md
           cat notes.md
 
