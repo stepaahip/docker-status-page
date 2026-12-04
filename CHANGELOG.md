@@ -38,6 +38,8 @@ First public release, planned as `1.0.0`.
 - Images for `linux/amd64` and `linux/arm64` in GitHub Container Registry
   (`ghcr.io/stepaahip/docker-status-page/collector`, `…/frontend`); `docker-compose.dev.yml` for
   local builds.
+- Every GitHub Release has `docker-compose.yml` and `env.example` attached, so the dashboard can
+  be installed without cloning the repository.
 - Documentation in `docs/`: installation and configuration, dashboard, metrics, architecture,
   development, releasing, roadmap.
 

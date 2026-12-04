@@ -212,7 +212,23 @@ jobs:
             found && /^\[[^]]+\]: / { next }
             found { print }
           ' CHANGELOG.md > notes.md
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
           {
+            echo
+            echo "## Install"
+            echo
+            echo "Only two files are needed (attached below); the source code is not:"
+            echo
+            echo '```bash'
+            echo "mkdir docker-status-page && cd docker-status-page"
+            echo "curl -fsSLO $base/docker-compose.yml"
+            echo "curl -fsSL -o .env.example $base/env.example   # all settings, optional"
+            # shellcheck disable=SC2016 # printed literally for the user to run
+            echo 'echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env'
+            echo "docker compose up -d"
+            echo '```'
+            echo
+            echo "Then open http://127.0.0.1:8000."
             echo
             echo "## Images"
             echo
@@ -236,6 +252,10 @@ jobs:
         run: |
           flags=()
           if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); else flags+=(--latest); fi
+          # Attached files: everything needed to run the release without the source code.
+          # .env.example is attached as env.example (asset names should not start with a dot).
+          cp .env.example env.example
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Docker Status Page $GITHUB_REF_NAME" \
-            --notes-file notes.md "${flags[@]}"
+            --notes-file notes.md "${flags[@]}" \
+            docker-compose.yml env.example
