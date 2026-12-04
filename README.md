@@ -55,13 +55,14 @@ Requirements: Docker Engine with the Compose plugin, Linux (amd64 or arm64). mac
 Docker Desktop are expected to work with `DOCKER_GID=0` but are not tested.
 
 ```bash
-git clone https://github.com/stepaahip/docker-status-page.git
-cd docker-status-page
+mkdir docker-status-page && cd docker-status-page
+curl -fsSLO https://github.com/stepaahip/docker-status-page/releases/latest/download/docker-compose.yml
 echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
 docker compose up -d
 ```
 
-Open http://127.0.0.1:8000. All settings are listed in [`.env.example`](.env.example).
+Open http://127.0.0.1:8000. Only the Compose file is needed, no source code; every release has it
+attached. All settings are listed in [`.env.example`](.env.example).
 
 > **No authentication yet.** Keep the dashboard on `127.0.0.1`: it shows labels, environment
 > variables (inspect) and logs in full, which may contain secrets. See [SECURITY.md](SECURITY.md).
