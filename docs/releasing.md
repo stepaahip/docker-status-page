@@ -52,7 +52,7 @@ gitGraph
 | Verify the tag | The tag is SemVer and on a commit of `main`; `CHANGELOG.md` has the section; `docker-compose.yml` uses this version |
 | CI | The whole [CI](development.md#ci): lint, tests, SonarQube, image build and Trivy scan |
 | Publish images | Builds both images for `linux/amd64` and `linux/arm64`, scans every platform with Trivy and only then pushes them to GitHub Container Registry with an SBOM, and signs them with cosign |
-| GitHub Release | Creates the release with the `CHANGELOG.md` section and the image digests |
+| GitHub Release | Creates the release with the `CHANGELOG.md` section, install commands and the image digests, and attaches `docker-compose.yml` and `env.example` (a copy of `.env.example`): users need only these two files, not the source code |
 
 If a job fails before "Publish images", nothing is published: fix the problem, delete the tag
 (`git push origin :vX.Y.Z && git tag -d vX.Y.Z`) and tag again. If only the GitHub Release step

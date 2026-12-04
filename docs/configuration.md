@@ -18,15 +18,24 @@ dashboard (e.g. volume locations) are paths inside the VM.
 
 ## Install
 
+Every [GitHub Release](https://github.com/stepaahip/docker-status-page/releases) has the two files
+needed to run it attached: `docker-compose.yml` (pointing to that release's images) and
+`env.example` (all settings). The source code is not needed.
+
 ```bash
-git clone https://github.com/stepaahip/docker-status-page.git
-cd docker-status-page
+mkdir docker-status-page && cd docker-status-page
+curl -fsSLO https://github.com/stepaahip/docker-status-page/releases/latest/download/docker-compose.yml
+curl -fsSL -o .env.example https://github.com/stepaahip/docker-status-page/releases/latest/download/env.example   # optional
 echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # Linux; see .env.example
 docker compose up -d
 docker compose ps        # both services should become "healthy"
 ```
 
-Open http://127.0.0.1:8000.
+Open http://127.0.0.1:8000. `latest` is the newest final release; for a specific one replace
+`latest/download` with `download/vX.Y.Z`.
+
+A `git clone` of the repository works the same way (it contains the same `docker-compose.yml`);
+it is only needed for development.
 
 ## Services
 
@@ -54,8 +63,9 @@ docker compose pull && docker compose up -d      # after changing the version in
 docker compose down                              # stop (the data volume is kept)
 ```
 
-**Upgrade:** `git pull` (the new release changes the image version in `docker-compose.yml`), then
-`docker compose pull && docker compose up -d`. Database changes are applied automatically by the
+**Upgrade:** get the new `docker-compose.yml` (download it from the release again, or `git pull`
+in a clone; a release changes the image version in it), then
+`docker compose pull && docker compose up -d`. Your `.env` is kept. Database changes are applied automatically by the
 collector on start; existing data is kept.
 
 ## Settings
