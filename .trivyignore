@@ -7,3 +7,13 @@
 # been rebuilt with it yet (checked 2026-11-28). The application does not use
 # zstd. Dependabot proposes the rebuilt base image (new digest) when it appears.
 CVE-2026-124851 exp:2026-12-31
+
+# openssl, libssl3t64, openssl-provider-legacy 3.5.9 (Debian packages in the
+# python:3.14.10-slim-trixie base image): denial of service in QUIC handling.
+# Fixed in Debian 3.5.10-1~deb13u1, but the official Python image has not been
+# rebuilt with it yet (checked 2026-12-04). The application never uses QUIC:
+# Python's ssl module does not support it, the frontend serves plain HTTP and the
+# collector has no network. Short expiry: the rebuilt base image (new digest,
+# proposed by Dependabot) is expected within days.
+CVE-2026-107494 exp:2026-12-18
+CVE-2026-124709 exp:2026-12-18
