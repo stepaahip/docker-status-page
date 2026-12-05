@@ -8,6 +8,10 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+# The dashboard answers only allowed host names (127.0.0.1 by default), so test
+# requests use it instead of TestClient's default "testserver"
+BASE_URL = "http://127.0.0.1"
+
 
 @pytest.fixture(autouse=True)
 def trigger_dir(tmp_path, monkeypatch):
@@ -28,4 +32,4 @@ def db_path(tmp_path, monkeypatch):
 @pytest.fixture
 def client():
     """HTTP client that calls the dashboard app directly, without a server."""
-    return TestClient(app)
+    return TestClient(app, base_url=BASE_URL)

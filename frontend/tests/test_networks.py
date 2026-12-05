@@ -174,6 +174,7 @@ def test_inspect_page_and_request(host, client, trigger_dir):
     page = client.get("/networks/app_net/inspect")
     assert page.status_code == 200
     assert 'data-request-url="/networks/app_net/inspect"' in page.text
+    assert 'id="inspect-reveal"' not in page.text  # networks have no environment to unmask
     assert not (trigger_dir / logs.LOGS_SUBDIR).exists()  # the JavaScript sends the request
     assert client.get("/networks/nope/inspect").status_code == 404
 

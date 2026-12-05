@@ -67,17 +67,33 @@ def get_heartbeat_file() -> Path | None:
     return Path(override) if override else None
 
 
+def _get_bool(name: str, default: bool) -> bool:
+    """Read true/false (also 1/0, yes/no, on/off) or fail with a clear message."""
+    raw = os.environ.get(name, "").strip().lower()
+    if raw == "":
+        return default
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be true or false, got {raw!r}")
+
+
 def get_collect_size() -> bool:
     """
     Collect container disk usage (COLLECTOR_COLLECT_SIZE, default true).
     Set to false on hosts where size calculation is slow.
     """
-    raw = os.environ.get("COLLECTOR_COLLECT_SIZE", "true").strip().lower()
-    if raw in {"1", "true", "yes", "on"}:
-        return True
-    if raw in {"0", "false", "no", "off"}:
-        return False
-    raise ValueError(f"COLLECTOR_COLLECT_SIZE must be true or false, got {raw!r}")
+    return _get_bool("COLLECTOR_COLLECT_SIZE", True)
+
+
+def get_inspect_show_secrets() -> bool:
+    """
+    Allow the dashboard's "Show values" button on the inspect page
+    (COLLECTOR_INSPECT_SHOW_SECRETS, default false). Without it, secret-looking
+    environment variable values are always hidden in inspect data.
+    """
+    return _get_bool("COLLECTOR_INSPECT_SHOW_SECRETS", False)
 
 
 def get_logs_max_bytes() -> int:

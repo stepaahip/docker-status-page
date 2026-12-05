@@ -34,6 +34,7 @@ docker-status-page/
 │   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
 │   │   ├── trigger.py          # Manual refresh requests
 │   │   ├── logs.py             # Logs and inspect data on demand
+│   │   ├── masking.py          # Hides secret-looking values (driver options, inspect environment)
 │   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
 │   └── tests/                  # pytest with a fake Docker client (no Docker needed)
 └── frontend/                   # Read-only dashboard (FastAPI + Jinja2), same file scheme

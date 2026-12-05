@@ -117,6 +117,7 @@ def network_inspect_page(request: Request, name: str) -> HTMLResponse:
         "object_href": f"/networks/{quote(name)}",
         "request_url": f"/networks/{quote(name)}/inspect",
         "hint": "",
+        "can_reveal": False,  # networks have no environment variables
     }
     return templates.TemplateResponse(
         request,

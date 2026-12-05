@@ -3,10 +3,12 @@ Container logs and `docker inspect` on demand: requests to the collector and the
 
 Protocol (shared with collector/app/logs.py), files in `<trigger dir>/logs/`:
 - dashboard writes `<id>.request`, JSON {"container_id": "...", "lines": 100 | "all"}
-  for logs, {"container_id": "...", "kind": "inspect"} for inspect data or
+  for logs, {"container_id": "...", "kind": "inspect"} for inspect data (with
+  "reveal": true to ask for unmasked environment values) or
   {"network_id": "...", "kind": "network_inspect"} for a network's inspect data;
 - collector writes `<id>.log` (text, only on success) and then `<id>.json`
-  (status, truncated flag), and deletes the request;
+  (status, truncated flag; for inspect: how many values were hidden and whether
+  showing them is allowed), and deletes the request;
 - dashboard serves the text once and deletes both files.
 
 `<id>` is a random 128-bit token, so one browser tab cannot guess another
@@ -45,6 +47,12 @@ class LogResult:
     log_path: Optional[Path] = None
     truncated: bool = False
     message: str = ""
+    # Container inspect only: secret-looking environment values hidden by the
+    # collector, whether this result is unmasked, and whether the owner allows
+    # unmasking (COLLECTOR_INSPECT_SHOW_SECRETS on the collector)
+    masked: int = 0
+    revealed: bool = False
+    reveal_allowed: bool = False
 
 
 def logs_dir(trigger_dir: Path) -> Path:
@@ -72,13 +80,19 @@ def pending_count(directory: Path, now: Optional[float] = None) -> int:
 
 
 def create_request(
-    trigger_dir: Path, container_id: str, lines: Union[int, str, None], kind: str = "logs"
+    trigger_dir: Path,
+    container_id: str,
+    lines: Union[int, str, None],
+    kind: str = "logs",
+    reveal: bool = False,
 ) -> Optional[str]:
     """
     Write a request for the collector: logs (`lines`), inspect data
     (`kind="inspect"`) or a network's inspect data (`kind="network_inspect"`,
-    `container_id` is then the network ID). Returns its id, or None if too
-    many are pending.
+    `container_id` is then the network ID). `reveal` asks the collector for
+    unmasked environment values in container inspect data; the collector
+    refuses unless its owner allows it. Returns the id, or None if too many
+    are pending.
     """
     directory = logs_dir(trigger_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -88,7 +102,10 @@ def create_request(
     if kind == "network_inspect":
         data = json.dumps({"network_id": container_id, "kind": "network_inspect"})
     elif kind == "inspect":
-        data = json.dumps({"container_id": container_id, "kind": "inspect"})
+        request: dict = {"container_id": container_id, "kind": "inspect"}
+        if reveal:
+            request["reveal"] = True
+        data = json.dumps(request)
     else:
         data = json.dumps({"container_id": container_id, "lines": lines})
     # Write under a temporary name first: the collector only looks at
@@ -115,7 +132,15 @@ def get_result(trigger_dir: Path, request_id: str) -> LogResult:
         return LogResult("error", message="Invalid result from the collector")
 
     if result.get("status") == "ok":
-        return LogResult("ok", directory / f"{request_id}.log", bool(result.get("truncated")))
+        masked = result.get("masked")
+        return LogResult(
+            "ok",
+            directory / f"{request_id}.log",
+            bool(result.get("truncated")),
+            masked=masked if type(masked) is int and masked > 0 else 0,
+            revealed=result.get("revealed") is True,
+            reveal_allowed=result.get("reveal_allowed") is True,
+        )
     return LogResult("error", message=str(result.get("message") or "Unknown error"))
 
 

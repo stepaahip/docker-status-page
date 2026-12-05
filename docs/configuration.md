@@ -80,6 +80,7 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 | `DOCKER_GID` | — (required) | Group ID of `/var/run/docker.sock` on the host: `stat -c %g /var/run/docker.sock` |
 | `DASHBOARD_BIND` | `127.0.0.1` | Address the dashboard is published on. There is no authentication: do not use `0.0.0.0` without a reverse proxy with auth |
 | `DASHBOARD_PORT` | `8000` | Port on the host |
+| `DASHBOARD_ALLOWED_HOSTS` | `127.0.0.1,localhost,[::1]` | Host names the dashboard answers to (see below) |
 | `COMPOSE_FILE` | — | Development: `docker-compose.yml:docker-compose.dev.yml` builds the images locally (see [development](development.md)) |
 
 ### Collector
@@ -91,6 +92,7 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 | `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `COLLECTOR_COLLECT_SIZE` | `true` | Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
 | `COLLECTOR_LOGS_MAX_MB` | `50` | Size cap for container logs opened from the dashboard |
+| `COLLECTOR_INSPECT_SHOW_SECRETS` | `false` | `true` adds a **Show values** button to the inspect page that loads secret-looking environment values unmasked (see [dashboard](dashboard.md#logs-and-inspect)) |
 | `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | How often volume sizes and real image disk usage are measured (`docker system df`) |
 | `COLLECTOR_DB_PATH` | `/data/docker_status.db` | SQLite file (outside Docker: `db/data/docker_status.db`) |
 | `COLLECTOR_TRIGGER_DIR` | `/trigger` | Directory shared with the dashboard for refresh, logs and inspect requests (outside Docker: `db/trigger`) |
@@ -105,6 +107,19 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 | `DASHBOARD_TRIGGER_DIR` | `/trigger` | Shared directory for requests to the collector |
 
 Invalid numeric values stop the service at start-up with a clear error.
+
+### Allowed host names
+
+The dashboard answers only requests whose `Host` header (the name in the browser's address bar,
+without the port) is in `DASHBOARD_ALLOWED_HOSTS`; any other name gets `400 Invalid host header`.
+This blocks **DNS rebinding**: a malicious website that points its own domain at `127.0.0.1` could
+otherwise read the dashboard from your browser as if it were the same site.
+
+Add a name when you open the dashboard by another one, e.g. behind a reverse proxy
+(`DASHBOARD_ALLOWED_HOSTS=127.0.0.1,localhost,status.example.com`) or by the host's LAN address
+with `DASHBOARD_BIND` (which needs authentication in front first, see
+[SECURITY.md](../SECURITY.md)). `*.example.com` matches subdomains; `*` turns the check off and is
+not recommended. Prometheus scraping `127.0.0.1:8000` works with the default.
 
 ## What the Compose file sets up
 

@@ -35,6 +35,7 @@ services:
       COLLECTOR_COLLECT_SIZE: ${COLLECTOR_COLLECT_SIZE:-true}
       COLLECTOR_LOGS_MAX_MB: ${COLLECTOR_LOGS_MAX_MB:-50}
       COLLECTOR_DISK_USAGE_INTERVAL_SECONDS: ${COLLECTOR_DISK_USAGE_INTERVAL_SECONDS:-300}
+      COLLECTOR_INSPECT_SHOW_SECRETS: ${COLLECTOR_INSPECT_SHOW_SECRETS:-false}
     # Membership in the socket's group gives the non-root user Docker API access
     group_add:
       - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
@@ -65,6 +66,7 @@ services:
     environment:
       DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:-30}
       DASHBOARD_STALE_AFTER_SECONDS: ${DASHBOARD_STALE_AFTER_SECONDS:-90}
+      DASHBOARD_ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-127.0.0.1,localhost,[::1]}
     ports:
       # Localhost only by default. There is no authentication yet:
       # do not expose to other networks without a reverse proxy + auth.

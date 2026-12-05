@@ -65,7 +65,12 @@ def inspect_page(request: Request, container_id: str) -> HTMLResponse:
         "object_name": container["name"] if container else None,
         "object_href": f"/containers/{quote(container_id)}",
         "request_url": f"/containers/{quote(container_id)}/inspect",
-        "hint": "It includes environment variables, which may contain secrets.",
+        "hint": (
+            "Environment variable values that look secret (names with PASSWORD, TOKEN, KEY, SECRET, "
+            "AUTH, …, and passwords in URLs) are hidden by the collector; other values are shown "
+            "as they are and may still contain secrets."
+        ),
+        "can_reveal": True,
     }
     return templates.TemplateResponse(
         request,
@@ -76,12 +81,17 @@ def inspect_page(request: Request, container_id: str) -> HTMLResponse:
 
 
 @router.post("/containers/{container_id}/inspect", status_code=status.HTTP_202_ACCEPTED)
-def request_inspect(container_id: str, x_requested_by: str | None = Header(default=None)) -> dict:
+def request_inspect(
+    container_id: str, reveal: bool = False, x_requested_by: str | None = Header(default=None)
+) -> dict:
+    """`reveal=true`: ask for unmasked environment values (the collector decides)."""
     # Same protection as the logs and Refresh buttons
     if x_requested_by != REQUIRED_HEADER_VALUE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing header")
     container = _find_container(container_id)
-    request_id = log_requests.create_request(config.get_trigger_dir(), container["id"], None, kind="inspect")
+    request_id = log_requests.create_request(
+        config.get_trigger_dir(), container["id"], None, kind="inspect", reveal=reveal
+    )
     if request_id is None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -137,6 +147,10 @@ def get_logs(request_id: str):
         media_type="text/plain; charset=utf-8",
         headers={
             "X-Logs-Truncated": "1" if result.truncated else "0",
+            # Container inspect: hidden values and whether "Show values" may be offered
+            "X-Inspect-Masked": str(result.masked),
+            "X-Inspect-Revealed": "1" if result.revealed else "0",
+            "X-Inspect-Reveal-Allowed": "1" if result.reveal_allowed else "0",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },

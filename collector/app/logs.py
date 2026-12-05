@@ -6,18 +6,22 @@ in `<trigger dir>/logs/` (same idea as the Refresh button):
 
 1. dashboard writes `<id>.request`, JSON:
    - logs:    {"container_id": "...", "lines": 100 | "all"}
-   - inspect: {"container_id": "...", "kind": "inspect"}
+   - inspect: {"container_id": "...", "kind": "inspect"}, optionally "reveal": true
+     to skip hiding secret-looking environment values (only if the owner
+     allows it with COLLECTOR_INSPECT_SHOW_SECRETS)
    - network inspect: {"network_id": "...", "kind": "network_inspect"}
 2. collector reads the logs (or the inspect data) and writes `<id>.log`
    (the text, only on success), then `<id>.json` (the result: ok/error,
-   truncated flag) and deletes the request. The JSON is written last, so
+   truncated flag; for inspect also how many values were hidden) and deletes
+   the request. The JSON is written last, so
    its presence means "done".
 3. dashboard serves the text once and deletes both files.
 
 `<id>` is a random token chosen by the dashboard. Nothing is stored in the
 database, and log contents and inspect data are never written to the
 collector's own log: they may contain secrets (inspect includes environment
-variables). Results nobody picked up are deleted after RESULT_TTL_SECONDS.
+variables; secret-looking values are hidden here, see app/masking.py).
+Results nobody picked up are deleted after RESULT_TTL_SECONDS.
 
 The request comes from the less trusted side (the web-facing dashboard),
 so every field is validated here: the only thing a request can make the
@@ -42,6 +46,7 @@ from docker import DockerClient
 from docker.errors import APIError, NotFound
 
 from app.docker_client import get_client
+from app.masking import mask_container_inspect
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +75,8 @@ class LogRequest:
     request_id: str
     container_id: str  # for "network_inspect": the network ID
     lines: Union[int, str, None]  # 100 / 500 / 1000 or "all"; None for inspect
-    kind: str = "logs"  # "logs" or "inspect"
+    kind: str = "logs"  # "logs", "inspect" or "network_inspect"
+    reveal: bool = False  # inspect: show environment values unmasked (if allowed)
 
 
 def logs_dir(trigger_dir: Path) -> Path:
@@ -101,7 +107,10 @@ def parse_request(path: Path) -> Optional[LogRequest]:
     if not isinstance(container_id, str) or not CONTAINER_ID_RE.match(container_id):
         return None
     if kind == "inspect":
-        return LogRequest(request_id, container_id, None, kind)
+        reveal = data.get("reveal", False)
+        if not isinstance(reveal, bool):
+            return None
+        return LogRequest(request_id, container_id, None, kind, reveal)
     # bool is a subclass of int in Python, so exclude it explicitly
     if not (lines == "all" or (type(lines) is int and lines in ALLOWED_LINES)):
         return None
@@ -149,13 +158,23 @@ def read_logs(client: DockerClient, request: LogRequest, max_bytes: int) -> tupl
     return keep_tail(stream, max_bytes)
 
 
-def read_inspect(client: DockerClient, request: LogRequest) -> bytes:
-    """Full `docker inspect` of one container (or network) as pretty-printed JSON."""
+def read_inspect(client: DockerClient, request: LogRequest, show_secrets: bool) -> tuple[bytes, dict]:
+    """
+    Full `docker inspect` of one container (or network) as pretty-printed JSON,
+    plus details for the result. Secret-looking environment values of a
+    container are hidden unless the request asks to reveal them and the owner
+    allows it (`show_secrets`).
+    """
     if request.kind == "network_inspect":
         data = client.api.inspect_network(request.container_id)
-    else:
-        data = client.api.inspect_container(request.container_id)
-    return json.dumps(data, indent=2).encode()
+        return json.dumps(data, indent=2).encode(), {}
+    data = client.api.inspect_container(request.container_id)
+    revealed = request.reveal and show_secrets
+    masked = 0
+    if not revealed:
+        data, masked = mask_container_inspect(data)
+    details = {"masked": masked, "revealed": revealed, "reveal_allowed": show_secrets}
+    return json.dumps(data, indent=2).encode(), details
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -173,7 +192,9 @@ def write_result(directory: Path, request_id: str, result: dict, text: bytes = b
     _write_atomic(directory / f"{request_id}.json", json.dumps(result).encode())
 
 
-def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes: int) -> None:
+def handle_request(
+    client: DockerClient, directory: Path, path: Path, max_bytes: int, show_secrets: bool = False
+) -> None:
     """
     Serve one request file and delete it. Docker errors become an error
     result for the dashboard; connection errors are also re-raised so that
@@ -185,9 +206,21 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
             logger.warning("Ignoring invalid logs request %s", path.name)
             return
         what = "logs" if request.kind == "logs" else "inspect data"
+        if request.reveal and not show_secrets:
+            write_result(
+                directory,
+                request.request_id,
+                {
+                    "status": "error",
+                    "message": "Showing secret values is turned off (COLLECTOR_INSPECT_SHOW_SECRETS)",
+                },
+            )
+            return
+        details: dict = {}
         try:
             if request.kind != "logs":
-                data, truncated = read_inspect(client, request), False
+                data, details = read_inspect(client, request, show_secrets)
+                truncated = False
             else:
                 data, truncated = read_logs(client, request, max_bytes)
         except NotFound:
@@ -219,13 +252,22 @@ def handle_request(client: DockerClient, directory: Path, path: Path, max_bytes:
             )
             raise
         write_result(
-            directory, request.request_id, {"status": "ok", "truncated": truncated, "bytes": len(data)}, data
+            directory,
+            request.request_id,
+            {"status": "ok", "truncated": truncated, "bytes": len(data), **details},
+            data,
         )
         # Only metadata is logged, never the log contents or inspect data
         if request.kind == "network_inspect":
             logger.info("Served network inspect: network=%s bytes=%d", request.container_id[:12], len(data))
         elif request.kind == "inspect":
-            logger.info("Served inspect: container=%s bytes=%d", request.container_id[:12], len(data))
+            logger.info(
+                "Served inspect: container=%s bytes=%d masked=%d revealed=%s",
+                request.container_id[:12],
+                len(data),
+                details.get("masked", 0),
+                details.get("revealed", False),
+            )
         else:
             logger.info(
                 "Served logs: container=%s lines=%s bytes=%d truncated=%s",
@@ -253,7 +295,9 @@ def cleanup(directory: Path, now: Optional[float] = None) -> int:
     return removed
 
 
-def serve_forever(stop: threading.Event, trigger_dir: Path, max_bytes: int) -> None:
+def serve_forever(
+    stop: threading.Event, trigger_dir: Path, max_bytes: int, show_secrets: bool = False
+) -> None:
     """
     Background thread: answer logs and inspect requests until `stop` is set.
     Runs separately from collection passes, so logs open quickly even
@@ -275,7 +319,7 @@ def serve_forever(stop: threading.Event, trigger_dir: Path, max_bytes: int) -> N
             try:
                 if client is None:
                     client = get_client()
-                handle_request(client, directory, path, max_bytes)
+                handle_request(client, directory, path, max_bytes, show_secrets)
             except Exception:
                 logger.warning("Logs request failed; reconnecting to Docker", exc_info=True)
                 if client is not None:
