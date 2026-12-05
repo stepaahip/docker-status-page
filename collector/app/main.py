@@ -302,9 +302,14 @@ def main() -> int:
 
     # Container logs requested from the dashboard are served in their own
     # thread, so they do not wait for a collection pass to finish.
+    show_secrets = config.get_inspect_show_secrets()
+    if show_secrets:
+        logger.warning(
+            "COLLECTOR_INSPECT_SHOW_SECRETS is on: the dashboard can show secret values in inspect"
+        )
     logs_thread = threading.Thread(
         target=logs.serve_forever,
-        args=(stop, trigger_dir, config.get_logs_max_bytes()),
+        args=(stop, trigger_dir, config.get_logs_max_bytes(), show_secrets),
         name="logs",
         daemon=True,
     )

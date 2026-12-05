@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from docker.errors import NotFound
 
+from app.masking import mask_options  # driver options can hold credentials (CIFS, NFS)
 from app.models import DiskUsage, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
 
 logger = logging.getLogger(__name__)
@@ -35,13 +36,6 @@ NONE_DIGEST = "<none>@<none>"
 ANONYMOUS_NAME_RE = re.compile(r"^[0-9a-f]{64}$")
 ANONYMOUS_LABEL = "com.docker.volume.anonymous"
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
-
-# Driver options can hold credentials, e.g. a CIFS volume with
-# o="addr=nas,username=bob,password=secret". Such values are masked.
-# Matching is by substring and deliberately broad ("key" also matches
-# "keyfile"): hiding a harmless value is better than showing a secret.
-SECRET_WORDS = ("password", "passwd", "pass", "secret", "token", "credential", "key")
-MASK = "***"
 
 # Details that need `docker image inspect`, per image ID:
 # (architecture, os, command, working_dir). They never change for an image ID.
@@ -62,31 +56,6 @@ def _positive_int(value: Any) -> Optional[int]:
     "not calculated"; keep that as None, not as a size.
     """
     return value if isinstance(value, int) and value >= 0 else None
-
-
-def _is_secret(name: str) -> bool:
-    name = name.lower()
-    return any(word in name for word in SECRET_WORDS)
-
-
-def mask_options(options: Optional[Dict[str, Any]]) -> Dict[str, str]:
-    """
-    Copy driver options, hiding secret-looking values:
-    - whole value when the option name looks secret ({"password": "x"});
-    - single "key=value" parts inside mount options ({"o": "user=a,password=x"}).
-    """
-    result: Dict[str, str] = {}
-    for name, value in (options or {}).items():
-        value = "" if value is None else str(value)
-        if _is_secret(name):
-            result[name] = MASK
-            continue
-        parts = []
-        for part in value.split(","):
-            key, sep, _ = part.partition("=")
-            parts.append(f"{key}={MASK}" if sep and _is_secret(key) else part)
-        result[name] = ",".join(parts)
-    return result
 
 
 def _as_list(value: Any) -> List[str]:

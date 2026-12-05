@@ -45,6 +45,8 @@ ruff check . && ruff format .
 
 - Two services: `collector` (only writer, only one with Docker socket access) and
   `frontend` (read-only DB access). SQLite has no container, no port, no network exposure.
+- The frontend answers only allowed host names (`TrustedHostMiddleware`, `DASHBOARD_ALLOWED_HOSTS`)
+  against DNS rebinding; keep it in front of every route.
 - Manual refresh: the frontend may only create/read `refresh.request` in the shared
   trigger directory (`db/trigger/`); the collector runs a pass and deletes it.
   The frontend never gets write access to the database or access to Docker.
@@ -56,7 +58,8 @@ ruff check . && ruff format .
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images,
-  volumes, networks), `logs.py` (logs and inspect on demand), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
+  volumes, networks), `logs.py` (logs and inspect on demand), `masking.py` (hiding secret-looking
+  values in driver options and inspect environment variables), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name, networks: per ID), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
   No time-series history unless explicitly requested.
@@ -77,7 +80,8 @@ ruff check . && ruff format .
   labels and Compose pages (the main table does not show labels). They may also appear
   in logs, e.g. label filters and search queries in the uvicorn access log; no need to
   hide them. Container log contents and inspect data are still never stored or logged (see above);
-  they are shown in full on their pages.
+  logs are shown in full, inspect with secret-looking environment values masked by the collector
+  (unmasking only if the owner sets `COLLECTOR_INSPECT_SHOW_SECRETS=true`).
   Revisit all of this before exposing the dashboard.
 - Pin dependency and image versions; do not add new dependencies without saying why.
   Dependencies go into `requirements*.in`; `requirements*.txt` are generated lock files with

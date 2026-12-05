@@ -284,7 +284,7 @@ def test_healthz(client):
 def test_ports_and_health_in_table(db_path, client):
     add_row(db_path)
     html = client.get("/").text
-    assert 'href="http://testserver:8080"' in html  # link uses the dashboard host
+    assert 'href="http://127.0.0.1:8080"' in html  # link uses the dashboard host
     assert html.count("8080 → 80/tcp") == 1  # IPv4/IPv6 duplicate collapsed
     assert "health-healthy" in html
 

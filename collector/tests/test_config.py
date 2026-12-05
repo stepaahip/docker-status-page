@@ -67,6 +67,21 @@ def test_collect_size_invalid(monkeypatch):
         config.get_collect_size()
 
 
+@pytest.mark.parametrize(("value", "expected"), [(None, False), ("", False), ("true", True), ("off", False)])
+def test_inspect_show_secrets_flag(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv("COLLECTOR_INSPECT_SHOW_SECRETS", raising=False)
+    else:
+        monkeypatch.setenv("COLLECTOR_INSPECT_SHOW_SECRETS", value)
+    assert config.get_inspect_show_secrets() is expected
+
+
+def test_inspect_show_secrets_invalid(monkeypatch):
+    monkeypatch.setenv("COLLECTOR_INSPECT_SHOW_SECRETS", "please")
+    with pytest.raises(ValueError, match="COLLECTOR_INSPECT_SHOW_SECRETS"):
+        config.get_inspect_show_secrets()
+
+
 def test_logs_max_bytes(monkeypatch):
     monkeypatch.delenv("COLLECTOR_LOGS_MAX_MB", raising=False)
     assert config.get_logs_max_bytes() == 50 * 1024 * 1024

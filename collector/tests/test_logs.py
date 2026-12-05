@@ -186,8 +186,80 @@ def test_handle_inspect_request_writes_pretty_json(tmp_path):
     text = (tmp_path / f"{REQUEST_ID}.log").read_text()
     assert json.loads(text) == inspect
     assert "\n  " in text  # indented for reading
-    assert read_result(tmp_path) == {"status": "ok", "truncated": False, "bytes": len(text)}
+    assert read_result(tmp_path) == {
+        "status": "ok",
+        "truncated": False,
+        "bytes": len(text),
+        "masked": 0,
+        "revealed": False,
+        "reveal_allowed": False,
+    }
     assert not path.exists()
+
+
+INSPECT_WITH_SECRETS = {
+    "Id": CONTAINER_ID,
+    "Config": {"Env": ["TZ=UTC", "DB_PASSWORD=hunter2", "DATABASE_URL=postgres://app:pw@db/app"]},
+}
+
+
+def test_inspect_hides_secret_environment_values(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+
+    logs.handle_request(FakeClient(inspect=INSPECT_WITH_SECRETS), tmp_path, path, max_bytes=1024)
+
+    text = (tmp_path / f"{REQUEST_ID}.log").read_text()
+    assert json.loads(text)["Config"]["Env"] == [
+        "TZ=UTC",
+        "DB_PASSWORD=***",
+        "DATABASE_URL=postgres://***@db/app",
+    ]
+    assert "hunter2" not in text and ":pw@" not in text
+    result = read_result(tmp_path)
+    assert result["masked"] == 2
+    assert result["revealed"] is False
+    assert result["reveal_allowed"] is False
+
+
+def test_inspect_masks_even_when_reveal_is_allowed_but_not_asked(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+    logs.handle_request(FakeClient(inspect=INSPECT_WITH_SECRETS), tmp_path, path, 1024, show_secrets=True)
+    assert "hunter2" not in (tmp_path / f"{REQUEST_ID}.log").read_text()
+    assert read_result(tmp_path)["reveal_allowed"] is True
+
+
+def test_inspect_reveal_when_allowed(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect", "reveal": True})
+
+    logs.handle_request(FakeClient(inspect=INSPECT_WITH_SECRETS), tmp_path, path, 1024, show_secrets=True)
+
+    assert json.loads((tmp_path / f"{REQUEST_ID}.log").read_text()) == INSPECT_WITH_SECRETS
+    result = read_result(tmp_path)
+    assert result["masked"] == 0
+    assert result["revealed"] is True
+
+
+def test_inspect_reveal_refused_when_not_allowed(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect", "reveal": True})
+
+    logs.handle_request(FakeClient(inspect=INSPECT_WITH_SECRETS), tmp_path, path, 1024, show_secrets=False)
+
+    assert not (tmp_path / f"{REQUEST_ID}.log").exists()
+    result = read_result(tmp_path)
+    assert result["status"] == "error"
+    assert "COLLECTOR_INSPECT_SHOW_SECRETS" in result["message"]
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("reveal", ["true", 1, None, []])
+def test_inspect_reveal_must_be_a_boolean(tmp_path, reveal):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect", "reveal": reveal})
+    assert logs.parse_request(path) is None
+
+
+def test_inspect_request_without_reveal_defaults_to_false(tmp_path):
+    path = write_request(tmp_path, {"container_id": CONTAINER_ID, "kind": "inspect"})
+    assert logs.parse_request(path).reveal is False
 
 
 def test_handle_inspect_request_api_error(tmp_path):

@@ -1,6 +1,8 @@
 // Container logs and inspect pages.
 // Logs: loaded only when the user picks a size. Inspect (data-kind="inspect"):
-// loaded right away, and again with the Reload button.
+// loaded right away, and again with the Reload button. The collector hides
+// secret-looking environment values; "Show values" (only offered when the
+// collector allows it) loads them again unmasked.
 // POST creates a request for the collector (via the shared trigger directory),
 // then GET /logs/<request id> is polled until the text is ready.
 (function () {
@@ -22,12 +24,32 @@
   var wrap = document.getElementById("logs-wrap");
   // Logs: one button per size; inspect: only the Reload button
   var buttons = root.querySelectorAll("button[data-lines], #logs-reload");
+  var revealButton = document.getElementById("inspect-reveal");
+  var maskedNote = document.getElementById("inspect-masked");
   var currentText = "";
+  var revealed = false;  // inspect: is the text on the page unmasked?
 
   function setStatus(text) { statusText.textContent = text; }
 
   function setBusy(busy) {
     buttons.forEach(function (b) { b.disabled = busy; });
+    if (revealButton) revealButton.disabled = busy;
+  }
+
+  // Inspect: explain hidden values and offer "Show values" / "Hide values"
+  function showMasking(result) {
+    if (!maskedNote || !revealButton) return;
+    revealed = result.revealed;
+    if (result.revealed) {
+      maskedNote.textContent = "Secret-looking environment values are shown unmasked.";
+    } else if (result.masked > 0) {
+      maskedNote.textContent = result.masked + (result.masked === 1 ? " environment value looks" : " environment values look") +
+        " secret and " + (result.masked === 1 ? "is" : "are") + " hidden as ***." +
+        (result.revealAllowed ? "" : " Showing them is turned off (COLLECTOR_INSPECT_SHOW_SECRETS on the collector).");
+    }
+    maskedNote.hidden = !(result.revealed || result.masked > 0);
+    revealButton.hidden = !(result.revealAllowed && (result.revealed || result.masked > 0));
+    revealButton.textContent = result.revealed ? "Hide values" : "Show values";
   }
 
   function sleep(ms) {
@@ -47,7 +69,13 @@
       var response = await fetch("/logs/" + requestId, { cache: "no-store" });
       if (response.status === 202) continue;  // still pending
       if (response.ok) {
-        return { text: await response.text(), truncated: response.headers.get("X-Logs-Truncated") === "1" };
+        return {
+          text: await response.text(),
+          truncated: response.headers.get("X-Logs-Truncated") === "1",
+          masked: parseInt(response.headers.get("X-Inspect-Masked") || "0", 10) || 0,
+          revealed: response.headers.get("X-Inspect-Revealed") === "1",
+          revealAllowed: response.headers.get("X-Inspect-Reveal-Allowed") === "1"
+        };
       }
       var data = await response.json().catch(function () { return {}; });
       throw new Error(data.error || "HTTP " + response.status);
@@ -55,13 +83,14 @@
     throw new Error("The collector did not respond. Is it running?");
   }
 
-  async function load(lines) {
+  // lines: logs size; reveal: inspect only, ask for unmasked values
+  async function load(lines, reveal) {
     setBusy(true);
     if (!isInspect) {
       buttons.forEach(function (b) { b.classList.toggle("active", b.dataset.lines === lines); });
     }
     setStatus("Loading…");
-    var url = isInspect ? requestUrl
+    var url = isInspect ? requestUrl + (reveal ? "?reveal=true" : "")
             : "/containers/" + encodeURIComponent(containerId) + "/logs?lines=" + encodeURIComponent(lines);
     try {
       var response = await fetch(url, { method: "POST", headers: { "X-Requested-By": "dashboard" } });
@@ -75,6 +104,7 @@
       output.hidden = false;
       download.disabled = currentText === "";
       if (isInspect) {
+        showMasking(result);
         output.scrollTop = 0;
         setStatus(formatSize(new Blob([currentText]).size) + " · loaded " + new Date().toLocaleTimeString());
         return;
@@ -95,8 +125,13 @@
 
   // load() handles its own errors, so nothing waits for it: `void` marks that on purpose
   buttons.forEach(function (b) {
-    b.addEventListener("click", function () { void load(b.dataset.lines); });
+    // Reload keeps the current inspect mode (masked or not)
+    b.addEventListener("click", function () { void load(b.dataset.lines, revealed); });
   });
+
+  if (revealButton) {
+    revealButton.addEventListener("click", function () { void load(undefined, !revealed); });
+  }
 
   wrap.addEventListener("change", function () {
     output.classList.toggle("wrap-lines", wrap.checked);
