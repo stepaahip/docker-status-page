@@ -8,13 +8,14 @@ from fastapi.testclient import TestClient
 
 from app import trigger
 from app.main import app
+from tests.conftest import BASE_URL
 
 HEADERS = {"X-Requested-By": "dashboard"}
 
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    return TestClient(app, base_url=BASE_URL)
 
 
 def request_file(trigger_dir):

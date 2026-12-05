@@ -21,10 +21,16 @@
   <div class="logs-actions">
     <span id="logs-status" class="refresh-message" role="status">Loading…</span>
     <button class="button" type="button" id="logs-reload" disabled>Reload</button>
+    {% if can_reveal %}
+    {# Shown by logs.js only when the collector allows it (COLLECTOR_INSPECT_SHOW_SECRETS) #}
+    <button class="button" type="button" id="inspect-reveal" hidden>Show values</button>
+    {% endif %}
     <label class="logs-wrap"><input type="checkbox" id="logs-wrap"> Wrap lines</label>
     <button class="button" type="button" id="logs-download" disabled>Download .json</button>
   </div>
 </div>
+
+{% if can_reveal %}<p id="inspect-masked" class="notice" hidden></p>{% endif %}
 
 <pre id="logs-output" class="logs-output" tabindex="0" hidden></pre>
 

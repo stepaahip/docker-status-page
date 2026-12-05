@@ -55,8 +55,16 @@ link; both open a separate tab and load nothing until clicked.
   is also useful before a container is removed (Docker deletes its logs with it).
 - Inspect shows the full `docker inspect` JSON with **Reload** and **Download .json**. Networks
   have the same inspect page.
+- **Hidden environment values:** the collector replaces environment variable values with `***`
+  when the name contains `PASSWORD`, `PASSWD`, `PASS`, `SECRET`, `TOKEN`, `KEY`, `CREDENTIAL`,
+  `AUTH` or `PRIVATE` (any case), and the user and password in URLs
+  (`postgres://app:pw@db` → `postgres://***@db`). The page says how many values are hidden. It is a
+  safety net, not a guarantee: a secret in a variable with an innocent name is still shown. With
+  `COLLECTOR_INSPECT_SHOW_SECRETS=true` the page also offers **Show values** / **Hide values**,
+  which load the data again unmasked; without it the collector refuses such requests.
 - Nothing is stored: logs and inspect data are read fresh on every load, served once and deleted.
-  They can contain secrets (inspect includes environment variables), see [SECURITY.md](../SECURITY.md).
+  Logs are shown as Docker returns them, without any masking: they can contain secrets, see
+  [SECURITY.md](../SECURITY.md).
 - Containers with a logging driver that Docker cannot read back (e.g. `none`) show Docker's error.
 
 ## Manual refresh
