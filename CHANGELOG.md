@@ -8,7 +8,9 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
-First public release, planned as `1.0.0`.
+## [1.0.0] - 2026-12-04
+
+First public release.
 
 ### Added
 
@@ -57,4 +59,5 @@ First public release, planned as `1.0.0`.
 - Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
 - `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
-[Unreleased]: https://github.com/stepaahip/docker-status-page/commits/main
+[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.0.0

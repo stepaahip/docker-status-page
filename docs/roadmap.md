@@ -16,7 +16,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Trial release `v1.0.0-rc.1` (private repository): published images pulled and run.
 - [x] Image signing with cosign (keyless, GitHub OIDC) and an SBOM attached to every image;
   release files (`docker-compose.yml`, `env.example`); verified with `v1.0.0-rc.2`.
-- [ ] Make the repository public: social preview image, private vulnerability reporting, protected
+- [x] Make the repository public: social preview image, private vulnerability reporting, protected
   `main` (merge only with green CI), public GHCR packages, Trivy results in the Security tab
   (SARIF), SonarQube and release badges in the README.
 - [ ] Publish `v1.0.0`.

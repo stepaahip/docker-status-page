@@ -22,7 +22,7 @@ name: docker-status-page
 services:
   collector:
     container_name: docker-status-collector
-    image: ghcr.io/stepaahip/docker-status-page/collector:1.0.0-rc.2
+    image: ghcr.io/stepaahip/docker-status-page/collector:1.0.0
     restart: unless-stopped
     logging: *logging
     # On `docker stop` the collector finishes the current pass before exiting;
@@ -57,7 +57,7 @@ services:
 
   frontend:
     container_name: docker-status-frontend
-    image: ghcr.io/stepaahip/docker-status-page/frontend:1.0.0-rc.2
+    image: ghcr.io/stepaahip/docker-status-page/frontend:1.0.0
     restart: unless-stopped
     logging: *logging
     depends_on:
