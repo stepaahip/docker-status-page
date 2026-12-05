@@ -126,6 +126,9 @@ jobs:
     name: Docker images build and scan
     runs-on: ubuntu-24.04
     needs: test # only after lint and tests passed for both services
+    permissions:
+      contents: read
+      security-events: write # upload the Trivy results to the Security tab
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,6 +146,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Build collector and frontend images
+        id: build
         # DOCKER_GID is required by docker-compose.yml; any value works for a build
         env:
           DOCKER_GID: "999"
@@ -188,6 +192,38 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+
+      # The same findings as SARIF for the repository's Security tab (Code scanning): open alerts
+      # are listed there and closed automatically when a later scan no longer finds them.
+      # Also after a failed scan (always()), that is when they matter. Not for pull requests:
+      # their token cannot write security events (Dependabot, forks).
+      - name: Vulnerability report for the Security tab (Trivy SARIF)
+        if: always() && steps.build.outcome == 'success' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p sarif
+          for image in collector frontend; do
+            docker run --rm --user "$(id -u):$(id -g)" \
+              -v ~/.cache/trivy:/cache -v "$PWD:/repo:ro" -v "$PWD/sarif:/sarif" \
+              "$TRIVY_IMAGE" image --cache-dir /cache --quiet \
+              --input "/repo/images/$image.tar" \
+              --ignorefile /repo/.trivyignore \
+              --severity CRITICAL,HIGH --ignore-unfixed \
+              --format sarif --output "/sarif/$image.sarif"
+          done
+
+      - name: Upload to the Security tab (collector)
+        if: always() && github.event_name != 'pull_request' && hashFiles('sarif/collector.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: sarif/collector.sarif
+          category: trivy-collector
+
+      - name: Upload to the Security tab (frontend)
+        if: always() && github.event_name != 'pull_request' && hashFiles('sarif/frontend.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: sarif/frontend.sarif
+          category: trivy-frontend
 
       - name: Check Dockerfiles for misconfigurations (Trivy)
         run: |

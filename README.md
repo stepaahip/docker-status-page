@@ -1,6 +1,8 @@
 # <img src="frontend/app/static/img/logo.svg" alt="" width="48" align="absmiddle"> Docker Status Page
 
 [![CI](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml/badge.svg)](https://github.com/stepaahip/docker-status-page/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=stepaahip_docker-status-page&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=stepaahip_docker-status-page)
+[![Release](https://img.shields.io/github/v/release/stepaahip/docker-status-page)](https://github.com/stepaahip/docker-status-page/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A lightweight, self-hosted, **read-only** dashboard for the Docker containers, images, volumes and

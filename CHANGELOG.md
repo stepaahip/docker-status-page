@@ -54,6 +54,7 @@ First public release, planned as `1.0.0`.
 - Released images are signed with cosign (keyless, GitHub OIDC) and carry an SBOM (SPDX).
 - CI: ruff (including bandit security rules), tests with coverage, SonarQube Cloud quality gate,
   Trivy image and Dockerfile scans, weekly scheduled run.
-- `SECURITY.md` with the security model and known limitations.
+- Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
+- `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
 [Unreleased]: https://github.com/stepaahip/docker-status-page/commits/main
