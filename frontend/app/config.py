@@ -13,6 +13,11 @@ DEFAULT_TRIGGER_DIR = PROJECT_ROOT / "db" / "trigger"
 # Collector default interval is 30 s; three missed passes = stale data
 DEFAULT_STALE_AFTER_SECONDS = 90
 DEFAULT_REFRESH_SECONDS = 30
+# Host names the dashboard answers to (the HTTP Host header without the port).
+# Requests for any other host get 400: this stops DNS rebinding, where a
+# malicious website points its own domain at 127.0.0.1 and then reads the
+# dashboard from the user's browser as if it were the same site.
+DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 
 
 def get_db_path() -> Path:
@@ -52,6 +57,27 @@ def get_stale_after_seconds() -> int:
 def get_refresh_seconds() -> int:
     """Browser auto-refresh period (DASHBOARD_REFRESH_SECONDS)."""
     return _get_positive_int("DASHBOARD_REFRESH_SECONDS", DEFAULT_REFRESH_SECONDS)
+
+
+def get_allowed_hosts() -> list[str]:
+    """
+    Host names the dashboard accepts (DASHBOARD_ALLOWED_HOSTS, comma-separated),
+    e.g. "status.example.com" behind a reverse proxy, or the host's LAN address.
+    "*.example.com" matches subdomains; "*" turns the check off (not recommended).
+    """
+    raw = os.environ.get("DASHBOARD_ALLOWED_HOSTS", "")
+    hosts = [part.strip().lower() for part in raw.split(",") if part.strip()]
+    if not hosts:
+        return list(DEFAULT_ALLOWED_HOSTS)
+    for host in hosts:
+        # Same rule as Starlette's TrustedHostMiddleware, reported as a clear error
+        if host != "*" and ("*" in host[1:] or (host.startswith("*") and not host.startswith("*."))):
+            raise ValueError(
+                f"DASHBOARD_ALLOWED_HOSTS: wildcards must look like '*.example.com', got {host!r}"
+            )
+        if ":" in host and not host.startswith("["):
+            raise ValueError(f"DASHBOARD_ALLOWED_HOSTS: give host names without a port, got {host!r}")
+    return hosts
 
 
 def get_build_info() -> dict[str, str]:

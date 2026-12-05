@@ -67,16 +67,20 @@ Repeated clicks do not queue extra passes. A refresh request older than 120 s is
 abandoned (collector down), so the button never stays disabled forever.
 
 **Logs and inspect:** the dashboard writes `logs/<random id>.request` with the container (or
-network) ID and what to read: logs with a line count, `"kind": "inspect"` or
-`"kind": "network_inspect"`. The collector reads exactly that from Docker, writes the result
+network) ID and what to read: logs with a line count, `"kind": "inspect"` (optionally
+`"reveal": true`) or `"kind": "network_inspect"`. The collector reads exactly that from Docker, writes the result
 (`<id>.log`, then `<id>.json` as "done") and deletes the request; the dashboard serves the result
 once and deletes it. Unclaimed results are removed after 5 minutes.
 
 - The collector validates every request: ID format (hex IDs only, no names or paths), allowed line
   counts and request kinds. A request can only make it read data about one container or network.
+- Secret-looking environment values in container inspect data are hidden by the collector
+  (`app/masking.py`) before the result is written, so they never reach the shared directory. A
+  `"reveal": true` request is served only when `COLLECTOR_INSPECT_SHOW_SECRETS=true`.
 - At most 5 requests may wait at a time; requests older than 120 s are dropped.
 - `POST` requests need the `X-Requested-By: dashboard` header, so other websites cannot trigger
-  them from a user's browser.
+  them from a user's browser, and every request must be addressed to an allowed host name
+  (`DASHBOARD_ALLOWED_HOSTS`), which stops DNS rebinding.
 
 ## Storage
 

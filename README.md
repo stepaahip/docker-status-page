@@ -22,7 +22,8 @@ JavaScript framework, two small containers.
   restart loops.
 - Detail page: state, resources, ports, networks with IP and MAC addresses, mounts, all labels.
 - **Logs** (last 100 / 500 / 1000 lines or all, size-capped, downloadable) and the full
-  **`docker inspect`** JSON on demand, in a separate tab, never stored.
+  **`docker inspect`** JSON on demand, in a separate tab, never stored; secret-looking environment
+  values are hidden.
 - Filter by label or network; an index of all labels.
 
 **Host inventory**
@@ -46,7 +47,8 @@ JavaScript framework, two small containers.
 **Security and quality**
 - Only the collector touches the Docker socket, and it has no network; the dashboard has read-only
   database access and no Docker access.
-- Hardened containers: non-root, read-only filesystem, no capabilities, published on `127.0.0.1`.
+- Hardened containers: non-root, read-only filesystem, no capabilities, published on `127.0.0.1`,
+  protected against DNS rebinding.
 - Images for **amd64 and arm64**, built from lock files with hashes, scanned with Trivy before
   every release, **signed with cosign** and shipped with an **SBOM**; code checked by ruff, tests
   and a SonarQube quality gate.
@@ -66,8 +68,8 @@ docker compose up -d
 Open http://127.0.0.1:8000. Only the Compose file is needed, no source code; every release has it
 attached. All settings are listed in [`.env.example`](.env.example).
 
-> **No authentication yet.** Keep the dashboard on `127.0.0.1`: it shows labels, environment
-> variables (inspect) and logs in full, which may contain secrets. See [SECURITY.md](SECURITY.md).
+> **No authentication yet.** Keep the dashboard on `127.0.0.1`: it shows labels, logs and
+> environment variables (inspect, secret-looking values hidden), which may contain secrets. See [SECURITY.md](SECURITY.md).
 
 ## Documentation
 

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.metrics import render_metrics
+from tests.conftest import BASE_URL
 
 NOW = 1_800_000_000.0
 
@@ -97,7 +98,7 @@ def test_no_data():
 
 def test_endpoint_content_type(tmp_path, monkeypatch):
     monkeypatch.setenv("DASHBOARD_DB_PATH", str(tmp_path / "missing.db"))
-    response = TestClient(app).get("/metrics")
+    response = TestClient(app, base_url=BASE_URL).get("/metrics")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain; version=0.0.4")
 
@@ -182,7 +183,7 @@ def test_endpoint_exports_images_and_volumes(tmp_path, monkeypatch):
     add_volume(db_path, "shop_static", size=2048)  # mounted by "web"
     add_volume(db_path, "old_data", size=100)
 
-    text = TestClient(app).get("/metrics").text
+    text = TestClient(app, base_url=BASE_URL).get("/metrics").text
     lines = text.splitlines()
     assert "docker_status_images 3" in lines and "docker_status_images_unused 2" in lines
     assert "docker_status_volumes_unused 1" in lines

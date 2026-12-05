@@ -128,7 +128,7 @@ def test_inspect_page(db_path, client, trigger_dir):
     response = client.get(f"/containers/{CID}/inspect")
     assert response.status_code == 200
     assert 'data-kind="inspect"' in response.text
-    assert "environment variables" in response.text  # secrets warning
+    assert "Environment variable values that look secret" in response.text  # masking explained
     assert 'http-equiv="refresh"' not in response.text
     assert not logs_dir(trigger_dir).exists()  # the JavaScript sends the request, not the page
     assert client.get("/containers/nope/inspect").status_code == 404
@@ -155,3 +155,46 @@ def test_inspect_full_flow(db_path, client, trigger_dir):
     assert result.status_code == 200
     assert result.json() == {"Id": "abc"}
     assert list(logs_dir(trigger_dir).iterdir()) == []  # served once
+    # A logs-style result without inspect details: nothing hidden, no button
+    assert result.headers["X-Inspect-Masked"] == "0"
+    assert result.headers["X-Inspect-Reveal-Allowed"] == "0"
+
+
+def test_inspect_page_offers_hidden_reveal_button(db_path, client):
+    add_row(db_path, id=CID, name="web")
+    html = client.get(f"/containers/{CID}/inspect").text
+    assert 'id="inspect-reveal" hidden' in html  # logs.js shows it only when allowed
+    assert 'id="inspect-masked"' in html
+
+
+def test_inspect_reveal_request(db_path, client, trigger_dir):
+    add_row(db_path, id=CID)
+    response = client.post(f"/containers/{CID}/inspect?reveal=true", headers=HEADERS)
+    assert response.status_code == 202
+    request_file = logs_dir(trigger_dir) / f"{response.json()['request_id']}.request"
+    assert json.loads(request_file.read_text()) == {"container_id": CID, "kind": "inspect", "reveal": True}
+
+
+@pytest.mark.parametrize(
+    ("details", "headers"),
+    [
+        ({"masked": 3, "revealed": False, "reveal_allowed": False}, ("3", "0", "0")),
+        ({"masked": 2, "revealed": False, "reveal_allowed": True}, ("2", "0", "1")),
+        ({"masked": 0, "revealed": True, "reveal_allowed": True}, ("0", "1", "1")),
+        # Unexpected values from the shared directory are not trusted
+        ({"masked": "lots", "revealed": "yes", "reveal_allowed": 1}, ("0", "0", "0")),
+        ({"masked": -1}, ("0", "0", "0")),
+    ],
+)
+def test_inspect_masking_headers(db_path, client, trigger_dir, details, headers):
+    add_row(db_path, id=CID)
+    request_id = client.post(f"/containers/{CID}/inspect", headers=HEADERS).json()["request_id"]
+    finish(trigger_dir, request_id, b"{}", {"status": "ok", "truncated": False, "bytes": 2, **details})
+
+    result = client.get(f"/logs/{request_id}")
+
+    assert (
+        result.headers["X-Inspect-Masked"],
+        result.headers["X-Inspect-Revealed"],
+        result.headers["X-Inspect-Reveal-Allowed"],
+    ) == headers

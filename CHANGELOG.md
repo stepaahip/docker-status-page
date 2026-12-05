@@ -8,6 +8,24 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- Inspect page: secret-looking environment variable values (`PASSWORD`, `TOKEN`, `KEY`, `SECRET`,
+  `AUTH`, … in the name, passwords in URLs) are hidden by the collector; the page shows how many.
+  `COLLECTOR_INSPECT_SHOW_SECRETS=true` adds a **Show values** button that loads them unmasked.
+- `DASHBOARD_ALLOWED_HOSTS` setting for the host names the dashboard answers to.
+
+### Changed
+
+- Volume and network driver options whose names contain `AUTH` or `PRIVATE` are masked too (same
+  rules as for environment values).
+
+### Security
+
+- Protection against DNS rebinding: the dashboard answers only requests addressed to an allowed
+  host name (by default `127.0.0.1`, `localhost`, `[::1]`). Before, a malicious website could read
+  logs and inspect data through the user's browser by pointing its own domain at `127.0.0.1`.
+
 ## [1.0.0] - 2026-12-04
 
 First public release.

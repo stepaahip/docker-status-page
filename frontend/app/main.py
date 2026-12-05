@@ -12,7 +12,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app import config
 from app.routes import compose, containers, images, labels, logs, metrics, networks, refresh, volumes
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -26,6 +28,10 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+# Answer only requests addressed to an allowed host name (see config.get_allowed_hosts):
+# protection against DNS rebinding. The container health check uses 127.0.0.1.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.get_allowed_hosts(), www_redirect=False)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
