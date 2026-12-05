@@ -19,7 +19,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Make the repository public: social preview image, private vulnerability reporting, protected
   `main` (merge only with green CI), public GHCR packages, Trivy results in the Security tab
   (SARIF), SonarQube and release badges in the README.
-- [ ] Publish `v1.0.0`.
+- [x] Publish `v1.0.0` (2026-12-04).
 
 ## After 1.0
 
