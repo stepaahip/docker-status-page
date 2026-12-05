@@ -79,6 +79,10 @@ jobs:
   ci:
     name: CI
     needs: verify
+    # A called workflow gets at most these permissions: ci.yml uploads Trivy results
+    permissions:
+      contents: read
+      security-events: write
     uses: ./.github/workflows/ci.yml
     secrets: inherit
 
