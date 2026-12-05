@@ -88,6 +88,16 @@ cosign verify ghcr.io/stepaahip/docker-status-page/collector:1.0.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+Without cosign installed, the same check runs in its official image (the options after
+`verify` stay the same):
+
+```bash
+docker run --rm ghcr.io/sigstore/cosign/cosign:v3.1.4 verify \
+  ghcr.io/stepaahip/docker-status-page/collector:1.0.0 \
+  --certificate-identity-regexp '^https://github.com/stepaahip/docker-status-page/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 **SBOM.** Each image carries a Software Bill of Materials (SPDX): every Debian and Python
 package in it, with versions and licenses. It is attached by BuildKit, per platform, and can be
 read without pulling the image:

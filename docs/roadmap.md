@@ -14,7 +14,8 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Release workflow: tag → CI → amd64/arm64 images scanned and pushed to GHCR → GitHub Release.
 - [x] Documentation split into a short README and `docs/`.
 - [x] Trial release `v1.0.0-rc.1` (private repository): published images pulled and run.
-- [ ] Image signing with cosign (keyless, GitHub OIDC) and an SBOM attached to every image.
+- [x] Image signing with cosign (keyless, GitHub OIDC) and an SBOM attached to every image;
+  release files (`docker-compose.yml`, `env.example`); verified with `v1.0.0-rc.2`.
 - [ ] Make the repository public: social preview image, private vulnerability reporting, protected
   `main` (merge only with green CI), public GHCR packages, Trivy results in the Security tab
   (SARIF), SonarQube and release badges in the README.
