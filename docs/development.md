@@ -149,7 +149,7 @@ Monday and as part of each release:
 | --- | --- |
 | `collector`, `frontend` | ruff lint (including bandit rules) and format check, tests with coverage on Python 3.14; the coverage table is shown in the run summary |
 | `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage); fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
-| `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations |
+| `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |
 
 - **Vulnerabilities:** Trivy fails on CRITICAL and HIGH vulnerabilities that already have a fix
   (`--ignore-unfixed`). Accepted exceptions go to [`.trivyignore`](../.trivyignore) with a reason
