@@ -9,6 +9,6 @@ pytest-cov==7.1.0
 # Linter and formatter (ruff check / ruff format)
 ruff==0.17.6
 # HTTP client used by FastAPI's TestClient (Starlette now expects httpx2, not httpx)
-httpx2==2.16.2
+httpx2==2.17.0
 # Generates the lock files (pip-compile)
 pip-tools==7.7.0
