@@ -17,13 +17,17 @@ updates:
 
   # Base images in the Dockerfiles (tag and digest)
   - package-ecosystem: docker
-    directories: ["/collector", "/frontend"]
+    directories: ["/collector", "/frontend", "/docker-proxy"]
     schedule:
       interval: weekly
       day: monday
     ignore:
       # Owner decision: stay on Python 3.14.x for now (only 3.14 patch releases)
       - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Stay on the HAProxy 3.4 LTS branch (odd minor versions are short-lived); moving to the
+      # next LTS is a manual decision
+      - dependency-name: haproxy
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       base-images:

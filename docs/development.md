@@ -7,7 +7,7 @@ Rules for code changes (also for AI assistants) are in [CLAUDE.md](../CLAUDE.md)
 
 ```text
 docker-status-page/
-├── docker-compose.yml          # Both services from the published images: volumes, hardening, log rotation
+├── docker-compose.yml          # All services from the published images: volumes, networks, hardening, log rotation
 ├── docker-compose.dev.yml      # Development: build the images from this checkout
 ├── .env.example                # Settings (copy to .env)
 ├── README.md, CHANGELOG.md, SECURITY.md, LICENSE
@@ -19,7 +19,11 @@ docker-status-page/
 │   ├── workflows/release.yml   # Release on a version tag: signed images to GHCR, GitHub Release
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── docs/                       # This documentation
-├── collector/                  # Only writer; the only service with Docker access
+├── docker-proxy/               # Docker API proxy (HAProxy): the only service with the Docker socket
+│   ├── Dockerfile
+│   ├── haproxy.cfg             # Allow list: read-only requests the collector needs
+│   └── tests/smoke.sh          # Allowed paths pass, everything else 403 (fake Docker socket)
+├── collector/                  # Only writer; reads Docker through the proxy
 │   ├── Dockerfile
 │   ├── requirements*.in        # Direct dependencies (edited by hand)
 │   ├── requirements*.txt       # Generated lock files with hashes
@@ -108,7 +112,12 @@ ruff format .                  # format (ruff format --check . only reports)
 Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's
 `pyproject.toml`, so editors, CI and these commands use the same rules.
 
-The tests need no Docker Engine: the collector is tested with a fake Docker client (full passes,
+The proxy has its own smoke test: `docker-proxy/tests/smoke.sh` (needs Docker, curl and python3)
+starts the proxy image in front of a fake Docker socket and checks that the collector's requests
+pass and changes, risky reads and path tricks get `403`. Run it after changing `haproxy.cfg`:
+`docker compose build docker-proxy && docker-proxy/tests/smoke.sh`.
+
+The Python tests need no Docker Engine: the collector is tested with a fake Docker client (full passes,
 stopped containers, unavailable stats, Docker failures, removed objects, request files), the
 dashboard with a temporary SQLite file shaped like the collector's (pages, filters, escaping,
 read-only access, metrics format).
@@ -138,7 +147,9 @@ digest names one exact image); GitHub Actions are pinned by commit SHA with the 
 **Dependabot** ([`dependabot.yml`](../.github/dependabot.yml)) checks every Monday and opens pull
 requests for Python packages (it regenerates the lock files), base images, the sqlite tool image and
 GitHub Actions. Minor and patch updates are grouped into one pull request per ecosystem; major
-updates come separately; Python stays on 3.14.x. CI runs on each pull request; merge it on GitHub
+updates come separately; Python stays on 3.14.x and HAProxy on the 3.4 LTS branch. The proxy image
+also runs `apk upgrade` at build time, so Alpine security fixes arrive with the next build even
+before the official HAProxy image is rebuilt. CI runs on each pull request; merge it on GitHub
 when it is green, then `git pull`.
 
 ## CI
@@ -150,7 +161,7 @@ Monday and as part of each release:
 | --- | --- |
 | `collector`, `frontend` | ruff lint (including bandit rules) and format check, tests with coverage on Python 3.14; the coverage table is shown in the run summary |
 | `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage); fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
-| `Docker images build and scan` | Builds both images, scans them with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |
+| `Docker images build and scan` | Builds the three images, runs the proxy smoke test, scans the images with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |
 
 - **Vulnerabilities:** Trivy fails on CRITICAL and HIGH vulnerabilities that already have a fix
   (`--ignore-unfixed`). Accepted exceptions go to [`.trivyignore`](../.trivyignore) with a reason

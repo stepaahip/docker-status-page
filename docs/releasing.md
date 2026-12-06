@@ -36,7 +36,7 @@ gitGraph
 1. In a release commit on `main`:
    - `CHANGELOG.md`: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and start a new empty
      `## [Unreleased]` above it;
-   - `docker-compose.yml`: set both images to `:X.Y.Z`.
+   - `docker-compose.yml`: set the three images (`docker-proxy`, `collector`, `frontend`) to `:X.Y.Z`.
 2. Tag and push:
 
    ```bash
@@ -51,7 +51,7 @@ gitGraph
 | --- | --- |
 | Verify the tag | The tag is SemVer and on a commit of `main`; `CHANGELOG.md` has the section; `docker-compose.yml` uses this version |
 | CI | The whole [CI](development.md#ci): lint, tests, SonarQube, image build and Trivy scan |
-| Publish images | Builds both images for `linux/amd64` and `linux/arm64`, scans every platform with Trivy and only then pushes them to GitHub Container Registry with an SBOM, and signs them with cosign |
+| Publish images | Builds the three images for `linux/amd64` and `linux/arm64`, scans every platform with Trivy and only then pushes them to GitHub Container Registry with an SBOM, and signs them with cosign |
 | GitHub Release | Creates the release with the `CHANGELOG.md` section, install commands and the image digests, and attaches `docker-compose.yml` and `env.example` (a copy of `.env.example`): users need only these two files, not the source code |
 
 If a job fails before "Publish images", nothing is published: fix the problem, delete the tag
@@ -66,7 +66,7 @@ never pushed twice.
 | `v1.2.3` | `1.2.3`, `1.2`, `latest` |
 | `v1.3.0-rc.1` (pre-release) | `1.3.0-rc.1` only; the GitHub Release is marked as a pre-release |
 
-Images: `ghcr.io/stepaahip/docker-status-page/collector` and `…/frontend`. Their OCI labels carry
+Images: `ghcr.io/stepaahip/docker-status-page/collector`, `…/frontend` and `…/docker-proxy`. Their OCI labels carry
 the version, commit, build date and source repository. A released tag is never pushed again, so
 `:1.2.3` always means the same image; the digests in the release notes allow pinning even more
 strictly (`image: …@sha256:…`).

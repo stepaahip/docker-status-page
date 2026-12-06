@@ -22,8 +22,8 @@ RUN pip install --require-hashes -r requirements.txt \
 COPY app/ ./app/
 
 # Non-root user. UID/GID 10001 is shared with the frontend image so both can
-# use the trigger volume. Docker socket access is granted at runtime with
-# `group_add` (the socket's group ID differs between hosts).
+# use the trigger volume. The collector has no Docker socket: it reaches the
+# Docker API through the read-only docker-proxy service (DOCKER_HOST).
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data /trigger \

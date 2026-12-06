@@ -3,7 +3,7 @@
 # 1. verify   the tag is a SemVer version on a commit of main; CHANGELOG.md and
 #             docker-compose.yml are prepared for this version
 # 2. ci       the whole CI (ci.yml): lint, tests, SonarQube, image build and Trivy scan
-# 3. publish  builds both images for amd64 and arm64, scans them (Trivy) and only then
+# 3. publish  builds the three images for amd64 and arm64, scans them (Trivy) and only then
 #             pushes them to GitHub Container Registry, with an SBOM attached and signed
 #             with cosign (keyless: the signature names this workflow and this repository)
 # 4. release  creates the GitHub Release with the CHANGELOG section and the image digests
@@ -66,7 +66,7 @@ jobs:
               exit 1
             fi
           fi
-          for service in collector frontend; do
+          for service in collector frontend docker-proxy; do
             if ! grep -q "image: $IMAGE_PREFIX/$service:$version$" docker-compose.yml; then
               echo "::error::docker-compose.yml must use $IMAGE_PREFIX/$service:$version"
               exit 1
@@ -130,7 +130,7 @@ jobs:
         run: |
           mkdir -p images ~/.cache/trivy
           status=0
-          for service in collector frontend; do
+          for service in collector frontend docker-proxy; do
             for platform in ${PLATFORMS//,/ }; do
               arch="${platform#linux/}"
               echo "::group::$service ($arch)"
@@ -164,7 +164,7 @@ jobs:
           # Tags: always the exact version; for a final release also "MAJOR.MINOR" and "latest"
           major_minor="${VERSION%.*}"
           : > digests.md
-          for service in collector frontend; do
+          for service in collector frontend docker-proxy; do
             image="$IMAGE_PREFIX/$service"
             tags=(--tag "$image:$VERSION")
             if [[ "$PRERELEASE" == false ]]; then
