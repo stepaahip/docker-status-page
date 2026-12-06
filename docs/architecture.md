@@ -2,22 +2,46 @@
 
 ```mermaid
 flowchart LR
-    Engine[Docker Engine] -->|Docker API via socket| Collector[Python Collector]
+    Engine[Docker Engine] -->|Docker socket| Proxy[Docker API proxy<br/>HAProxy, read-only]
+    Proxy -->|Allowed GET requests| Collector[Python Collector]
     Collector -->|Read / write snapshots| DB[(SQLite file)]
     DB -->|Read-only queries| Web[FastAPI + Jinja2]
     Web -->|Request files: refresh, logs, inspect| Collector
     User[Browser] -->|HTTP| Web
 ```
 
-Two application containers, managed by Docker Compose:
+Three containers, managed by Docker Compose:
 
 | Service | Role | Access |
 | --- | --- | --- |
-| **collector** | The only writer and the only service with Docker access. Reads containers, images, volumes and networks every 30 s and stores the latest state in SQLite | Docker socket, database read-write, no network at all |
+| **docker-proxy** | HAProxy in front of the Docker socket: passes only the read requests the collector needs, everything else gets `403` | Docker socket; only the internal `docker-api` network, no published port |
+| **collector** | The only writer and the only service that reads Docker (through the proxy). Reads containers, images, volumes and networks every 30 s and stores the latest state in SQLite | Docker API through the proxy (`DOCKER_HOST`), database read-write; only the internal `docker-api` network (no internet) |
 | **frontend** | Read-only dashboard (FastAPI + Jinja2) and Prometheus `/metrics` | Database read-only (SQLite `mode=ro`), no Docker access |
 
 SQLite is a file in a shared volume, not a server: no container, no port, no network exposure.
 The trust boundaries are described in [SECURITY.md](../SECURITY.md).
+
+## Docker API proxy
+
+The Docker socket gives full control over the host, and Docker cannot limit it to reading. So the
+socket is mounted only into a small HAProxy container ([`docker-proxy/haproxy.cfg`](../docker-proxy/haproxy.cfg)),
+and the collector reaches the API over TCP on an internal network (`DOCKER_HOST=tcp://docker-proxy:2375`).
+The proxy passes a request only if both are true:
+
+- the method is `GET` or `HEAD`;
+- the path is one the collector uses: `/_ping`, `/version`, the container list, container
+  inspect, stats and logs, image list and inspect, volume list, network list and inspect,
+  `/system/df`, with an optional API version prefix (`/v1.47/...`).
+
+Containers and images are addressed by ID only, and the path is matched exactly as sent, so
+names, `..` and encoded slashes never match. Everything else gets `403`: creating, starting,
+stopping, deleting, `exec`, builds, but also reads that would expose more than the dashboard
+needs (container files via `archive` / `export`, `docker save`, `attach`, `/info`, `/events`,
+secrets). Even a compromised collector therefore cannot change anything in Docker.
+
+The proxy logs only denied requests and errors: every line in `docker compose logs docker-proxy`
+is worth a look. A new feature that needs another endpoint must add its path to the allow list and
+to the smoke test (`docker-proxy/tests/smoke.sh`), which CI runs against a fake Docker socket.
 
 ## Collection pass
 
@@ -159,3 +183,8 @@ Prometheus can keep the history from `/metrics`; a short built-in history is on 
 
 **Files between the services instead of an API:** the dashboard gets no Docker access and no write
 access to the database; the collector needs no open port.
+
+**HAProxy as the Docker API proxy:** a well-known, small proxy (official Alpine image) with a
+short, readable allow list, instead of a dedicated socket-proxy project or a proxy written in
+Python. The configuration is baked into an own image, checked with `haproxy -c` at build time and
+scanned, signed and released like the other two images.

@@ -14,10 +14,17 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
 
 ## Security model
 
-- **Only the collector can reach Docker.** It talks to the Docker socket, which gives host-level
-  control: a read-only (`:ro`) mount does not make the Docker API read-only. The collector runs
-  as a non-root user with no network (`network_mode: none`), all capabilities dropped,
-  `no-new-privileges` and a read-only root filesystem.
+- **The Docker socket is mounted only into the Docker API proxy.** The socket gives host-level
+  control, and a read-only (`:ro`) mount does not make the Docker API read-only. So a small
+  HAProxy container (`docker-proxy`) holds it and passes on only `GET`/`HEAD` requests to the API
+  paths the collector uses; starting, stopping, deleting, `exec`, builds, container file access,
+  `/info`, `/events` and everything else get `403` (see
+  [docs/architecture.md](docs/architecture.md#docker-api-proxy)). The proxy has no published
+  port and logs every denied request.
+- **Only the collector can reach the proxy.** They share an internal Compose network
+  (`internal: true`): no route to the internet, not reachable from the host or the dashboard.
+  Even a compromised collector can only read. Both run as non-root users with all capabilities
+  dropped, `no-new-privileges` and a read-only root filesystem.
 - **The dashboard (frontend) has no Docker access** and opens the database read-only. It asks the
   collector for extra work (a refresh, logs, inspect data) only through request files that the
   collector validates: the only possible actions are reading data about one container or network.
@@ -54,5 +61,8 @@ These are accepted for a localhost-only tool and must be solved before exposing 
   them to logs, expose them on the dashboard.
 - **Search queries and label filters appear in the frontend access log**
   (`docker compose logs frontend`).
-- **Docker socket access** remains a powerful privilege of the collector container. A restricted
-  Docker API proxy would narrow it further (not implemented).
+- **The Docker API proxy holds the socket.** A vulnerability in HAProxy itself that lets a
+  request bypass the allow list would give the collector (and only the collector) full Docker
+  access. The proxy image is kept small (Alpine), scanned by Trivy and updated by Dependabot.
+- **What the collector may read is still a lot:** container inspect data includes environment
+  variables, and logs may contain anything; that is what the dashboard shows (see above).

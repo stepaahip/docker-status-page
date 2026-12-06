@@ -1,4 +1,5 @@
-# Docker Status Page: collector (writer) + frontend (read-only dashboard).
+# Docker Status Page: docker-proxy (read-only Docker API) + collector (writer) +
+# frontend (read-only dashboard).
 # Works on its own (attached to every GitHub Release) or inside the repository.
 # Setup: echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env
 # Run:   docker compose up -d   ->  http://127.0.0.1:8000
@@ -7,7 +8,7 @@
 # release commit together with CHANGELOG.md. To build the images from this checkout
 # instead (development), add docker-compose.dev.yml, see that file.
 
-# Log rotation for both services. Without it Docker's json-file driver keeps
+# Log rotation for all services. Without it Docker's json-file driver keeps
 # container logs forever in /var/lib/docker/containers/. Here each container
 # keeps at most 3 files x 10 MB; the oldest file is deleted when a new one starts.
 x-logging: &logging
@@ -20,6 +21,30 @@ x-logging: &logging
 name: docker-status-page
 
 services:
+  # The only service with the Docker socket. Passes only read requests from the collector
+  # (docker-proxy/haproxy.cfg); start, stop, exec, delete and everything else get 403.
+  docker-proxy:
+    container_name: docker-status-proxy
+    image: ghcr.io/stepaahip/docker-status-page/docker-proxy:1.1.0
+    restart: unless-stopped
+    logging: *logging
+    # Membership in the socket's group gives the non-root user (haproxy) Docker API access
+    group_add:
+      - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
+    volumes:
+      # SECURITY: Docker socket access is equivalent to root on the host.
+      # ":ro" would NOT make the API read-only, so it is not used as a
+      # "safeguard". The proxy's allow list is what limits the API.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Only the internal network shared with the collector: no published port, no internet
+    networks:
+      - docker-api
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   collector:
     container_name: docker-status-collector
     image: ghcr.io/stepaahip/docker-status-page/collector:1.1.0
@@ -36,18 +61,17 @@ services:
       COLLECTOR_LOGS_MAX_MB: ${COLLECTOR_LOGS_MAX_MB:-50}
       COLLECTOR_DISK_USAGE_INTERVAL_SECONDS: ${COLLECTOR_DISK_USAGE_INTERVAL_SECONDS:-300}
       COLLECTOR_INSPECT_SHOW_SECRETS: ${COLLECTOR_INSPECT_SHOW_SECRETS:-false}
-    # Membership in the socket's group gives the non-root user Docker API access
-    group_add:
-      - "${DOCKER_GID:?Set DOCKER_GID in .env (see .env.example)}"
+      # Docker API through the restricted proxy, not the socket (read by the Docker SDK)
+      DOCKER_HOST: tcp://docker-proxy:2375
+    depends_on:
+      docker-proxy:
+        condition: service_healthy
     volumes:
-      # SECURITY: Docker socket access is equivalent to root on the host.
-      # ":ro" would NOT make the API read-only, so it is not used as a
-      # "safeguard". Only this service gets the socket; the code only reads.
-      - /var/run/docker.sock:/var/run/docker.sock
       - data:/data
       - trigger:/trigger
-    # The collector talks to Docker over the unix socket: no network needed
-    network_mode: none
+    # Only the internal network to the proxy: no internet, not reachable from the host
+    networks:
+      - docker-api
     read_only: true
     tmpfs:
       - /tmp
@@ -96,3 +120,9 @@ services:
 volumes:
   data:
   trigger:
+
+networks:
+  # Collector <-> docker-proxy only. "internal": no route to the outside world.
+  # The frontend is not attached: it uses Compose's default network for its published port.
+  docker-api:
+    internal: true

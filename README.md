@@ -9,7 +9,7 @@ A lightweight, self-hosted, **read-only** dashboard for the Docker containers, i
 networks of one host. A small collector reads the Docker Engine API, keeps the latest state in
 SQLite, and a server-rendered web page (FastAPI + Jinja2) shows it, with Prometheus metrics on the
 side. Think of it as a minimal, look-but-don't-touch Portainer: no container management, no
-JavaScript framework, two small containers.
+JavaScript framework, three small containers.
 
 ![Dashboard](docs/images/dashboard.png)
 
@@ -45,8 +45,10 @@ JavaScript framework, two small containers.
 - Application version in the header, in `/metrics` and in the image labels.
 
 **Security and quality**
-- Only the collector touches the Docker socket, and it has no network; the dashboard has read-only
-  database access and no Docker access.
+- **Read-only Docker API proxy:** only a small HAProxy container holds the Docker socket and passes
+  just the read requests the collector needs (start, stop, exec, delete get `403`); the collector
+  reaches it over an internal network without internet. The dashboard has read-only database
+  access and no Docker access.
 - Hardened containers: non-root, read-only filesystem, no capabilities, published on `127.0.0.1`,
   protected against DNS rebinding.
 - Images for **amd64 and arm64**, built from lock files with hashes, scanned with Trivy before
@@ -90,9 +92,9 @@ attached. All settings are listed in [`.env.example`](.env.example).
 This project was designed and directed by me (a DevOps engineer) and implemented with AI assistants.
 
 - **My part:** requirements, architecture (separate collector and read-only frontend, Docker
-  socket only in the collector, file-based communication between them), security decisions and
-  container hardening, deciding what the dashboard shows, scope and roadmap, reviewing every
-  change, and testing it on a real Docker host.
+  socket only behind a read-only API proxy, file-based communication between them), security
+  decisions and container hardening, deciding what the dashboard shows, scope and roadmap,
+  reviewing every change, and testing it on a real Docker host.
 - **ChatGPT:** helped shape the initial project idea, plan the architecture and the roadmap.
 - **[Claude Code](https://claude.com/claude-code):** wrote most of the Python code, tests,
   templates and documentation under my direction, following the working rules in
