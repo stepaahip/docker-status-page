@@ -1,7 +1,8 @@
 # Continuous integration: runs on pushes to main, on pull requests and once a week.
 # 1. test:         for each service: lint (ruff, incl. bandit security rules), formatting, tests with coverage.
 # 2. sonar:        SonarQube Cloud analysis with the coverage reports from step 1.
-# 3. docker-build: both Docker images are built and scanned for known vulnerabilities (Trivy).
+# 3. docker-build: all three Docker images are built and scanned for known vulnerabilities (Trivy);
+#                  the Docker API proxy is tested against a fake Docker socket.
 
 name: CI
 
@@ -145,7 +146,7 @@ jobs:
             echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Build collector and frontend images
+      - name: Build the images (collector, frontend, docker-proxy)
         id: build
         # DOCKER_GID is required by docker-compose.yml; any value works for a build
         env:
@@ -158,11 +159,16 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.dev.yml build
           # Trivy reads the images from files, so it needs no access to the Docker socket
           mkdir -p images
-          docker save -o images/collector.tar docker-status-page-collector:local
-          docker save -o images/frontend.tar docker-status-page-frontend:local
+          for image in collector frontend docker-proxy; do
+            docker save -o "images/$image.tar" "docker-status-page-$image:local"
+          done
           # Show the version labels in the log
           docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' \
             docker-status-page-frontend:local
+
+      - name: Docker API proxy allows only reads (smoke test)
+        # Against a fake Docker socket: allowed paths answer 200, changes and risky reads 403
+        run: docker-proxy/tests/smoke.sh docker-status-page-docker-proxy:local
 
       - name: Date for the vulnerability database cache
         id: date
@@ -180,9 +186,9 @@ jobs:
         run: |
           mkdir -p ~/.cache/trivy
           status=0
-          for image in collector frontend; do
+          for image in collector frontend docker-proxy; do
             echo "::group::$image"
-            # "|| status=1": scan both images, fail the step afterwards
+            # "|| status=1": scan every image, fail the step afterwards
             docker run --rm --user "$(id -u):$(id -g)" \
               -v ~/.cache/trivy:/cache -v "$PWD:/repo:ro" \
               "$TRIVY_IMAGE" image --cache-dir /cache \
@@ -201,7 +207,7 @@ jobs:
         if: always() && steps.build.outcome == 'success' && github.event_name != 'pull_request'
         run: |
           mkdir -p sarif
-          for image in collector frontend; do
+          for image in collector frontend docker-proxy; do
             docker run --rm --user "$(id -u):$(id -g)" \
               -v ~/.cache/trivy:/cache -v "$PWD:/repo:ro" -v "$PWD/sarif:/sarif" \
               "$TRIVY_IMAGE" image --cache-dir /cache --quiet \
@@ -224,6 +230,13 @@ jobs:
         with:
           sarif_file: sarif/frontend.sarif
           category: trivy-frontend
+
+      - name: Upload to the Security tab (docker-proxy)
+        if: always() && github.event_name != 'pull_request' && hashFiles('sarif/docker-proxy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: sarif/docker-proxy.sarif
+          category: trivy-docker-proxy
 
       - name: Check Dockerfiles for misconfigurations (Trivy)
         run: |

@@ -28,7 +28,7 @@ curl -fsSLO https://github.com/stepaahip/docker-status-page/releases/latest/down
 curl -fsSL -o .env.example https://github.com/stepaahip/docker-status-page/releases/latest/download/env.example   # optional
 echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" > .env   # Linux; see .env.example
 docker compose up -d
-docker compose ps        # both services should become "healthy"
+docker compose ps        # all three services should become "healthy"
 ```
 
 Open http://127.0.0.1:8000. `latest` is the newest final release; for a specific one replace
@@ -41,7 +41,8 @@ it is only needed for development.
 
 | Service (container name) | Image | Access |
 | --- | --- | --- |
-| `collector` (`docker-status-collector`) | `ghcr.io/stepaahip/docker-status-page/collector` | Docker socket, `data` volume (read-write), `trigger` volume, no network |
+| `docker-proxy` (`docker-status-proxy`) | `ghcr.io/stepaahip/docker-status-page/docker-proxy` | Docker socket; internal `docker-api` network, no published port |
+| `collector` (`docker-status-collector`) | `ghcr.io/stepaahip/docker-status-page/collector` | Docker API through the proxy, `data` volume (read-write), `trigger` volume; internal `docker-api` network only |
 | `frontend` (`docker-status-frontend`) | `ghcr.io/stepaahip/docker-status-page/frontend` | `data` volume **read-only**, `trigger` volume, port `127.0.0.1:8000` |
 | `sqlite` (optional, profile `tools`) | `alpine/sqlite` (version and digest in `docker-compose.yml`) | `data` volume read-only, no network |
 
@@ -123,15 +124,21 @@ not recommended. Prometheus scraping `127.0.0.1:8000` works with the default.
 
 ## What the Compose file sets up
 
-- **Hardening** of both application containers: non-root user (UID 10001), read-only root
-  filesystem, all Linux capabilities dropped, `no-new-privileges`, health checks,
-  `restart: unless-stopped`. Base image `python:3.14.10-slim-trixie` pinned by digest, Python
-  packages installed from lock files with hashes, no `pip` in the final images.
-- **Collector network:** `network_mode: none`. The collector reaches Docker only through the
-  mounted socket, so the dashboard lists its network as `none`.
-- **Docker socket group:** the collector runs as a non-root user and gets socket access through
+- **Hardening** of all three containers: non-root user (UID 10001 in the collector and the
+  frontend, `haproxy` in the proxy), read-only root filesystem, all Linux capabilities dropped,
+  `no-new-privileges`, health checks, `restart: unless-stopped`. Base images pinned by digest
+  (`python:3.14.10-slim-trixie`, `haproxy:3.4.9-alpine`), Python packages installed from lock
+  files with hashes, no `pip` in the final images.
+- **Docker API proxy:** only `docker-proxy` mounts the Docker socket and passes only read requests
+  (see [architecture](architecture.md#docker-api-proxy)). Its log (`docker compose logs docker-proxy`)
+  contains only denied requests and errors.
+- **Collector network:** the internal network `docker-status-page_docker-api` (`internal: true`),
+  shared only with the proxy: the collector reaches Docker as `tcp://docker-proxy:2375` and has no
+  internet access. The frontend stays on the default network with its published port.
+- **Docker socket group:** the proxy runs as a non-root user and gets socket access through
   `group_add: DOCKER_GID`, because the socket's group ID differs between hosts.
-- **Health checks:** the frontend answers `GET /healthz`; the collector is healthy while it has
+- **Health checks:** the proxy is healthy while Docker answers `/_ping` through it, and the
+  collector starts only after that; the frontend answers `GET /healthz`; the collector is healthy while it has
   completed a successful pass within the last 3 intervals (heartbeat file in `/tmp`). If Docker
   becomes unreachable, the collector turns `unhealthy`.
 - **Graceful stop:** `stop_grace_period: 30s` lets the collector finish the current pass on
