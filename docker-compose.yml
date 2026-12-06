@@ -25,7 +25,7 @@ services:
   # (docker-proxy/haproxy.cfg); start, stop, exec, delete and everything else get 403.
   docker-proxy:
     container_name: docker-status-proxy
-    image: ghcr.io/stepaahip/docker-status-page/docker-proxy:1.1.0
+    image: ghcr.io/stepaahip/docker-status-page/docker-proxy:1.2.0
     restart: unless-stopped
     logging: *logging
     # Membership in the socket's group gives the non-root user (haproxy) Docker API access
@@ -47,7 +47,7 @@ services:
 
   collector:
     container_name: docker-status-collector
-    image: ghcr.io/stepaahip/docker-status-page/collector:1.1.0
+    image: ghcr.io/stepaahip/docker-status-page/collector:1.2.0
     restart: unless-stopped
     logging: *logging
     # On `docker stop` the collector finishes the current pass before exiting;
@@ -82,7 +82,7 @@ services:
 
   frontend:
     container_name: docker-status-frontend
-    image: ghcr.io/stepaahip/docker-status-page/frontend:1.1.0
+    image: ghcr.io/stepaahip/docker-status-page/frontend:1.2.0
     restart: unless-stopped
     logging: *logging
     depends_on:
