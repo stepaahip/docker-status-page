@@ -110,7 +110,7 @@ services:
   #   docker compose run --rm sqlite
   #   docker compose run --rm sqlite -readonly /data/docker_status.db "SELECT name, status FROM containers;"
   sqlite:
-    image: alpine/sqlite:3.53.4@sha256:4ef548a201db34d0884fca7a946c8ccc5b570c40873ad34ef2722e99a115cd04
+    image: alpine/sqlite:3.53.4@sha256:45f075642d636d81f92d03068b4ca74d1b64e912f95189043f1d94e22c46bfd8
     profiles: ["tools"]
     command: ["-readonly", "/data/docker_status.db"]
     volumes:
