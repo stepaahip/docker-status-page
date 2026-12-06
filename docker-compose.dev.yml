@@ -1,4 +1,4 @@
-# Development: build both images from this checkout instead of pulling the released ones.
+# Development: build all three images from this checkout instead of pulling the released ones.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 #
@@ -15,6 +15,12 @@ x-version-args: &version-args
   BUILD_DATE: ${BUILD_DATE:-}
 
 services:
+  docker-proxy:
+    image: docker-status-page-docker-proxy:local
+    build:
+      context: ./docker-proxy
+      args: *version-args
+
   collector:
     image: docker-status-page-collector:local
     build:

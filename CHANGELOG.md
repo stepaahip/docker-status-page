@@ -8,6 +8,28 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- **Restricted Docker API proxy** (`docker-proxy` service, image
+  `ghcr.io/stepaahip/docker-status-page/docker-proxy`): HAProxy on the official Alpine image with
+  an allow list. It is now the only container with the Docker socket and passes only the `GET` /
+  `HEAD` requests the collector uses; start, stop, exec, delete, builds, container file access,
+  `/info`, `/events` and everything else get `403` and are logged.
+- CI: smoke test of the proxy against a fake Docker socket; the proxy image is scanned by Trivy,
+  released for amd64 and arm64, signed with cosign and carries an SBOM like the other images.
+
+### Changed
+
+- The collector no longer mounts the Docker socket and no longer needs the socket's group: it
+  reaches Docker through the proxy (`DOCKER_HOST=tcp://docker-proxy:2375`) on the new internal
+  network `docker-api`, which has no internet access. `DOCKER_GID` is now used by the proxy.
+  Upgrade: download the new `docker-compose.yml`; `.env` stays the same.
+
+### Security
+
+- Even a compromised collector can no longer change anything in Docker: the socket, which gives
+  root-level control over the host, is behind a read-only allow list.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added

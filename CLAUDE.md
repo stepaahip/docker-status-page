@@ -43,8 +43,13 @@ ruff check . && ruff format .
 
 ## Architecture rules
 
-- Two services: `collector` (only writer, only one with Docker socket access) and
-  `frontend` (read-only DB access). SQLite has no container, no port, no network exposure.
+- Three services: `docker-proxy` (HAProxy, the only one with the Docker socket; passes only
+  GET/HEAD to an allow list of API paths), `collector` (only writer, reads Docker only through the
+  proxy via `DOCKER_HOST`, internal `docker-api` network) and `frontend` (read-only DB access).
+  SQLite has no container, no port, no network exposure.
+- A feature that needs a new Docker API endpoint adds its path to `docker-proxy/haproxy.cfg` and
+  to `docker-proxy/tests/smoke.sh`, and says why the endpoint is safe to read. Never allow
+  non-GET/HEAD methods.
 - The frontend answers only allowed host names (`TrustedHostMiddleware`, `DASHBOARD_ALLOWED_HOSTS`)
   against DNS rebinding; keep it in front of every route.
 - Manual refresh: the frontend may only create/read `refresh.request` in the shared
@@ -72,8 +77,8 @@ ruff check . && ruff format .
 
 - The dashboard is read-only: never add endpoints or code that start, stop, remove,
   exec into, or modify containers, images, networks or volumes.
-- Never mount `/var/run/docker.sock` into the frontend. `:ro` does not make the
-  Docker API read-only — do not describe it as a safeguard.
+- Never mount `/var/run/docker.sock` into the frontend or the collector: only `docker-proxy` has it.
+  `:ro` does not make the Docker API read-only — do not describe it as a safeguard.
 - No `privileged: true`, no unnecessary capabilities, run as non-root where possible.
 - Owner decision (localhost-only dev tool, no auth yet): labels, bind-mount host paths,
   Compose project directory and compose file paths are rendered in full on the detail,
