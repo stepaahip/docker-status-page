@@ -3,7 +3,7 @@
 #   pip-compile --allow-unsafe --generate-hashes --strip-extras requirements.in
 # The Docker image installs requirements.txt (generated), never this file.
 # Web framework (routing, request handling)
-fastapi==0.165.0
+fastapi==0.165.1
 # Server-side HTML templates (autoescaping enabled for .html)
 Jinja2==3.1.6
 # ASGI server that runs the FastAPI app
