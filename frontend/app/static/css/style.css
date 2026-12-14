@@ -409,8 +409,8 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 /* "Top" button on long pages (shown by js/to-top.js after scrolling down) */
 .to-top {
   position: fixed; right: 24px; bottom: 24px; z-index: 10;
-  padding: 8px 14px; border-radius: 8px; border: 1px solid var(--brand-border);
-  background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none;
+  padding: 16px 28px; border-radius: 12px; border: 1px solid var(--brand-border);
+  background: var(--brand); color: #fff; font-size: 28px; font-weight: 600; text-decoration: none;
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 }
 
