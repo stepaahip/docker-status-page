@@ -40,7 +40,7 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Optional, Union
+from typing import Callable, Iterable, Optional, Union
 
 from docker import DockerClient
 from docker.errors import APIError, NotFound
@@ -296,12 +296,17 @@ def cleanup(directory: Path, now: Optional[float] = None) -> int:
 
 
 def serve_forever(
-    stop: threading.Event, trigger_dir: Path, max_bytes: int, show_secrets: bool = False
+    stop: threading.Event,
+    trigger_dir: Path,
+    max_bytes: Callable[[], int],
+    show_secrets: bool = False,
 ) -> None:
     """
     Background thread: answer logs and inspect requests until `stop` is set.
     Runs separately from collection passes, so logs open quickly even
     during a long pass. Uses its own Docker client and reconnects after errors.
+    `max_bytes` is asked for every request: the cap can be changed on the
+    Settings page while the collector runs.
     """
     directory = logs_dir(trigger_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -319,7 +324,7 @@ def serve_forever(
             try:
                 if client is None:
                     client = get_client()
-                handle_request(client, directory, path, max_bytes, show_secrets)
+                handle_request(client, directory, path, max_bytes(), show_secrets)
             except Exception:
                 logger.warning("Logs request failed; reconnecting to Docker", exc_info=True)
                 if client is not None:

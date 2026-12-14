@@ -72,7 +72,8 @@ collector on start; existing data is kept.
 ## Settings
 
 All settings are environment variables, set in `.env` (see [`.env.example`](../.env.example), where
-every option is listed with its default). Only `DOCKER_GID` is required.
+every option is listed with its default). Only `DOCKER_GID` is required. Settings marked **UI** in
+the tables below can also be changed on the [Settings page](#settings-page) without a restart.
 
 ### Compose
 
@@ -88,13 +89,13 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `COLLECTOR_INTERVAL_SECONDS` | `30` | Pause between collection passes |
+| `COLLECTOR_INTERVAL_SECONDS` | `30` | **UI.** Pause between collection passes |
 | `COLLECTOR_MAX_WORKERS` | `8` | Containers inspected in parallel |
-| `COLLECTOR_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `COLLECTOR_COLLECT_SIZE` | `true` | Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
-| `COLLECTOR_LOGS_MAX_MB` | `50` | Size cap for container logs opened from the dashboard |
+| `COLLECTOR_LOG_LEVEL` | `INFO` | **UI.** `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `COLLECTOR_COLLECT_SIZE` | `true` | **UI.** Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
+| `COLLECTOR_LOGS_MAX_MB` | `50` | **UI.** Size cap for container logs opened from the dashboard |
 | `COLLECTOR_INSPECT_SHOW_SECRETS` | `false` | `true` adds a **Show values** button to the inspect page that loads secret-looking environment values unmasked (see [dashboard](dashboard.md#logs-and-inspect)) |
-| `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | How often volume sizes and real image disk usage are measured (`docker system df`) |
+| `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | **UI.** How often volume sizes and real image disk usage are measured (`docker system df`) |
 | `COLLECTOR_DB_PATH` | `/data/docker_status.db` | SQLite file (outside Docker: `db/data/docker_status.db`) |
 | `COLLECTOR_TRIGGER_DIR` | `/trigger` | Directory shared with the dashboard for refresh, logs and inspect requests (outside Docker: `db/trigger`) |
 
@@ -102,13 +103,32 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DASHBOARD_REFRESH_SECONDS` | `30` | Browser auto-refresh period |
-| `DASHBOARD_STALE_AFTER_SECONDS` | `90` | Show a "data is stale" warning after this age |
-| `DASHBOARD_THEME` | `light` | Colour theme: `light`, `dark` or `system` (follows the browser / OS setting) |
+| `DASHBOARD_REFRESH_SECONDS` | `30` | **UI.** Browser auto-refresh period |
+| `DASHBOARD_STALE_AFTER_SECONDS` | `90` | **UI.** Show a "data is stale" warning after this age |
+| `DASHBOARD_THEME` | `light` | **UI.** Colour theme: `light`, `dark` or `system` (follows the browser / OS setting) |
 | `DASHBOARD_DB_PATH` | `/data/docker_status.db` | SQLite file written by the collector |
 | `DASHBOARD_TRIGGER_DIR` | `/trigger` | Shared directory for requests to the collector |
 
-Invalid values (numbers, theme) stop the service at start-up with a clear error.
+Invalid values in `.env` (numbers, log level, theme) stop the service at start-up with a clear
+error. An empty value (`VAR=`) means the built-in default.
+
+### Settings page
+
+`/settings` (the **Settings** button in the header) changes the settings marked **UI** above
+without a restart. `.env` stays the base: a value saved on the page overrides the variable with the
+same name, survives restarts and upgrades, and **Reset to .env** (or **Reset to default** when the
+variable is not set) removes the override again. The page shows for every setting the value in
+use, where it comes from (`.env`, Settings page or default) and the value in `.env`.
+
+- The collector checks every value with the same rules as the environment variable; a wrong value
+  is rejected with the reason and nothing is saved. It logs every change (`KEY: old -> new`).
+- If saved values no longer fit (for example after an upgrade changed a rule), the service starts
+  with the `.env` values, logs an ERROR and the page shows the reason and the ignored values, so
+  they can be reset.
+- Infrastructure and security settings (`COLLECTOR_MAX_WORKERS`, `COLLECTOR_INSPECT_SHOW_SECRETS`,
+  `DASHBOARD_ALLOWED_HOSTS`, addresses, ports, paths) stay in `.env`: the page only shows them.
+- There is no authentication: anyone who can open the dashboard can change these settings. None of
+  them gives access to more data.
 
 ### Allowed host names
 

@@ -5,6 +5,9 @@ Healthy = the heartbeat file was touched recently, i.e. the collector
 finished a successful pass within the last few intervals. If Docker is
 unreachable, passes fail, the heartbeat gets old and the container turns
 "unhealthy" in `docker compose ps`.
+
+The collector writes its current interval into the file: it can be changed on
+the Settings page, so the environment variable alone may be out of date.
 """
 
 from __future__ import annotations
@@ -27,12 +30,15 @@ def main() -> int:
         print("COLLECTOR_HEARTBEAT_FILE is not set")
         return 1
 
-    max_age = max(MIN_MAX_AGE_SECONDS, config.get_interval_seconds() * MISSED_PASSES_ALLOWED)
     try:
         age = time.time() - heartbeat.stat().st_mtime
+        written = heartbeat.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         print("No successful pass yet")
         return 1
+    # The interval written by the collector; the environment value for an old or empty file
+    interval = int(written) if written.isdigit() and int(written) > 0 else config.get_interval_seconds()
+    max_age = max(MIN_MAX_AGE_SECONDS, interval * MISSED_PASSES_ALLOWED)
 
     if age > max_age:
         print(f"Last successful pass {age:.0f}s ago (limit {max_age}s)")

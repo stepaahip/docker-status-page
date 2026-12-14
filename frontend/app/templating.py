@@ -148,8 +148,7 @@ templates.env.globals["url_with"] = url_with
 # Version shown in the page header (read from the environment set in the image)
 templates.env.globals["build_info"] = config.get_build_info
 templates.env.filters["version_label"] = version_label
-# Colour theme (<html data-theme>) and the project link in the footer
-templates.env.globals["theme"] = config.get_theme
+# Project link in the footer and on the About page
 templates.env.globals["project_url"] = config.PROJECT_URL
 # Computed once at start: the files do not change while the dashboard runs
 templates.env.globals["static_version"] = static_files_version()

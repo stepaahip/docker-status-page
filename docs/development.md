@@ -37,6 +37,7 @@ docker-status-page/
 │   │   ├── models.py           # Snapshot dataclasses
 │   │   ├── db.py               # All SQLite access (schema, upgrades, upsert, cleanup)
 │   │   ├── trigger.py          # Manual refresh requests
+│   │   ├── settings.py         # Settings page requests: validate, save, apply, publish status
 │   │   ├── logs.py             # Logs and inspect data on demand
 │   │   ├── masking.py          # Hides secret-looking values (driver options, inspect environment)
 │   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
@@ -52,6 +53,7 @@ docker-status-page/
     │   ├── compose.py          # Docker Compose projects from labels
     │   ├── metrics.py          # Prometheus text format
     │   ├── trigger.py, logs.py # Request files shared with the collector
+    │   ├── settings.py         # Settings page fields, saved dashboard values, settings requests
     │   ├── templating.py       # Jinja2 setup and formatting filters
     │   ├── routes/             # One module per page group
     │   ├── templates/          # Jinja2 HTML templates

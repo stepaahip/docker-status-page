@@ -28,24 +28,26 @@ Each item is discussed before it starts. The history of what is already done is 
   uses (no start, stop, exec, delete), so even a compromised collector cannot change anything.
   Own image, smoke test in CI against a fake Docker socket.
 
+## Release 1.3
+
+- [x] Settings page: runtime settings (collection interval, log level, disk usage, log size cap,
+  auto-refresh, stale warning, theme) changed in the browser without a restart; `.env` stays the
+  base, the collector validates and stores the values.
+- [x] Colour theme: light (default), dark or following the system setting; footer and About page.
+- [ ] Healthcheck output: the last healthcheck results of a container (they usually explain why it
+  is unhealthy), on the container page and in "Needs attention".
+- [ ] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
+  killed by OOM, restarted, health changes); the API proxy allows `GET /events`.
+
 ## After 1.0
 
 In order of priority:
 
-1. **Docker events.** A timeline of what happened: containers started, stopped, crashed, killed by
-   OOM, restarted. The API proxy must then allow `GET /events`.
-2. **Network and block I/O, PIDs** per container, from Docker stats.
-3. **Healthcheck output:** the last healthcheck results of a container (they usually explain why it
-   is unhealthy).
-4. **Short metrics history with small charts** on the container page: CPU, memory and more for the
+1. **Network and block I/O, PIDs** per container, from Docker stats.
+2. **Short metrics history with small charts** on the container page: CPU, memory and more for the
    last minutes (e.g. 5 / 30 / 60). Interval and storage to be decided: it is the first data kept
    beyond the latest state.
-5. **Settings page** for options that are convenient to change in the browser: theme, time zone,
-   scheduled image scans and later others. The dashboard still never writes to the database: it
-   sends a settings request through the trigger directory, the collector validates the values and
-   stores them. Deployment settings (interval, paths, port) stay in `.env`.
-6. **Dark theme:** follows the system setting, can be fixed to light or dark in Settings.
-7. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
+3. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
    - `https://docker-status-page.internal` with Caddy's own local CA (`tls internal`, the root
      certificate is imported once into the browser or OS), or a real Let's Encrypt certificate for
      an own domain through the DNS-01 challenge;
@@ -55,12 +57,12 @@ In order of priority:
    - name resolution through `/etc/hosts` or the local DNS; instructions for using an existing
      proxy (Traefik, Nginx Proxy Manager) instead.
    The default stays `127.0.0.1` without a proxy.
-8. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
+4. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
    with e.g. Authelia or Authentik) or built into the dashboard: to be decided. Required before the
    dashboard may be reachable from other machines.
-9. **Image update check.** Show whether a newer image is available in the registry for a
+5. **Image update check.** Show whether a newer image is available in the registry for a
    container's tag (digest comparison); show only, never update.
-10. **Image vulnerability scanning** with Trivy:
+6. **Image vulnerability scanning** with Trivy:
     - a **Scan** button on the image page and a scheduled scan of all images in use (set in
       Settings); vulnerability counts in the images table and in `/metrics`
       (`docker_status_image_vulnerabilities{severity}`);
@@ -69,7 +71,7 @@ In order of priority:
       a new always-running `scanner` container (network for the vulnerability database, **no**
       Docker socket) takes the jobs one by one and scans the files
       (`trivy image --input`, as in CI); the collector stores the results and removes the files.
-11. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
+7. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
     thought about what it exposes.
 
 ## Not planned

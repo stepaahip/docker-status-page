@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app import config, trigger
 from app.db import fetch_containers
+from app.settings import load_dashboard_settings
 from app.state import attention_reasons
 from app.templating import parse_time
 
@@ -26,7 +27,9 @@ def load_containers() -> Optional[List[Container]]:
 
 
 def page_context(containers: Optional[List[Container]]) -> Dict[str, Any]:
-    """Values used by base.html on every page (summary, stale warning, refresh button)."""
+    """Values used by base.html on every page (summary, stale warning, refresh button, theme)."""
+    # Environment + values saved on the Settings page
+    settings = load_dashboard_settings()
     last_update = None
     is_stale = True
     if containers:
@@ -36,7 +39,7 @@ def page_context(containers: Optional[List[Container]]) -> Dict[str, Any]:
         moment = parse_time(last_update)
         if moment is not None:
             age = (datetime.now(timezone.utc) - moment).total_seconds()
-            is_stale = age > config.get_stale_after_seconds()
+            is_stale = age > settings.stale_after_seconds
 
     return {
         "no_data": containers is None,
@@ -44,7 +47,8 @@ def page_context(containers: Optional[List[Container]]) -> Dict[str, Any]:
         "running": sum(1 for c in containers or [] if c["status"] == "running"),
         "last_update": last_update,
         "is_stale": is_stale,
-        "refresh_seconds": config.get_refresh_seconds(),
+        "refresh_seconds": settings.refresh_seconds,
+        "theme": settings.theme,
         "refresh_pending": trigger.is_pending(config.get_trigger_dir()),
     }
 

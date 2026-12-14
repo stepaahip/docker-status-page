@@ -145,3 +145,29 @@ def fetch_host_usage(db_path: Path) -> Dict[str, Dict[str, Any]]:
     """
     rows = _fetch_rows(db_path, "SELECT key, value, measured_at FROM host_usage")
     return {r["key"]: {"value": r["value"], "measured_at": r["measured_at"]} for r in rows or []}
+
+
+def fetch_ui_settings(db_path: Path) -> Dict[str, str]:
+    """Values saved on the Settings page ({variable name: value}); empty if there are none yet."""
+    rows = _fetch_rows(db_path, "SELECT key, value FROM ui_settings")
+    return {r["key"]: r["value"] for r in rows or []}
+
+
+def fetch_app_status(db_path: Path, key: str) -> Optional[Dict[str, Any]]:
+    """A JSON document published by the collector (e.g. "settings"), or None if there is none."""
+    if not db_path.exists():
+        return None
+    conn = _connect_read_only(db_path)
+    try:
+        row = conn.execute("SELECT value FROM app_status WHERE key = ?", (key,)).fetchone()
+    except sqlite3.OperationalError:
+        return None  # older collector without the table
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    try:
+        value = json.loads(row["value"])
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None

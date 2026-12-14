@@ -66,6 +66,9 @@ def test_footer_on_every_page(db_path, client):
         assert "docker-status-page v1.3.0 (0154dbf)" in footer
         assert "MIT License" in footer
         assert "Created with curiosity, coffee" in footer
+        # Hidden until the page is scrolled down (js/to-top.js)
+        assert 'id="to-top" class="to-top"' in footer
+        assert "js/to-top.js" in footer
 
 
 def test_footer_without_commit(db_path, client, monkeypatch):

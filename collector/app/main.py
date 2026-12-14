@@ -4,8 +4,10 @@ Collector entry point.
 By default it runs forever: one collection pass every
 COLLECTOR_INTERVAL_SECONDS (or sooner when the dashboard's Refresh button
 asks for one), until it receives SIGTERM (e.g. `docker stop`) or SIGINT
-(Ctrl+C). Next to the passes it measures disk usage every few minutes and
-serves container log requests in a background thread (app/logs.py).
+(Ctrl+C). Next to the passes it measures disk usage every few minutes,
+applies changes from the dashboard's Settings page between passes
+(app/settings.py) and serves container log requests in a background thread
+(app/logs.py).
 
 Use --once for a single pass during development.
 """
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import signal
 import sqlite3
 import threading
@@ -31,6 +34,7 @@ from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
 from app.inventory import collect_images, collect_networks, collect_volumes, fetch_disk_usage
 from app.models import ContainerSnapshot
+from app.settings import SettingsManager
 
 logger = logging.getLogger(__name__)
 
@@ -229,13 +233,18 @@ def wait_for_next_pass(
     interval: float,
     trigger_dir: Path,
     poll_seconds: float = TRIGGER_POLL_SECONDS,
+    settings: Optional[SettingsManager] = None,
 ) -> None:
     """
     Sleep until the interval ends, a stop signal arrives, or the dashboard
-    requests a manual refresh (checked every `poll_seconds`).
+    requests a manual refresh (checked every `poll_seconds`). Settings page
+    requests are handled meanwhile; a changed interval applies to this wait.
     """
-    deadline = time.monotonic() + interval
+    started = time.monotonic()
+    deadline = started + interval
     while not stop.is_set():
+        if settings is not None and settings.process_requests():
+            deadline = started + settings.current.interval_seconds
         if trigger.is_requested(trigger_dir):
             logger.info("Manual refresh requested")
             return
@@ -268,18 +277,23 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    interval = config.get_interval_seconds()
     max_workers = config.get_max_workers()
-    collect_size = config.get_collect_size()
     db_path = config.get_db_path()
+    trigger_dir = config.get_trigger_dir()
 
     conn = db.connect(db_path)
     db.init_schema(conn)
     logger.info("Using database %s", db_path)
 
+    # Environment values with the ones saved on the Settings page on top
+    settings = SettingsManager(conn, os.environ, trigger_dir)
+    settings.load_saved()
+    logging.getLogger().setLevel(settings.current.log_level)
+
     client: Optional[DockerClient] = None
 
     if args.once:
+        collect_size = settings.current.collect_size
         client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
         if ok and collect_size:
             measure_disk_usage(client, conn)
@@ -297,7 +311,6 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _request_stop)
     signal.signal(signal.SIGINT, _request_stop)
 
-    trigger_dir = config.get_trigger_dir()
     heartbeat_file = config.get_heartbeat_file()
 
     # Container logs requested from the dashboard are served in their own
@@ -309,24 +322,28 @@ def main() -> int:
         )
     logs_thread = threading.Thread(
         target=logs.serve_forever,
-        args=(stop, trigger_dir, config.get_logs_max_bytes(), show_secrets),
+        # The cap is read for every request: it can change on the Settings page
+        args=(stop, trigger_dir, lambda: settings.current.logs_max_bytes, show_secrets),
         name="logs",
         daemon=True,
     )
     logs_thread.start()
 
-    usage_interval = config.get_disk_usage_interval_seconds()
     next_usage_at = 0.0  # measure right after the first successful pass
 
-    logger.info(startup_message(config.get_build_info(), interval, max_workers))
+    logger.info(startup_message(config.get_build_info(), settings.current.interval_seconds, max_workers))
     while not stop.is_set():
+        # Read once per pass: the Settings page may change them between passes
+        current = settings.current
+        collect_size = current.collect_size
         # Remember whether a manual request was already waiting when the pass
         # started. A request made during the pass stays for the next pass, so
         # the user always gets data collected after the click.
         manual = trigger.is_requested(trigger_dir)
         client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
         if ok and heartbeat_file is not None:
-            heartbeat_file.touch()
+            # The current interval for the health check (it may differ from the environment)
+            heartbeat_file.write_text(str(current.interval_seconds), encoding="utf-8")
         if manual:
             # Cleared even if the pass failed, so the button does not hang;
             # the dashboard then shows its stale-data warning.
@@ -335,8 +352,8 @@ def main() -> int:
         if ok and collect_size and time.monotonic() >= next_usage_at:
             measure_disk_usage(client, conn)
             # Also after a failure: do not retry the slow call on every pass
-            next_usage_at = time.monotonic() + usage_interval
-        wait_for_next_pass(stop, interval, trigger_dir)
+            next_usage_at = time.monotonic() + current.disk_usage_interval_seconds
+        wait_for_next_pass(stop, current.interval_seconds, trigger_dir, settings=settings)
 
     logs_thread.join(timeout=10)
     conn.close()

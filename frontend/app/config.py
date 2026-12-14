@@ -1,9 +1,20 @@
-"""Dashboard settings. Values come from environment variables with safe defaults."""
+"""
+Dashboard settings. Values come from environment variables with safe defaults.
+
+The getters read `os.environ` by default. The ones that can also be changed on
+the Settings page accept another mapping (`env`): app/settings.py passes the
+environment with the saved web values on top, so a web value is checked by
+exactly the same rules (the collector checks them with the same rules too,
+see collector/app/config.py).
+"""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Mapping, Optional
+
+Env = Optional[Mapping[str, str]]
 
 # frontend/app/config.py -> parents[2] is the repository root
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -40,9 +51,9 @@ def get_trigger_dir() -> Path:
     return Path(override) if override else DEFAULT_TRIGGER_DIR
 
 
-def _get_positive_int(name: str, default: int) -> int:
+def _get_positive_int(name: str, default: int, env: Env = None) -> int:
     """Read a positive integer from the environment or fail with a clear message."""
-    raw = os.environ.get(name)
+    raw = (os.environ if env is None else env).get(name)
     if raw is None or raw.strip() == "":
         return default
     try:
@@ -54,19 +65,19 @@ def _get_positive_int(name: str, default: int) -> int:
     return value
 
 
-def get_stale_after_seconds() -> int:
+def get_stale_after_seconds(env: Env = None) -> int:
     """Data older than this is marked stale (DASHBOARD_STALE_AFTER_SECONDS)."""
-    return _get_positive_int("DASHBOARD_STALE_AFTER_SECONDS", DEFAULT_STALE_AFTER_SECONDS)
+    return _get_positive_int("DASHBOARD_STALE_AFTER_SECONDS", DEFAULT_STALE_AFTER_SECONDS, env)
 
 
-def get_refresh_seconds() -> int:
+def get_refresh_seconds(env: Env = None) -> int:
     """Browser auto-refresh period (DASHBOARD_REFRESH_SECONDS)."""
-    return _get_positive_int("DASHBOARD_REFRESH_SECONDS", DEFAULT_REFRESH_SECONDS)
+    return _get_positive_int("DASHBOARD_REFRESH_SECONDS", DEFAULT_REFRESH_SECONDS, env)
 
 
-def get_theme() -> str:
+def get_theme(env: Env = None) -> str:
     """Colour theme: light, dark or system (DASHBOARD_THEME, default light)."""
-    raw = os.environ.get("DASHBOARD_THEME", "").strip().lower()
+    raw = (os.environ if env is None else env).get("DASHBOARD_THEME", "").strip().lower()
     if raw == "":
         return DEFAULT_THEME
     if raw not in THEMES:

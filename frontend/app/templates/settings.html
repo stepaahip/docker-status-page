@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% set active = "settings" %}
+{# The settings page works before the collector wrote any container data #}
+{% set show_without_data = true %}
+{% block title %}Settings · Docker Status Page{% endblock %}
+
+{% macro source_badge(item) -%}
+  {%- if item.source == "ui" -%}<span class="status status-source-ui" title="Saved on this page; overrides .env">Settings page</span>
+  {%- elif item.source == "env" -%}<span class="status status-source-env" title="Environment variable from .env">.env</span>
+  {%- elif item.source == "default" -%}<span class="status status-source-default" title="Not set in .env: built-in default">default</span>
+  {%- else -%}<span class="status status-source-default">unknown</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro value_input(item, disabled) -%}
+  {%- set f = item.field -%}
+  {%- if f.kind in ("choice", "bool") -%}
+  <select id="setting-{{ f.key }}" data-key="{{ f.key }}" data-initial="{{ item.value or '' }}" {% if disabled %}disabled{% endif %}>
+    {%- for choice in f.choices %}
+    <option value="{{ choice }}"{% if choice == item.value %} selected{% endif %}>{{ choice }}</option>
+    {%- endfor %}
+  </select>
+  {%- else -%}
+  <input id="setting-{{ f.key }}" type="number" min="1" step="1" inputmode="numeric"
+         data-key="{{ f.key }}" data-initial="{{ item.value or '' }}" value="{{ item.value or '' }}"
+         {% if disabled %}disabled{% endif %}>
+  {%- endif -%}
+  {%- if f.unit %} <span class="muted">{{ f.unit }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro settings_table(title, service, note) %}
+<h3>{{ title }}</h3>
+{% if note %}<p class="muted">{{ note }}</p>{% endif %}
+<div class="table-wrap">
+  <table class="settings-table">
+    {# Fixed widths: the Dashboard and Collector tables line up #}
+    <colgroup><col class="col-setting"><col class="col-value"><col class="col-source"><col class="col-env"><col class="col-reset"></colgroup>
+    <thead><tr><th>Setting</th><th>Value</th><th>Source</th><th>In .env</th><th></th></tr></thead>
+    <tbody>
+      {% for item in fields if item.field.service == service %}
+      {% set disabled = service == "collector" and not collector_available %}
+      <tr>
+        <td>
+          <label for="setting-{{ item.field.key }}"><strong>{{ item.field.label }}</strong></label>
+          <div class="muted">{{ item.field.help }}</div>
+          <div class="mono muted">{{ item.field.key }}</div>
+        </td>
+        <td class="nowrap">{{ value_input(item, disabled) }}</td>
+        <td>
+          {{ source_badge(item) }}
+          {% if item.ignored %}
+          <div class="settings-ignored" title="Saved on this page, but ignored: see the message above">
+            saved <span class="mono">{{ item.ignored }}</span> ignored</div>
+          {% endif %}
+        </td>
+        <td class="mono">{{ item.env if item.env is not none else "—" }}</td>
+        <td>
+          {% if item.source == "ui" or item.ignored %}
+          <button class="button button-small" type="button" data-reset="{{ item.field.key }}"
+                  title="Remove the value saved on this page">
+            {{ "Reset to .env" if item.env is not none else "Reset to default" }}</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% block content %}
+<section class="settings" id="settings">
+  <p class="muted">
+    Values from <span class="mono">.env</span> are the base. A value saved here overrides the variable
+    with the same name, applies at once without a restart and survives restarts and upgrades.
+    The collector checks every value with the same rules as the environment variable.
+  </p>
+
+  {% for error in errors %}
+  <p class="notice notice-problem">{{ error }}</p>
+  {% endfor %}
+  {% if not collector_available %}
+  <p class="notice notice-stale">
+    The collector has not published its settings yet (not started, or an older version).
+    Collector settings can be changed once it runs.
+  </p>
+  {% endif %}
+
+  {{ settings_table("Dashboard", "dashboard", "") }}
+  {{ settings_table("Collector", "collector", "") }}
+
+  <div class="settings-actions">
+    <button id="settings-save" class="button button-primary" type="button">Save changes</button>
+    {% if saved_keys %}
+    <button id="settings-reset-all" class="button" type="button" data-keys="{{ saved_keys | join(',') }}"
+            title="Remove every value saved on this page">Reset all to .env</button>
+    {% endif %}
+    <span id="settings-message" class="refresh-message" role="status"></span>
+  </div>
+
+  <h3>Only in .env</h3>
+  <p class="muted">
+    Infrastructure and security settings cannot be changed here: edit <span class="mono">.env</span>
+    and run <span class="mono">docker compose up -d</span>.
+  </p>
+  <dl>
+    {% for key, value in read_only | dictsort %}
+    <dt class="mono">{{ key }}</dt><dd class="mono">{{ value }}</dd>
+    {% endfor %}
+    <dt class="mono">DOCKER_GID, DASHBOARD_BIND, DASHBOARD_PORT</dt><dd class="muted">Docker Compose only</dd>
+  </dl>
+</section>
+<script src="{{ url_for('static', path='js/settings.js') }}?v={{ static_version }}" defer></script>
+{% endblock %}
