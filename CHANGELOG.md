@@ -8,6 +8,17 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- Colour theme setting `DASHBOARD_THEME`: `system` (default, follows the browser / OS setting),
+  `light` or `dark`.
+- Footer on every page (About, GitHub, version with a link to the commit, license) and an
+  **About** page with the version, build information and documentation links.
+
+### Changed
+
+- The version in the header moved to its own line above the buttons.
+
 ## [1.2.1] - 2026-12-14
 
 Security and dependency update; no functional changes. Upgrade: download the new

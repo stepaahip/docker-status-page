@@ -24,9 +24,15 @@ only reads: it never starts, stops or removes anything. Where cleaning up makes 
 | `/images`, `/images/<id>` | Images and image details |
 | `/volumes`, `/volumes/<name>` | Volumes and volume details |
 | `/metrics` | Prometheus metrics, see [metrics](metrics.md); also the **Metrics ↗** button in the header |
+| `/about` | What the dashboard is, version, commit and build date, documentation links, license |
 
 Search, filters and sorting are plain links and GET forms: the URL can be bookmarked and survives
 the auto-refresh. Removed objects answer 404.
+
+Every page has the version in the top-right corner (hover for commit and build date), above the
+**Metrics ↗** and **Refresh** buttons, and a footer with links to the About page, the GitHub
+repository, the exact commit and the license. The colour theme follows the browser / OS setting
+(light or dark); `DASHBOARD_THEME=light` or `dark` fixes it.
 
 ## Containers
 

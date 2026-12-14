@@ -90,6 +90,7 @@ services:
     environment:
       DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:-30}
       DASHBOARD_STALE_AFTER_SECONDS: ${DASHBOARD_STALE_AFTER_SECONDS:-90}
+      DASHBOARD_THEME: ${DASHBOARD_THEME:-system}
       DASHBOARD_ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-127.0.0.1,localhost,[::1]}
     ports:
       # Localhost only by default. There is no authentication yet:
