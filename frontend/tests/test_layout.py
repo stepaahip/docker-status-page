@@ -16,8 +16,14 @@ def release_build(monkeypatch):
 # --- Theme --------------------------------------------------------------------
 
 
-def test_default_theme_follows_the_system(db_path, client):
+def test_default_theme_is_light(db_path, client):
+    add_row(db_path)
+    assert '<html lang="en" data-theme="light">' in client.get("/").text
+
+
+def test_system_theme_follows_the_browser(db_path, client, monkeypatch):
     """No data-theme attribute: the CSS follows the browser / OS setting."""
+    monkeypatch.setenv("DASHBOARD_THEME", "system")
     add_row(db_path)
     html = client.get("/").text
     assert '<html lang="en">' in html
@@ -34,9 +40,9 @@ def test_fixed_theme(db_path, client, monkeypatch, theme):
 
 def test_theme_setting(monkeypatch):
     monkeypatch.setenv("DASHBOARD_THEME", "")
-    assert config.get_theme() == "system"
+    assert config.get_theme() == "light"
     monkeypatch.setenv("DASHBOARD_THEME", "blue")
-    with pytest.raises(ValueError, match="DASHBOARD_THEME must be one of system, light, dark"):
+    with pytest.raises(ValueError, match="DASHBOARD_THEME must be one of light, dark, system"):
         config.get_theme()
 
 
@@ -57,8 +63,7 @@ def test_footer_on_every_page(db_path, client):
         footer = html[html.index('<footer class="page-footer">') :]
         assert '<a href="/about">About</a>' in footer
         assert f'href="{config.PROJECT_URL}"' in footer
-        assert "docker-status-page v1.3.0" in footer
-        assert f'href="{config.PROJECT_URL}/commit/0154dbf"' in footer
+        assert "docker-status-page v1.3.0 (0154dbf)" in footer
         assert "MIT License" in footer
         assert "Created with curiosity, coffee" in footer
 
@@ -67,7 +72,7 @@ def test_footer_without_commit(db_path, client, monkeypatch):
     monkeypatch.delenv("GIT_COMMIT")
     add_row(db_path)
     footer = client.get("/").text.split('<footer class="page-footer">')[1]
-    assert "/commit/" not in footer
+    assert "docker-status-page v1.3.0 ·" in footer
 
 
 # --- About page -------------------------------------------------------------------
@@ -88,3 +93,26 @@ def test_about_page_without_data(client):
     assert response.status_code == 200
     assert "Docker Status Page</h2>" in response.text
     assert "No data yet" not in response.text
+
+
+def test_static_files_have_a_version_in_their_url(db_path, client):
+    """CSS and JavaScript URLs change with their content, so browsers never mix old CSS with new HTML."""
+    from app.templating import static_files_version
+
+    add_row(db_path)
+    html = client.get("/").text
+    version = static_files_version()
+    assert f'/static/css/style.css?v={version}"' in html
+    assert f'/static/js/refresh.js?v={version}"' in html
+
+
+def test_static_files_version_changes_with_content(tmp_path):
+    from app.templating import static_files_version
+
+    (tmp_path / "css").mkdir()
+    style = tmp_path / "css" / "style.css"
+    style.write_text("body { color: red; }")
+    first = static_files_version(tmp_path)
+    assert first == static_files_version(tmp_path)
+    style.write_text("body { color: blue; }")
+    assert static_files_version(tmp_path) != first

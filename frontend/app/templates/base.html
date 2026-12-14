@@ -12,7 +12,7 @@
   <link rel="icon" href="{{ url_for('static', path='img/logo.svg') }}" type="image/svg+xml">
   <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}?v={{ static_version }}">
 </head>
 <body>
   <header class="page-header">
@@ -71,15 +71,13 @@
     <p>
       <a href="/about">About</a> ·
       <a href="{{ project_url }}" target="_blank" rel="noopener">GitHub ↗</a> ·
-      <span class="mono">docker-status-page {{ build.version | version_label }}{% if build.revision %}
-        (<a href="{{ project_url }}/commit/{{ build.revision }}" target="_blank" rel="noopener">{{ build.revision }}</a>){% endif %}</span> ·
-      © 2025–2026 stepaahip ·
-      <a href="{{ project_url }}/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      docker-status-page {{ build.version | version_label }}{% if build.revision %} ({{ build.revision }}){% endif %} ·
+      © 2025–2026 stepaahip · MIT License
     </p>
     <p class="tagline">Created with curiosity, coffee, and an interest in what’s going on with my Docker resources.</p>
   </footer>
 
-  <script src="{{ url_for('static', path='js/refresh.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/copy.js') }}" defer></script>
+  <script src="{{ url_for('static', path='js/refresh.js') }}?v={{ static_version }}" defer></script>
+  <script src="{{ url_for('static', path='js/copy.js') }}?v={{ static_version }}" defer></script>
 </body>
 </html>

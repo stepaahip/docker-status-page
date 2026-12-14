@@ -10,10 +10,15 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ### Added
 
-- Colour theme setting `DASHBOARD_THEME`: `system` (default, follows the browser / OS setting),
-  `light` or `dark`.
-- Footer on every page (About, GitHub, version with a link to the commit, license) and an
-  **About** page with the version, build information and documentation links.
+- Colour theme setting `DASHBOARD_THEME`: `light` (default), `dark` or `system` (follows the
+  browser / OS setting, which was the only behaviour before).
+- Footer on every page (About, GitHub, version and commit, license) and an **About** page with
+  the version, build information and documentation links.
+
+### Fixed
+
+- After an upgrade, browsers no longer keep using the old CSS and JavaScript from their cache:
+  the file URLs change with the file contents.
 
 ### Changed
 

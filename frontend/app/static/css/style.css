@@ -1,8 +1,9 @@
 /* Minimal dashboard styles.
  *
  * Themes: every colour is defined once as light-dark(<light>, <dark>). The browser picks the
- * value from `color-scheme`: "light dark" follows the OS / browser setting (DASHBOARD_THEME=system),
- * data-theme="light" or "dark" on <html> fixes it. Form controls and scrollbars follow too.
+ * value from `color-scheme`: data-theme="light" (default) or "dark" on <html> fixes it, without
+ * the attribute (DASHBOARD_THEME=system) it follows the OS / browser setting. Form controls and
+ * scrollbars follow too.
  */
 
 :root {
@@ -334,17 +335,19 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 .cmd-word { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .card-wide { grid-column: 1 / -1; }
 
-/* Footer: project links, version and license on every page */
+/* Footer: project links, version and license on every page, centred below a line.
+ * Size and grey as in the owner's other project (TLSight). */
 .page-footer {
-  margin-top: 40px;
+  margin-top: 32px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 13px;
+  color: light-dark(#6c757d, #9aa4ae);
+  font-size: 14px;
+  line-height: 1.6;
   text-align: center;
 }
 
-.page-footer p { margin: 0 0 4px; }
+.page-footer p { margin: 0; }
 
 .page-footer .tagline { font-style: italic; }
 

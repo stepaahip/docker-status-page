@@ -19,8 +19,8 @@ DEFAULT_REFRESH_SECONDS = 30
 # dashboard from the user's browser as if it were the same site.
 DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 # Colour theme: "system" follows the browser / OS setting (prefers-color-scheme)
-THEMES = ("system", "light", "dark")
-DEFAULT_THEME = "system"
+THEMES = ("light", "dark", "system")
+DEFAULT_THEME = "light"
 # Source code, documentation and releases (footer and About page)
 PROJECT_URL = "https://github.com/stepaahip/docker-status-page"
 
@@ -65,7 +65,7 @@ def get_refresh_seconds() -> int:
 
 
 def get_theme() -> str:
-    """Colour theme: system, light or dark (DASHBOARD_THEME, default system)."""
+    """Colour theme: light, dark or system (DASHBOARD_THEME, default light)."""
     raw = os.environ.get("DASHBOARD_THEME", "").strip().lower()
     if raw == "":
         return DEFAULT_THEME

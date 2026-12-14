@@ -104,7 +104,7 @@ every option is listed with its default). Only `DOCKER_GID` is required.
 | --- | --- | --- |
 | `DASHBOARD_REFRESH_SECONDS` | `30` | Browser auto-refresh period |
 | `DASHBOARD_STALE_AFTER_SECONDS` | `90` | Show a "data is stale" warning after this age |
-| `DASHBOARD_THEME` | `system` | Colour theme: `system` (follows the browser / OS setting), `light` or `dark` |
+| `DASHBOARD_THEME` | `light` | Colour theme: `light`, `dark` or `system` (follows the browser / OS setting) |
 | `DASHBOARD_DB_PATH` | `/data/docker_status.db` | SQLite file written by the collector |
 | `DASHBOARD_TRIGGER_DIR` | `/trigger` | Shared directory for requests to the collector |
 

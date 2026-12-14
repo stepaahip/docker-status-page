@@ -30,9 +30,9 @@ Search, filters and sorting are plain links and GET forms: the URL can be bookma
 the auto-refresh. Removed objects answer 404.
 
 Every page has the version in the top-right corner (hover for commit and build date), above the
-**Metrics ↗** and **Refresh** buttons, and a footer with links to the About page, the GitHub
-repository, the exact commit and the license. The colour theme follows the browser / OS setting
-(light or dark); `DASHBOARD_THEME=light` or `dark` fixes it.
+**Metrics ↗** and **Refresh** buttons, and a footer with links to the About page and the GitHub
+repository, the version with its commit and the license. The colour theme is light by default;
+`DASHBOARD_THEME=dark` switches to dark, `system` follows the browser / OS setting.
 
 ## Containers
 
