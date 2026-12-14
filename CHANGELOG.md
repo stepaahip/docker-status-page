@@ -8,6 +8,13 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Security
+
+- The collector and frontend images install Debian security updates at build time
+  (`apt-get upgrade`), like the proxy image does for Alpine. This fixes a glibc privilege
+  escalation (CVE-2026-136270) and the OpenSSL and zstd findings that were accepted in
+  `.trivyignore` until the official Python image is rebuilt; `.trivyignore` is empty again.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
