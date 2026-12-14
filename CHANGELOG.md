@@ -8,6 +8,15 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-14
+
+Security and dependency update; no functional changes. Upgrade: download the new
+`docker-compose.yml` (or change the three image tags to `1.2.1`) and run `docker compose up -d`.
+
+### Changed
+
+- Dependencies: FastAPI 0.167.0, uvicorn 0.56.0, rebuilt HAProxy 3.4.9 base image.
+
 ### Security
 
 - The collector and frontend images install Debian security updates at build time
@@ -110,7 +119,8 @@ First public release.
 - Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
 - `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
-[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/stepaahip/docker-status-page/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/stepaahip/docker-status-page/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/stepaahip/docker-status-page/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.0.0
