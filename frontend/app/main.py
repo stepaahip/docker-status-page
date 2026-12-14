@@ -15,7 +15,19 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import config
-from app.routes import about, compose, containers, images, labels, logs, metrics, networks, refresh, volumes
+from app.routes import (
+    about,
+    compose,
+    containers,
+    images,
+    labels,
+    logs,
+    metrics,
+    networks,
+    refresh,
+    settings,
+    volumes,
+)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -33,9 +45,12 @@ app = FastAPI(
 # protection against DNS rebinding. The container health check uses 127.0.0.1.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.get_allowed_hosts(), www_redirect=False)
 
-# Check the settings read on every page once at start: a wrong value stops the
-# dashboard with a clear message instead of an error on every page
+# Check the environment values read on every page once at start: a wrong value
+# stops the dashboard with a clear message instead of an error on every page.
+# (Values saved on the Settings page are checked when they are loaded.)
 config.get_theme()
+config.get_refresh_seconds()
+config.get_stale_after_seconds()
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -49,6 +64,7 @@ def favicon() -> FileResponse:
 
 app.include_router(containers.router)
 app.include_router(about.router)
+app.include_router(settings.router)
 app.include_router(compose.router)
 app.include_router(networks.router)
 app.include_router(labels.router)

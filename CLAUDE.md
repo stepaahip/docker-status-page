@@ -60,11 +60,16 @@ ruff check . && ruff format .
   network); the collector validates it, reads only that container's logs or inspect data (or
   that network's inspect data) and writes the result; the frontend serves it once and
   deletes it. Neither is ever stored in the DB or logged (inspect includes environment variables).
+- Settings page: `.env` is the base, values saved on the page override it. The frontend writes
+  `settings/<id>.request`; the collector checks the keys against an explicit allow list and the
+  values with the same loader as the environment, then saves them in `ui_settings` or rejects the
+  request. Infrastructure and security settings (paths, ports, allowed hosts, workers,
+  `COLLECTOR_INSPECT_SHOW_SECRETS`) are never editable there.
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images,
   volumes, networks), `logs.py` (logs and inspect on demand), `masking.py` (hiding secret-looking
-  values in driver options and inspect environment variables), `trigger.py` (manual refresh), `healthcheck.py`. Keep SQL inside `db.py`.
+  values in driver options and inspect environment variables), `trigger.py` (manual refresh), `settings.py` (Settings page requests), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name, networks: per ID), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
   No time-series history unless explicitly requested.

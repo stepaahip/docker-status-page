@@ -102,6 +102,19 @@ once and deletes it. Unclaimed results are removed after 5 minutes.
   (`app/masking.py`) before the result is written, so they never reach the shared directory. A
   `"reveal": true` request is served only when `COLLECTOR_INSPECT_SHOW_SECRETS=true`.
 - At most 5 requests may wait at a time; requests older than 120 s are dropped.
+
+**Settings:** the dashboard writes `settings/<random id>.request` with the changed keys
+(`{"changes": {"KEY": "value" | null}}`, `null` = back to `.env`). The collector checks the keys
+against an allow list and every value with the same loader as the environment
+(`load({**env, **overrides})`), then either rejects the request with a message or saves the
+overrides in the `ui_settings` table and applies them at once; it answers with
+`settings/<id>.json`. Collector settings take effect from the next poll (the interval, log level,
+disk usage and log size cap); dashboard settings (`DASHBOARD_*`) are stored the same way and read
+by the dashboard on every page. The collector publishes the effective values, `.env` values and
+sources as JSON in the `app_status` table for the Settings page. The healthcheck reads the current
+interval from the heartbeat file, so a longer interval set on the page does not make the container
+unhealthy.
+
 - `POST` requests need the `X-Requested-By: dashboard` header, so other websites cannot trigger
   them from a user's browser, and every request must be addressed to an allowed host name
   (`DASHBOARD_ALLOWED_HOSTS`), which stops DNS rebinding.
@@ -111,6 +124,9 @@ once and deletes it. Unclaimed results are removed after 5 minutes.
 Default file: `/data/docker_status.db` in the `data` volume (`db/data/docker_status.db` when
 running outside Docker). The schema is created by the collector on start.
 
+- **Settings:** `ui_settings (key, value, updated_at)` holds only the values saved on the
+  Settings page; `app_status (key, value, updated_at)` holds status JSON the collector publishes
+  for the dashboard (effective settings and their sources).
 - **Latest state only:** one row per container ID, image ID, volume name and network ID, written with
   `INSERT ... ON CONFLICT DO UPDATE`. No history.
 - All rows seen in a pass get the same `last_seen_at`; after a successful listing, rows with an

@@ -1,6 +1,6 @@
 <!doctype html>
 {# "system" sets no attribute: the CSS then follows the browser / OS setting #}
-<html lang="en"{% if theme() != "system" %} data-theme="{{ theme() }}"{% endif %}>
+<html lang="en"{% if theme and theme != "system" %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,6 +33,8 @@
         {{ build.version | version_label }}</span>
       <div class="header-actions">
         <span id="refresh-message" class="refresh-message" role="status"></span>
+        <a class="button{% if active == 'settings' %} button-active{% endif %}" href="/settings"
+           title="Settings: theme, refresh, collection interval…">Settings</a>
         <a class="button" href="/metrics" target="_blank" rel="noopener"
            title="Prometheus metrics in text format (opens in a new tab)">Metrics ↗</a>
         <button id="refresh-button" class="button" type="button"

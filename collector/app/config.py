@@ -1,9 +1,17 @@
-"""Collector settings. Values come from environment variables with safe defaults."""
+"""
+Collector settings. Values come from environment variables with safe defaults.
+
+The getters read `os.environ` by default. The ones that can also be changed on
+the dashboard's Settings page accept another mapping (`env`): app/settings.py
+passes the environment with the saved web values on top, so a value from the
+page is checked by exactly the same rules as the environment variable.
+"""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Mapping, Optional
 
 # collector/app/config.py -> parents[2] is the repository root
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -15,6 +23,17 @@ DEFAULT_MAX_WORKERS = 8
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_LOGS_MAX_MB = 50
 DEFAULT_DISK_USAGE_INTERVAL_SECONDS = 300
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+
+# Dashboard settings that can be changed on the Settings page. The dashboard
+# applies them itself; the collector only checks a web value before saving it
+# (same rules as frontend/app/config.py).
+DEFAULT_DASHBOARD_REFRESH_SECONDS = 30
+DEFAULT_DASHBOARD_STALE_AFTER_SECONDS = 90
+DASHBOARD_THEMES = ("light", "dark", "system")
+DEFAULT_DASHBOARD_THEME = "light"
+
+Env = Optional[Mapping[str, str]]
 
 
 def get_db_path() -> Path:
@@ -23,9 +42,9 @@ def get_db_path() -> Path:
     return Path(override) if override else DEFAULT_DB_PATH
 
 
-def _get_positive_int(name: str, default: int) -> int:
+def _get_positive_int(name: str, default: int, env: Env = None) -> int:
     """Read a positive integer from the environment or fail with a clear message."""
-    raw = os.environ.get(name)
+    raw = (os.environ if env is None else env).get(name)
     if raw is None or raw.strip() == "":
         return default
     try:
@@ -37,9 +56,9 @@ def _get_positive_int(name: str, default: int) -> int:
     return value
 
 
-def get_interval_seconds() -> int:
+def get_interval_seconds(env: Env = None) -> int:
     """Pause between collection passes (COLLECTOR_INTERVAL_SECONDS)."""
-    return _get_positive_int("COLLECTOR_INTERVAL_SECONDS", DEFAULT_INTERVAL_SECONDS)
+    return _get_positive_int("COLLECTOR_INTERVAL_SECONDS", DEFAULT_INTERVAL_SECONDS, env)
 
 
 def get_max_workers() -> int:
@@ -47,9 +66,22 @@ def get_max_workers() -> int:
     return _get_positive_int("COLLECTOR_MAX_WORKERS", DEFAULT_MAX_WORKERS)
 
 
-def get_log_level() -> str:
-    """Logging level name, e.g. DEBUG or INFO (COLLECTOR_LOG_LEVEL)."""
-    return os.environ.get("COLLECTOR_LOG_LEVEL", DEFAULT_LOG_LEVEL).upper()
+def _get_choice(
+    name: str, choices: tuple[str, ...], default: str, env: Env = None, upper: bool = False
+) -> str:
+    """Read one of the allowed values (case-insensitive) or fail with a clear message."""
+    raw = (os.environ if env is None else env).get(name, "").strip()
+    if raw == "":
+        return default
+    value = raw.upper() if upper else raw.lower()
+    if value not in choices:
+        raise ValueError(f"{name} must be one of {', '.join(choices)}, got {raw!r}")
+    return value
+
+
+def get_log_level(env: Env = None) -> str:
+    """Logging level: DEBUG, INFO, WARNING or ERROR (COLLECTOR_LOG_LEVEL, default INFO)."""
+    return _get_choice("COLLECTOR_LOG_LEVEL", LOG_LEVELS, DEFAULT_LOG_LEVEL, env, upper=True)
 
 
 def get_trigger_dir() -> Path:
@@ -67,9 +99,9 @@ def get_heartbeat_file() -> Path | None:
     return Path(override) if override else None
 
 
-def _get_bool(name: str, default: bool) -> bool:
+def _get_bool(name: str, default: bool, env: Env = None) -> bool:
     """Read true/false (also 1/0, yes/no, on/off) or fail with a clear message."""
-    raw = os.environ.get(name, "").strip().lower()
+    raw = (os.environ if env is None else env).get(name, "").strip().lower()
     if raw == "":
         return default
     if raw in {"1", "true", "yes", "on"}:
@@ -79,12 +111,12 @@ def _get_bool(name: str, default: bool) -> bool:
     raise ValueError(f"{name} must be true or false, got {raw!r}")
 
 
-def get_collect_size() -> bool:
+def get_collect_size(env: Env = None) -> bool:
     """
     Collect container disk usage (COLLECTOR_COLLECT_SIZE, default true).
     Set to false on hosts where size calculation is slow.
     """
-    return _get_bool("COLLECTOR_COLLECT_SIZE", True)
+    return _get_bool("COLLECTOR_COLLECT_SIZE", True, env)
 
 
 def get_inspect_show_secrets() -> bool:
@@ -96,22 +128,45 @@ def get_inspect_show_secrets() -> bool:
     return _get_bool("COLLECTOR_INSPECT_SHOW_SECRETS", False)
 
 
-def get_logs_max_bytes() -> int:
+def get_logs_max_mb(env: Env = None) -> int:
     """
     Size cap for container logs requested from the dashboard
     (COLLECTOR_LOGS_MAX_MB, default 50). Bigger logs keep only the newest part.
     """
-    return _get_positive_int("COLLECTOR_LOGS_MAX_MB", DEFAULT_LOGS_MAX_MB) * 1024 * 1024
+    return _get_positive_int("COLLECTOR_LOGS_MAX_MB", DEFAULT_LOGS_MAX_MB, env)
 
 
-def get_disk_usage_interval_seconds() -> int:
+def get_logs_max_bytes(env: Env = None) -> int:
+    """The same cap in bytes."""
+    return get_logs_max_mb(env) * 1024 * 1024
+
+
+def get_disk_usage_interval_seconds(env: Env = None) -> int:
     """
     How often volume sizes and real image disk usage are measured with
     `docker system df` (COLLECTOR_DISK_USAGE_INTERVAL_SECONDS, default 300).
     Docker scans volume contents for this, so it runs less often than a pass.
     Turned off together with the other sizes by COLLECTOR_COLLECT_SIZE=false.
     """
-    return _get_positive_int("COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", DEFAULT_DISK_USAGE_INTERVAL_SECONDS)
+    return _get_positive_int(
+        "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", DEFAULT_DISK_USAGE_INTERVAL_SECONDS, env
+    )
+
+
+def check_dashboard_setting(name: str, value: str) -> None:
+    """
+    Check a dashboard setting changed on the Settings page before it is saved;
+    raises ValueError with the same message the dashboard would give at start.
+    """
+    env = {name: value}
+    if name == "DASHBOARD_REFRESH_SECONDS":
+        _get_positive_int(name, DEFAULT_DASHBOARD_REFRESH_SECONDS, env)
+    elif name == "DASHBOARD_STALE_AFTER_SECONDS":
+        _get_positive_int(name, DEFAULT_DASHBOARD_STALE_AFTER_SECONDS, env)
+    elif name == "DASHBOARD_THEME":
+        _get_choice(name, DASHBOARD_THEMES, DEFAULT_DASHBOARD_THEME, env)
+    else:
+        raise ValueError(f"{name} is not a dashboard setting")
 
 
 def get_build_info() -> dict[str, str]:

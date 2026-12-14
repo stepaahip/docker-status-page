@@ -10,6 +10,12 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ### Added
 
+- **Settings page** (`/settings`, **Settings** button in the header): collection interval, log
+  level, disk usage collection and interval, log size cap, auto-refresh, stale warning and theme can
+  be changed in the browser without a restart. `.env` stays the base; saved values override it and
+  can be reset. The collector validates and stores them (the dashboard still never writes the
+  database) and logs every change; saved values that no longer fit are ignored at start with an
+  error on the page instead of a crash.
 - Colour theme setting `DASHBOARD_THEME`: `light` (default), `dark` or `system` (follows the
   browser / OS setting, which was the only behaviour before).
 - Footer on every page (About, GitHub, version and commit, license) and an **About** page with
@@ -22,6 +28,10 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ### Changed
 
+- `COLLECTOR_LOG_LEVEL` is validated: an unknown level stops the collector at start-up with a
+  message that lists the allowed levels.
+- The collector healthcheck uses the current collection interval (also when changed on the
+  Settings page).
 - The version in the header moved to its own line above the buttons.
 
 ## [1.2.1] - 2026-12-14

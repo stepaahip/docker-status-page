@@ -357,3 +357,48 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 .about h2 { font-size: 18px; margin: 8px 0 12px; }
 
 .about ul { margin: 0; padding-left: 20px; }
+
+/* Settings page */
+.button-active { border-color: var(--text); }
+
+.button-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+.button-primary:hover:not(:disabled) { opacity: .85; border-color: var(--text); }
+
+.button-small { padding: 4px 10px; font-size: 13px; font-weight: 500; }
+
+.settings > p { max-width: 900px; }
+
+.settings-table { table-layout: fixed; min-width: 900px; }
+
+.settings-table td { vertical-align: top; }
+
+.settings-table .col-setting { width: 44%; }
+.settings-table .col-value { width: 18%; }
+.settings-table .col-source { width: 14%; }
+.settings-table .col-env { width: 10%; }
+.settings-table .col-reset { width: 14%; }
+
+.settings-ignored { margin-top: 4px; color: var(--bad); font-size: 12px; }
+
+.settings-table input, .settings-table select {
+  width: 110px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.settings-table input:disabled, .settings-table select:disabled { opacity: .55; }
+
+.settings-table .nowrap { white-space: nowrap; }
+
+.status-source-ui { background: var(--warn-bg); color: var(--warn); }
+.status-source-env { background: var(--ok-bg); color: var(--ok); }
+.status-source-default { background: var(--neutral-bg); color: var(--muted); }
+
+.settings-actions { display: flex; align-items: center; gap: 12px; margin: 16px 0 8px; }
+
+.settings-error { color: var(--bad); }

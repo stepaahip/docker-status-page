@@ -114,6 +114,27 @@ CREATE TABLE IF NOT EXISTS host_usage (
 )
 """
 
+# Values changed on the dashboard's Settings page. They override the environment
+# variable with the same name (see app/settings.py); a missing row = the
+# environment value (or the default) applies.
+UI_SETTINGS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ui_settings (
+    key         TEXT PRIMARY KEY,   -- environment variable name, e.g. COLLECTOR_INTERVAL_SECONDS
+    value       TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+)
+"""
+
+# Small JSON documents the collector publishes for the dashboard, e.g. "settings":
+# the effective value and source of every setting, and why saved values were ignored
+APP_STATUS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS app_status (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,      -- JSON
+    updated_at  TEXT NOT NULL
+)
+"""
+
 # Schema upgrades. CREATE TABLE IF NOT EXISTS does nothing for a table that
 # already exists, so columns added in later versions are created with
 # ALTER TABLE on start-up and existing databases keep their data.
@@ -282,6 +303,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(VOLUMES_SCHEMA)
     conn.execute(NETWORKS_SCHEMA)
     conn.execute(HOST_USAGE_SCHEMA)
+    conn.execute(UI_SETTINGS_SCHEMA)
+    conn.execute(APP_STATUS_SCHEMA)
     for table, columns in ADDED_TABLE_COLUMNS.items():
         existing_columns = {row["name"] for row in conn.execute(TABLE_INFO[table])}
         for column, statement in columns.items():
@@ -450,3 +473,36 @@ def save_disk_usage(conn: sqlite3.Connection, usage: DiskUsage, measured_at: str
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value, measured_at = excluded.measured_at",
             (usage.image_layers_bytes, measured_at),
         )
+
+
+# --- Settings page --------------------------------------------------------------
+
+
+def fetch_ui_settings(conn: sqlite3.Connection) -> Dict[str, str]:
+    """Values saved on the Settings page: {environment variable name: value}."""
+    return {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM ui_settings")}
+
+
+def save_ui_settings(conn: sqlite3.Connection, changes: Dict[str, Any], updated_at: str) -> None:
+    """
+    Store changed values; None removes the row ("Reset to .env"). The caller
+    commits, together with the status that describes the new values.
+    """
+    for key, value in changes.items():
+        if value is None:
+            conn.execute("DELETE FROM ui_settings WHERE key = ?", (key,))
+        else:
+            conn.execute(
+                "INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                (key, value, updated_at),
+            )
+
+
+def save_app_status(conn: sqlite3.Connection, key: str, value: Any, updated_at: str) -> None:
+    """Publish a JSON document for the dashboard (the caller commits)."""
+    conn.execute(
+        "INSERT INTO app_status (key, value, updated_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        (key, json.dumps(value, sort_keys=True), updated_at),
+    )
