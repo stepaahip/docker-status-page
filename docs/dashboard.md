@@ -2,7 +2,7 @@
 
 All pages are server-rendered and reload themselves every 30 seconds (except Settings).
 JavaScript is used only for small extras: the Refresh button, loading logs and inspect data,
-saving settings and the Copy buttons. The dashboard
+saving settings, the Copy buttons and the **↑ Top** button on long pages. The dashboard
 only reads: it never starts, stops or removes anything. Where cleaning up makes sense, it shows a
 `docker` command to copy and run on the host yourself.
 

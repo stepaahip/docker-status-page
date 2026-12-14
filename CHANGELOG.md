@@ -16,6 +16,7 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
   can be reset. The collector validates and stores them (the dashboard still never writes the
   database) and logs every change; saved values that no longer fit are ignored at start with an
   error on the page instead of a crash.
+- **↑ Top** button on long pages, shown after scrolling down.
 - Colour theme setting `DASHBOARD_THEME`: `light` (default), `dark` or `system` (follows the
   browser / OS setting, which was the only behaviour before).
 - Footer on every page (About, GitHub, version and commit, license) and an **About** page with

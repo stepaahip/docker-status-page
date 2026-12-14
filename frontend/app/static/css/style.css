@@ -12,6 +12,9 @@
   --surface: light-dark(#ffffff, #1d1d20);
   --text: light-dark(#1d1d1f, #ececef);
   --muted: light-dark(#6b6b70, #9a9aa2);
+  /* Logo colour: primary buttons; the lighter border keeps them visible on the dark background */
+  --brand: #12233f;
+  --brand-border: light-dark(#12233f, #3a5078);
   --border: light-dark(#e2e2e6, #2e2e33);
   --ok: light-dark(#1a7f37, #6fdd8b);
   --ok-bg: light-dark(#dafbe1, #12351d);
@@ -361,9 +364,9 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 /* Settings page */
 .button-active { border-color: var(--text); }
 
-.button-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+.button-primary { background: var(--brand); color: #fff; border-color: var(--brand-border); }
 
-.button-primary:hover:not(:disabled) { opacity: .85; border-color: var(--text); }
+.button-primary:hover:not(:disabled) { opacity: .85; border-color: var(--brand-border); }
 
 .button-small { padding: 4px 10px; font-size: 13px; font-weight: 500; }
 
@@ -402,3 +405,17 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 .settings-actions { display: flex; align-items: center; gap: 12px; margin: 16px 0 8px; }
 
 .settings-error { color: var(--bad); }
+
+/* "Top" button on long pages (shown by js/to-top.js after scrolling down) */
+.to-top {
+  position: fixed; right: 24px; bottom: 24px; z-index: 10;
+  padding: 8px 14px; border-radius: 8px; border: 1px solid var(--brand-border);
+  background: var(--brand); color: #fff; font-size: 14px; font-weight: 600; text-decoration: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+}
+
+.to-top:hover { opacity: .85; text-decoration: none; }
+
+.to-top[hidden] { display: none; }
+
+@media print { .to-top { display: none; } }
