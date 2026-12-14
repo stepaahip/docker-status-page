@@ -3,6 +3,13 @@
 # Dependabot updates both)
 FROM python:3.14.10-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
+# Debian security fixes published after the base image was built: the official Python image is
+# rebuilt less often than Debian ships fixes (e.g. glibc, OpenSSL), and Trivy fails CI on HIGH
+# findings that already have a fix. Upgrades only installed packages; installs nothing new.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \

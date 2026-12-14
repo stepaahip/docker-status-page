@@ -147,9 +147,11 @@ digest names one exact image); GitHub Actions are pinned by commit SHA with the 
 **Dependabot** ([`dependabot.yml`](../.github/dependabot.yml)) checks every Monday and opens pull
 requests for Python packages (it regenerates the lock files), base images, the sqlite tool image and
 GitHub Actions. Minor and patch updates are grouped into one pull request per ecosystem; major
-updates come separately; Python stays on 3.14.x and HAProxy on the 3.4 LTS branch. The proxy image
-also runs `apk upgrade` at build time, so Alpine security fixes arrive with the next build even
-before the official HAProxy image is rebuilt. CI runs on each pull request; merge it on GitHub
+updates come separately; Python stays on 3.14.x and HAProxy on the 3.4 LTS branch. All images
+also install the distribution's security fixes at build time (`apt-get upgrade` in the Python
+images, `apk upgrade` in the proxy image), so Debian and Alpine fixes arrive with the next build
+even before the official base images are rebuilt; Trivy findings with a fix therefore rarely need
+a `.trivyignore` entry. CI runs on each pull request; merge it on GitHub
 when it is green, then `git pull`.
 
 ## CI
