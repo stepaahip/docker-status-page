@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,21 @@ from app.logs import LINE_CHOICES
 from app.state import attention_reasons, display_ports, exit_code_meaning
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def static_files_version(static_dir: Path = STATIC_DIR) -> str:
+    """
+    Short hash of the CSS and JavaScript files, added to their URLs as ?v=...
+    Browsers cache these files; a new URL after any change (an upgrade, a local
+    build) makes them load the new version instead of mixing new HTML with old CSS.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(static_dir.rglob("*")):
+        if path.suffix in {".css", ".js"}:
+            digest.update(path.relative_to(static_dir).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
 
 
 def parse_time(value: Optional[str]) -> Optional[datetime]:
@@ -132,6 +148,11 @@ templates.env.globals["url_with"] = url_with
 # Version shown in the page header (read from the environment set in the image)
 templates.env.globals["build_info"] = config.get_build_info
 templates.env.filters["version_label"] = version_label
+# Colour theme (<html data-theme>) and the project link in the footer
+templates.env.globals["theme"] = config.get_theme
+templates.env.globals["project_url"] = config.PROJECT_URL
+# Computed once at start: the files do not change while the dashboard runs
+templates.env.globals["static_version"] = static_files_version()
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
 templates.env.globals["display_ports"] = display_ports

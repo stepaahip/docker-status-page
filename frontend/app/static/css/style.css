@@ -1,38 +1,30 @@
-/* Minimal dashboard styles. Light and dark themes follow the OS setting. */
+/* Minimal dashboard styles.
+ *
+ * Themes: every colour is defined once as light-dark(<light>, <dark>). The browser picks the
+ * value from `color-scheme`: data-theme="light" (default) or "dark" on <html> fixes it, without
+ * the attribute (DASHBOARD_THEME=system) it follows the OS / browser setting. Form controls and
+ * scrollbars follow too.
+ */
 
 :root {
-  --bg: #f7f7f8;
-  --surface: #ffffff;
-  --text: #1d1d1f;
-  --muted: #6b6b70;
-  --border: #e2e2e6;
-  --ok: #1a7f37;
-  --ok-bg: #dafbe1;
-  --bad: #b42318;
-  --bad-bg: #fee4e2;
-  --warn: #8a5a00;
-  --warn-bg: #fff4d6;
-  --neutral-bg: #ececef;
-  --link: #0b63ce;
+  color-scheme: light dark;
+  --bg: light-dark(#f7f7f8, #141416);
+  --surface: light-dark(#ffffff, #1d1d20);
+  --text: light-dark(#1d1d1f, #ececef);
+  --muted: light-dark(#6b6b70, #9a9aa2);
+  --border: light-dark(#e2e2e6, #2e2e33);
+  --ok: light-dark(#1a7f37, #6fdd8b);
+  --ok-bg: light-dark(#dafbe1, #12351d);
+  --bad: light-dark(#b42318, #ff8a80);
+  --bad-bg: light-dark(#fee4e2, #42181a);
+  --warn: light-dark(#8a5a00, #f5c451);
+  --warn-bg: light-dark(#fff4d6, #3a2d0b);
+  --neutral-bg: light-dark(#ececef, #2a2a2f);
+  --link: light-dark(#0b63ce, #7ab4ff);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141416;
-    --surface: #1d1d20;
-    --text: #ececef;
-    --muted: #9a9aa2;
-    --border: #2e2e33;
-    --ok: #6fdd8b;
-    --ok-bg: #12351d;
-    --bad: #ff8a80;
-    --bad-bg: #42181a;
-    --warn: #f5c451;
-    --warn-bg: #3a2d0b;
-    --neutral-bg: #2a2a2f;
-    --link: #7ab4ff;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -44,9 +36,9 @@ body {
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-.page-header, main { max-width: 1400px; margin: 0 auto; }
+.page-header, main, .page-footer { max-width: 1400px; margin: 0 auto; }
 
-/* Title on the left, Refresh button in the top-right corner */
+/* Title on the left; version and buttons in the top-right corner */
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -54,9 +46,11 @@ body {
   gap: 16px;
 }
 
+/* Version on its own line, right-aligned above the buttons */
+.header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
-/* Application version, top-right corner */
 .app-version {
   color: var(--muted);
   font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -340,3 +334,26 @@ dl.commands .copy-cmd { display: flex; width: 100%; align-items: flex-start; }
 dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 .cmd-word { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .card-wide { grid-column: 1 / -1; }
+
+/* Footer: project links, version and license on every page, centred below a line.
+ * Size and grey as in the owner's other project (TLSight). */
+.page-footer {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: light-dark(#6c757d, #9aa4ae);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.page-footer p { margin: 0; }
+
+.page-footer .tagline { font-style: italic; }
+
+/* About page */
+.about { max-width: 760px; }
+
+.about h2 { font-size: 18px; margin: 8px 0 12px; }
+
+.about ul { margin: 0; padding-left: 20px; }

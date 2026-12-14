@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+{# "system" sets no attribute: the CSS then follows the browser / OS setting #}
+<html lang="en"{% if theme() != "system" %} data-theme="{{ theme() }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +12,7 @@
   <link rel="icon" href="{{ url_for('static', path='img/logo.svg') }}" type="image/svg+xml">
   <link rel="icon" href="{{ url_for('static', path='img/favicon.ico') }}" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}?v={{ static_version }}">
 </head>
 <body>
   <header class="page-header">
@@ -24,19 +25,22 @@
       </p>
       {% endif %}
     </div>
-    <div class="header-actions">
-      <span id="refresh-message" class="refresh-message" role="status"></span>
-      {% set build = build_info() %}
+    {% set build = build_info() %}
+    <div class="header-side">
+      {# Version on its own line above the buttons #}
       <span class="app-version"
             title="Version {{ build.version }}{% if build.revision %} · commit {{ build.revision }}{% endif %}{% if build.build_date %} · built {{ build.build_date }}{% endif %}">
         {{ build.version | version_label }}</span>
-      <a class="button" href="/metrics" target="_blank" rel="noopener"
-         title="Prometheus metrics in text format (opens in a new tab)">Metrics ↗</a>
-      <button id="refresh-button" class="button" type="button"
-              data-pending="{{ 'true' if refresh_pending else 'false' }}"
-              {% if refresh_pending %}disabled{% endif %}>
-        {{ "Collecting…" if refresh_pending else "Refresh" }}
-      </button>
+      <div class="header-actions">
+        <span id="refresh-message" class="refresh-message" role="status"></span>
+        <a class="button" href="/metrics" target="_blank" rel="noopener"
+           title="Prometheus metrics in text format (opens in a new tab)">Metrics ↗</a>
+        <button id="refresh-button" class="button" type="button"
+                data-pending="{{ 'true' if refresh_pending else 'false' }}"
+                {% if refresh_pending %}disabled{% endif %}>
+          {{ "Collecting…" if refresh_pending else "Refresh" }}
+        </button>
+      </div>
     </div>
   </header>
 
@@ -50,10 +54,10 @@
   </nav>
 
   <main>
-    {% if no_data %}
+    {% if no_data and not show_without_data %}
       <p class="notice">No data yet. Start the collector to populate the database.</p>
     {% else %}
-      {% if is_stale %}
+      {% if is_stale and not no_data %}
       <p class="notice notice-stale">
         Data is stale: the last successful collector pass was {{ last_update | age }}.
         The collector may be stopped or unable to reach Docker.
@@ -63,7 +67,17 @@
     {% endif %}
   </main>
 
-  <script src="{{ url_for('static', path='js/refresh.js') }}" defer></script>
-  <script src="{{ url_for('static', path='js/copy.js') }}" defer></script>
+  <footer class="page-footer">
+    <p>
+      <a href="/about">About</a> ·
+      <a href="{{ project_url }}" target="_blank" rel="noopener">GitHub ↗</a> ·
+      docker-status-page {{ build.version | version_label }}{% if build.revision %} ({{ build.revision }}){% endif %} ·
+      © 2025–2026 stepaahip · MIT License
+    </p>
+    <p class="tagline">Created with curiosity, coffee, and an interest in what’s going on with my Docker resources.</p>
+  </footer>
+
+  <script src="{{ url_for('static', path='js/refresh.js') }}?v={{ static_version }}" defer></script>
+  <script src="{{ url_for('static', path='js/copy.js') }}?v={{ static_version }}" defer></script>
 </body>
 </html>

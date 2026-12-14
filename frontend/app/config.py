@@ -18,6 +18,11 @@ DEFAULT_REFRESH_SECONDS = 30
 # malicious website points its own domain at 127.0.0.1 and then reads the
 # dashboard from the user's browser as if it were the same site.
 DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+# Colour theme: "system" follows the browser / OS setting (prefers-color-scheme)
+THEMES = ("light", "dark", "system")
+DEFAULT_THEME = "light"
+# Source code, documentation and releases (footer and About page)
+PROJECT_URL = "https://github.com/stepaahip/docker-status-page"
 
 
 def get_db_path() -> Path:
@@ -57,6 +62,16 @@ def get_stale_after_seconds() -> int:
 def get_refresh_seconds() -> int:
     """Browser auto-refresh period (DASHBOARD_REFRESH_SECONDS)."""
     return _get_positive_int("DASHBOARD_REFRESH_SECONDS", DEFAULT_REFRESH_SECONDS)
+
+
+def get_theme() -> str:
+    """Colour theme: light, dark or system (DASHBOARD_THEME, default light)."""
+    raw = os.environ.get("DASHBOARD_THEME", "").strip().lower()
+    if raw == "":
+        return DEFAULT_THEME
+    if raw not in THEMES:
+        raise ValueError(f"DASHBOARD_THEME must be one of {', '.join(THEMES)}, got {raw!r}")
+    return raw
 
 
 def get_allowed_hosts() -> list[str]:

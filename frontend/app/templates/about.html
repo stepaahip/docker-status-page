@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% set active = "about" %}
+{# Shown even before the collector has written any data #}
+{% set show_without_data = true %}
+{% block title %}About · Docker Status Page{% endblock %}
+
+{% block content %}
+{% set build = build_info() %}
+<section class="about">
+  <h2>Docker Status Page</h2>
+  <p>
+    A lightweight, self-hosted, <strong>read-only</strong> dashboard for the Docker containers,
+    images, volumes and networks of this host. A collector reads the Docker Engine API through a
+    read-only API proxy and keeps the latest state in SQLite; this page only reads that database.
+    Nothing here can start, stop or remove anything.
+  </p>
+
+  <h3>Version</h3>
+  <dl class="about-facts">
+    <dt>Version</dt><dd class="mono">{{ build.version | version_label }}</dd>
+    <dt>Commit</dt>
+    <dd class="mono">{% if build.revision %}<a href="{{ project_url }}/commit/{{ build.revision }}" target="_blank" rel="noopener">{{ build.revision }} ↗</a>{% else %}—{% endif %}</dd>
+    <dt>Built</dt><dd class="mono">{{ build.build_date or "—" }}</dd>
+  </dl>
+
+  <h3>Documentation</h3>
+  <ul>
+    <li><a href="{{ project_url }}#readme" target="_blank" rel="noopener">Overview and quick start ↗</a></li>
+    <li><a href="{{ project_url }}/blob/main/docs/dashboard.md" target="_blank" rel="noopener">Dashboard pages ↗</a></li>
+    <li><a href="{{ project_url }}/blob/main/docs/configuration.md" target="_blank" rel="noopener">Installation and configuration ↗</a></li>
+    <li><a href="{{ project_url }}/blob/main/docs/metrics.md" target="_blank" rel="noopener">Prometheus metrics ↗</a></li>
+    <li><a href="{{ project_url }}/releases" target="_blank" rel="noopener">Releases and changelog ↗</a></li>
+  </ul>
+
+  <h3>Security</h3>
+  <p>
+    There is no authentication yet: keep the dashboard on <span class="mono">127.0.0.1</span>. It
+    shows labels, logs and environment variables (secret-looking values hidden), which may contain
+    secrets. See the <a href="{{ project_url }}/blob/main/SECURITY.md" target="_blank" rel="noopener">security
+    policy ↗</a>, also for reporting a vulnerability.
+  </p>
+
+  <h3>License</h3>
+  <p>
+    <a href="{{ project_url }}/blob/main/LICENSE" target="_blank" rel="noopener">MIT License ↗</a>
+    · © 2025–2026 stepaahip
+  </p>
+</section>
+{% endblock %}
