@@ -16,6 +16,12 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
   can be reset. The collector validates and stores them (the dashboard still never writes the
   database) and logs every change; saved values that no longer fit are ignored at start with an
   error on the page instead of a crash.
+- **Docker events:** an **Events** tab with a timeline of what happened to containers (created,
+  started, health changes, killed with the signal, exited with the exit code, OOM, restarted,
+  removed), filterable by container, type and period; "Recent events" on the container page;
+  `docker_status_container_events_last_hour{action}` in `/metrics`. The collector streams them
+  in a separate thread and keeps them for `COLLECTOR_EVENTS_RETENTION_DAYS` (7, editable on the
+  Settings page), at most 10 000. The Docker API proxy now allows `GET /events`.
 - **Healthcheck output:** the container page lists the last 5 healthcheck results with their
   output (up to 1 KB each); "Needs attention" shows how many checks failed in a row and the first
   line of the last output of an unhealthy container. The output is stored in the database (see

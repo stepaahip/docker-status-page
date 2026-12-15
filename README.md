@@ -24,6 +24,8 @@ JavaScript framework, three small containers.
 - **Logs** (last 100 / 500 / 1000 lines or all, size-capped, downloadable) and the full
   **`docker inspect`** JSON on demand, in a separate tab, never stored; secret-looking environment
   values are hidden.
+- **Events:** a timeline of what happened (created, started, health changes, killed, exited with
+  the exit code, OOM, restarted, removed), filterable, also on the container page.
 - Filter by label or network; an index of all labels.
 
 **Host inventory**

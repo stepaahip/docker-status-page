@@ -61,6 +61,7 @@ COLLECTOR_KEYS = (
     "COLLECTOR_COLLECT_SIZE",
     "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS",
     "COLLECTOR_LOGS_MAX_MB",
+    "COLLECTOR_EVENTS_RETENTION_DAYS",
 )
 # Applied by the dashboard (only checked and stored here)
 DASHBOARD_KEYS = (
@@ -91,6 +92,7 @@ class RuntimeSettings:
     collect_size: bool
     disk_usage_interval_seconds: int
     logs_max_mb: int
+    events_retention_days: int
 
     @property
     def logs_max_bytes(self) -> int:
@@ -104,6 +106,7 @@ class RuntimeSettings:
             "COLLECTOR_COLLECT_SIZE": "true" if self.collect_size else "false",
             "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS": str(self.disk_usage_interval_seconds),
             "COLLECTOR_LOGS_MAX_MB": str(self.logs_max_mb),
+            "COLLECTOR_EVENTS_RETENTION_DAYS": str(self.events_retention_days),
         }
 
 
@@ -115,6 +118,7 @@ def load_runtime(values: Mapping[str, str]) -> RuntimeSettings:
         collect_size=config.get_collect_size(values),
         disk_usage_interval_seconds=config.get_disk_usage_interval_seconds(values),
         logs_max_mb=config.get_logs_max_mb(values),
+        events_retention_days=config.get_events_retention_days(values),
     )
 
 

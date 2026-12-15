@@ -23,6 +23,7 @@ DEFAULT_MAX_WORKERS = 8
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_LOGS_MAX_MB = 50
 DEFAULT_DISK_USAGE_INTERVAL_SECONDS = 300
+DEFAULT_EVENTS_RETENTION_DAYS = 7
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 # Dashboard settings that can be changed on the Settings page. The dashboard
@@ -151,6 +152,14 @@ def get_disk_usage_interval_seconds(env: Env = None) -> int:
     return _get_positive_int(
         "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS", DEFAULT_DISK_USAGE_INTERVAL_SECONDS, env
     )
+
+
+def get_events_retention_days(env: Env = None) -> int:
+    """
+    How long Docker events are kept (COLLECTOR_EVENTS_RETENTION_DAYS, default 7).
+    Independent of it, at most events.MAX_EVENTS rows are kept.
+    """
+    return _get_positive_int("COLLECTOR_EVENTS_RETENTION_DAYS", DEFAULT_EVENTS_RETENTION_DAYS, env)
 
 
 def check_dashboard_setting(name: str, value: str) -> None:

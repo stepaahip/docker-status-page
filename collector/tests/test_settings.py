@@ -62,7 +62,7 @@ def published_status(conn):
 
 def test_load_runtime_defaults():
     runtime = s.load_runtime({})
-    assert runtime == s.RuntimeSettings(30, "INFO", True, 300, 50)
+    assert runtime == s.RuntimeSettings(30, "INFO", True, 300, 50, 7)
     assert runtime.logs_max_bytes == 50 * 1024 * 1024
     assert runtime.display()["COLLECTOR_COLLECT_SIZE"] == "true"
 

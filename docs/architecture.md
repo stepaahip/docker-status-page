@@ -31,13 +31,15 @@ The proxy passes a request only if both are true:
 - the method is `GET` or `HEAD`;
 - the path is one the collector uses: `/_ping`, `/version`, the container list, container
   inspect, stats and logs, image list and inspect, volume list, network list and inspect,
-  `/system/df`, with an optional API version prefix (`/v1.47/...`).
+  `/system/df` and `/events`, with an optional API version prefix (`/v1.47/...`).
+
+`/events` is a stream of what happens to containers, networks, images and volumes; it carries
+names, image names and container labels, nothing the container list does not already show.
 
 Containers and images are addressed by ID only, and the path is matched exactly as sent, so
 names, `..` and encoded slashes never match. Everything else gets `403`: creating, starting,
 stopping, deleting, `exec`, builds, but also reads that would expose more than the dashboard
-needs (container files via `archive` / `export`, `docker save`, `attach`, `/info`, `/events`,
-secrets). Even a compromised collector therefore cannot change anything in Docker.
+needs (container files via `archive` / `export`, `docker save`, `attach`, `/info`, secrets). Even a compromised collector therefore cannot change anything in Docker.
 
 The proxy logs only denied requests and errors: every line in `docker compose logs docker-proxy`
 is worth a look. A new feature that needs another endpoint must add its path to the allow list and
@@ -54,10 +56,29 @@ to the smoke test (`docker-proxy/tests/smoke.sh`), which CI runs against a fake 
 - Volume sizes and real image disk usage come from `docker system df`, which walks through volume
   contents (1.4 s on a host with 103 volumes), so it runs every 5 minutes, not on every pass.
 - All database writes of a pass are one transaction, done in the main thread.
+- **Docker events** are read in their own thread, independent of passes (see below).
 - **Docker unavailable:** the pass is logged as failed, the database is not changed, and the
   collector reconnects on the next pass instead of crashing.
 - **Graceful shutdown:** `SIGTERM` (`docker stop`) or `SIGINT` lets the current pass finish and
   commit, then the collector exits.
+
+## Docker events
+
+A background thread in the collector (`app/events.py`) keeps a streaming `GET /events` request
+open, filtered to container events (`create`, `start`, `health_status`, `kill`, `die`, `oom`,
+`restart`, `destroy`), and stores each one in the `events` table with its own SQLite connection.
+
+- Only a few fields are stored: time, container ID and name, image, Compose project, the action and
+  its detail (exit code, signal, new health state). No labels, no environment.
+- **Resuming:** the proxy closes a quiet stream after 5 minutes, and Docker or the network may
+  break it. The thread then reconnects with `since` = the time of the last stored event, so nothing
+  in between is lost; that event comes again and is ignored by the table's unique key. Docker keeps
+  only a short buffer of past events, so events from a longer collector downtime are missing. If
+  Docker is unavailable, the thread retries with a growing pause (up to 30 s).
+- **Cleanup:** every hour events older than `COLLECTOR_EVENTS_RETENTION_DAYS` (7) are deleted, and
+  never more than 10 000 are kept.
+- The dashboard reads them for the Events page, "Recent events" on the container page and
+  `docker_status_container_events_last_hour` in `/metrics`.
 
 ## Requests from the dashboard
 
@@ -124,6 +145,8 @@ unhealthy.
 Default file: `/data/docker_status.db` in the `data` volume (`db/data/docker_status.db` when
 running outside Docker). The schema is created by the collector on start.
 
+- **Events:** the `events` table is the only history: one row per Docker container event, kept for
+  `COLLECTOR_EVENTS_RETENTION_DAYS` and at most 10 000 rows (see [Docker events](#docker-events)).
 - **Settings:** `ui_settings (key, value, updated_at)` holds only the values saved on the
   Settings page; `app_status (key, value, updated_at)` holds status JSON the collector publishes
   for the dashboard (effective settings and their sources).

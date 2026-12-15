@@ -36,7 +36,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Colour theme: light (default), dark or following the system setting; footer and About page.
 - [x] Healthcheck output: the last healthcheck results of a container (they usually explain why it
   is unhealthy), on the container page and in "Needs attention".
-- [ ] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
+- [x] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
   killed by OOM, restarted, health changes); the API proxy allows `GET /events`.
 
 ## After 1.0

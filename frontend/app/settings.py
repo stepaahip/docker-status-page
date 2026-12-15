@@ -109,6 +109,14 @@ FIELDS = (
         unit="MB",
     ),
     Field(
+        "COLLECTOR_EVENTS_RETENTION_DAYS",
+        "Events retention",
+        "How long Docker events are kept (at most 10 000 in any case).",
+        "collector",
+        "int",
+        unit="days",
+    ),
+    Field(
         "COLLECTOR_LOG_LEVEL",
         "Collector log level",
         "DEBUG adds one summary line per container to every pass.",

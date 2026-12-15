@@ -138,6 +138,12 @@ td.image { white-space: normal; min-width: 160px; }
 .status-exited, .status-dead { background: var(--bad-bg); color: var(--bad); }
 .status-paused, .status-restarting, .status-removing { background: var(--warn-bg); color: var(--warn); }
 /* Images: untagged leftovers, usually safe to prune */
+/* Docker events (see app/events.py describe_event) */
+.event-good { background: var(--ok-bg); color: var(--ok); }
+.event-bad { background: var(--bad-bg); color: var(--bad); }
+.event-warn { background: var(--warn-bg); color: var(--warn); }
+.event-actions { margin: -4px 0 12px; }
+
 .status-dangling { background: var(--warn-bg); color: var(--warn); margin-left: 6px; }
 
 /* --- Navigation and detail pages --- */

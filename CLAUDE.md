@@ -68,11 +68,12 @@ ruff check . && ruff format .
 - Collector modules have one responsibility each: `docker_client.py` (client init),
   `collector.py` (metadata + stats), `models.py` (`ContainerSnapshot` dataclass),
   `config.py` (settings/env), `db.py` (all SQLite access), `inventory.py` (images,
-  volumes, networks), `logs.py` (logs and inspect on demand), `masking.py` (hiding secret-looking
+  volumes, networks), `logs.py` (logs and inspect on demand), `events.py` (Docker events stream), `masking.py` (hiding secret-looking
   values in driver options and inspect environment variables), `trigger.py` (manual refresh), `settings.py` (Settings page requests), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name, networks: per ID), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
-  No time-series history unless explicitly requested.
+  No time-series history unless explicitly requested; the one exception is the `events` table
+  (Docker container events, retention days + 10 000 rows max).
 - Use the `sqlite3` standard library with parameterized queries only — never build SQL
   with string formatting.
 - Use the Docker SDK for Python (`docker`), not shelling out to the `docker` CLI.

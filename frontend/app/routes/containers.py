@@ -8,7 +8,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import config
-from app.db import fetch_networks
+from app.db import fetch_events, fetch_networks
+from app.events import RECENT_EVENTS_LIMIT
 from app.networks import container_addresses
 from app.routes.common import (
     SORT_KEYS,
@@ -99,6 +100,11 @@ def container_detail(request: Request, container_id: str) -> HTMLResponse:
 
     # IP addresses per network (only running containers have them)
     addresses = container_addresses(fetch_networks(config.get_db_path()), container) if container else {}
+    recent_events = (
+        fetch_events(config.get_db_path(), container_id=container_id, limit=RECENT_EVENTS_LIMIT) or []
+        if container
+        else []
+    )
 
     return templates.TemplateResponse(
         request,
@@ -108,6 +114,7 @@ def container_detail(request: Request, container_id: str) -> HTMLResponse:
             "container": container,
             "container_id": container_id,
             "addresses": addresses,
+            "recent_events": recent_events,
         },
         # Removed containers disappear from the DB: answer 404, not an error
         status_code=200 if container or containers is None else 404,

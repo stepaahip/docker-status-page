@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badges, port_list with context %}
+{% from "_macros.html" import status_badges, port_list, event_badge with context %}
 {% set active = "containers" %}
 
 {% block title %}{{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
@@ -121,6 +121,23 @@
   {% else %}<p class="muted">No results yet.</p>{% endif %}
 </section>
 {% endif %}
+
+<section>
+  <h3>Recent events</h3>
+  {% if recent_events %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Event</th></tr></thead>
+      <tbody>
+        {% for e in recent_events %}
+        <tr><td title="{{ e.time }}">{{ e.time | age }}</td><td>{{ event_badge(e) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="muted">No events stored for this container.</p>{% endif %}
+  <p class="hint"><a href="/events?container={{ c.name | urlencode }}&amp;period=all">All events of {{ c.name }}</a> (also of earlier containers with this name)</p>
+</section>
 
 <section>
   <h3>Published ports</h3>

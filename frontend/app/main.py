@@ -19,6 +19,7 @@ from app.routes import (
     about,
     compose,
     containers,
+    events,
     images,
     labels,
     logs,
@@ -63,6 +64,7 @@ def favicon() -> FileResponse:
 
 
 app.include_router(containers.router)
+app.include_router(events.router)
 app.include_router(about.router)
 app.include_router(settings.router)
 app.include_router(compose.router)

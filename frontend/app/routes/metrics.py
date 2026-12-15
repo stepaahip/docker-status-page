@@ -7,7 +7,8 @@ from fastapi.responses import PlainTextResponse
 
 from app import config
 from app.compose import group_projects
-from app.db import fetch_host_usage, fetch_images, fetch_networks, fetch_volumes
+from app.db import count_events_by_action, fetch_host_usage, fetch_images, fetch_networks, fetch_volumes
+from app.events import since_nano
 from app.inventory import attach_containers, attach_volume_usage
 from app.metrics import render_metrics
 from app.networks import attach_network_usage
@@ -34,5 +35,6 @@ def metrics() -> PlainTextResponse:
         host_usage=fetch_host_usage(db_path),
         projects=group_projects(containers, volumes) if containers is not None else None,
         networks=attach_network_usage(networks, containers or []) if networks is not None else None,
+        events_last_hour=count_events_by_action(db_path, since_nano("1h")),
     )
     return PlainTextResponse(text, media_type=CONTENT_TYPE)

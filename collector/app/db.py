@@ -16,9 +16,16 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-from app.models import ContainerSnapshot, DiskUsage, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
+from app.models import (
+    ContainerEvent,
+    ContainerSnapshot,
+    DiskUsage,
+    ImageSnapshot,
+    NetworkSnapshot,
+    VolumeSnapshot,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS containers (
@@ -134,6 +141,40 @@ CREATE TABLE IF NOT EXISTS app_status (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,      -- JSON
     updated_at  TEXT NOT NULL
+)
+"""
+
+# Docker container events (written by the events thread, see events.py). Only a
+# few fields of each event: no labels, no environment.
+EVENTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+    id               INTEGER PRIMARY KEY,
+    time_nano        INTEGER NOT NULL,  -- Docker's timeNano
+    time             TEXT NOT NULL,     -- ISO 8601 UTC
+    container_id     TEXT NOT NULL,
+    container_name   TEXT,
+    image            TEXT,
+    compose_project  TEXT,
+    action           TEXT NOT NULL,     -- create, start, die, oom, kill, restart, health_status, destroy
+    exit_code        INTEGER,           -- die
+    signal           TEXT,              -- kill
+    health           TEXT,              -- health_status
+    -- The stream is resumed from the last stored event, which arrives again: ignore it
+    UNIQUE (time_nano, container_id, action)
+)
+"""
+EVENTS_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS events_by_time ON events (time_nano)",
+    "CREATE INDEX IF NOT EXISTS events_by_container ON events (container_id, time_nano)",
+)
+
+INSERT_EVENT = """
+INSERT OR IGNORE INTO events (
+    time_nano, time, container_id, container_name, image, compose_project,
+    action, exit_code, signal, health
+) VALUES (
+    :time_nano, :time, :container_id, :container_name, :image, :compose_project,
+    :action, :exit_code, :signal, :health
 )
 """
 
@@ -315,6 +356,9 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(HOST_USAGE_SCHEMA)
     conn.execute(UI_SETTINGS_SCHEMA)
     conn.execute(APP_STATUS_SCHEMA)
+    conn.execute(EVENTS_SCHEMA)
+    for statement in EVENTS_INDEXES:
+        conn.execute(statement)
     for table, columns in ADDED_TABLE_COLUMNS.items():
         existing_columns = {row["name"] for row in conn.execute(TABLE_INFO[table])}
         for column, statement in columns.items():
@@ -518,3 +562,39 @@ def save_app_status(conn: sqlite3.Connection, key: str, value: Any, updated_at: 
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
         (key, json.dumps(value, sort_keys=True), updated_at),
     )
+
+
+# --- Docker events ------------------------------------------------------------
+
+
+def insert_event(conn: sqlite3.Connection, event: ContainerEvent) -> bool:
+    """Store one event and commit; False if it was already stored."""
+    with conn:
+        cursor = conn.execute(INSERT_EVENT, event.to_dict())
+    return cursor.rowcount == 1
+
+
+def last_event_time_nano(conn: sqlite3.Connection) -> Optional[int]:
+    """Time of the newest stored event (where to resume the stream), None if there is none."""
+    row = conn.execute("SELECT MAX(time_nano) AS last FROM events").fetchone()
+    return row["last"]
+
+
+def prune_events(conn: sqlite3.Connection, older_than_nano: int, max_rows: int) -> int:
+    """Delete events older than the given time and all but the newest max_rows; returns the count."""
+    with conn:
+        removed = conn.execute("DELETE FROM events WHERE time_nano < ?", (older_than_nano,)).rowcount
+        removed += conn.execute(
+            """
+            DELETE FROM events WHERE id IN (
+                SELECT id FROM events ORDER BY time_nano DESC, id DESC LIMIT -1 OFFSET ?
+            )
+            """,
+            (max_rows,),
+        ).rowcount
+    return removed
+
+
+def fetch_events(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    """All events, newest first (used by tests; the dashboard has its own queries)."""
+    return [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY time_nano DESC, id DESC")]

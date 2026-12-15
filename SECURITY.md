@@ -18,7 +18,7 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
   control, and a read-only (`:ro`) mount does not make the Docker API read-only. So a small
   HAProxy container (`docker-proxy`) holds it and passes on only `GET`/`HEAD` requests to the API
   paths the collector uses; starting, stopping, deleting, `exec`, builds, container file access,
-  `/info`, `/events` and everything else get `403` (see
+  `/info` and everything else get `403` (see
   [docs/architecture.md](docs/architecture.md#docker-api-proxy)). The proxy has no published
   port and logs every denied request.
 - **Only the collector can reach the proxy.** They share an internal Compose network
