@@ -22,6 +22,7 @@ from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from app import config
+from app.events import ACTIONS as EVENT_ACTIONS
 from app.state import attention_reasons
 from app.templating import parse_time
 
@@ -183,6 +184,18 @@ def _compose_families(projects: Optional[List[Dict[str, Any]]]) -> List[MetricFa
     return [total, containers, running]
 
 
+def _events_family(counts: Optional[Dict[str, int]]) -> MetricFamily:
+    """Docker events of the last hour per action; every action is listed, also with 0."""
+    family = MetricFamily(
+        "container_events_last_hour",
+        "Container events in the last hour by action (die, oom, restart, health_status, ...).",
+    )
+    if counts is not None:
+        for action in EVENT_ACTIONS:
+            family.add({"action": action}, counts.get(action, 0))
+    return family
+
+
 def render_metrics(
     containers: Optional[List[Dict[str, Any]]],
     now: Optional[float] = None,
@@ -191,6 +204,7 @@ def render_metrics(
     host_usage: Optional[Dict[str, Dict[str, Any]]] = None,
     projects: Optional[List[Dict[str, Any]]] = None,
     networks: Optional[List[Dict[str, Any]]] = None,
+    events_last_hour: Optional[Dict[str, int]] = None,
 ) -> str:
     """
     Build the whole /metrics response. `containers` is None when the
@@ -299,6 +313,7 @@ def render_metrics(
         *inventory,
         *_network_families(networks),
         *_compose_families(projects),
+        _events_family(events_last_hour),
     ):
         lines.extend(family.render())
     return "\n".join(lines) + "\n"

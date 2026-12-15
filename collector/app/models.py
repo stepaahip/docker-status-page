@@ -139,3 +139,22 @@ class DiskUsage:
 
     volume_sizes: Dict[str, Optional[int]]  # volume name -> bytes (None = unknown)
     image_layers_bytes: Optional[int]  # real disk usage of all images, shared layers counted once
+
+
+@dataclass(frozen=True)
+class ContainerEvent:
+    """One Docker container event (from GET /events), as stored in the events table."""
+
+    time_nano: int  # Docker's timeNano: unique enough to sort and to resume the stream
+    time: str  # ISO 8601 UTC
+    container_id: str
+    container_name: Optional[str]  # stored with the event: the container may be gone later
+    image: Optional[str]
+    compose_project: Optional[str]
+    action: str  # create, start, die, oom, kill, restart, health_status, destroy
+    exit_code: Optional[int] = None  # die
+    signal: Optional[str] = None  # kill: signal number or name as Docker sends it
+    health: Optional[str] = None  # health_status: healthy / unhealthy / starting
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)

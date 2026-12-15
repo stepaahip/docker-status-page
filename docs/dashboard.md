@@ -15,12 +15,13 @@ only reads: it never starts, stops or removes anything. Where cleaning up makes 
 | `/` | "Needs attention" block and container table: status + health, image, CPU, memory, disk (writable layer), published ports (links), networks, start time |
 | `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
-| `/containers/<id>` | Details: overview, resources, state, last healthcheck results, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
+| `/containers/<id>` | Details: overview, resources, state, last healthcheck results, recent events, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
 | `/containers/<id>/logs?lines=…` | Container logs on demand |
 | `/containers/<id>/inspect` | Full `docker inspect` JSON on demand |
 | `/compose`, `/compose/<project>` | Docker Compose projects and project details |
 | `/networks`, `/networks/<name>` | Networks and network details |
 | `/networks/<name>/inspect` | Full `docker network inspect` JSON on demand |
+| `/events?container=…&action=…&period=…` | Docker events: what happened to containers (see below) |
 | `/labels?q=…` | All label keys and values, each linking to the filtered container table |
 | `/images`, `/images/<id>` | Images and image details |
 | `/volumes`, `/volumes/<name>` | Volumes and volume details |
@@ -54,6 +55,21 @@ container it adds how many checks failed in a row and the first line of the last
 output, which usually says why (`connection refused`, an HTTP status, …); the container page lists
 the last 5 results with their full output (up to 1 KB each). Exit codes are explained
 on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
+
+## Events
+
+The **Events** tab is a timeline of what happened to containers, newest first: created, started,
+health changes, killed (with the signal), exited (with the exit code and its meaning), out of
+memory, restarted, removed. `docker stop` shows as "killed SIGTERM", then "exited 143"; a crash as a
+red "exited" with its code.
+
+- Filters: container (also earlier containers with the same name, e.g. recreated by Compose),
+  event type and period (last hour, 24 hours, 7 days, all). At most the newest 500 are listed.
+- Containers that still exist link to their page; removed ones are marked.
+- The container page shows its last 10 events, with a link to all events of that name.
+- Events are collected by the collector all the time (not only during passes) and kept for
+  `COLLECTOR_EVENTS_RETENTION_DAYS` (7, Settings page), at most 10 000. Events from a time when
+  the collector was down for longer may be missing.
 
 ## Logs and inspect
 

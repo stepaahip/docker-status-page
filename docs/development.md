@@ -39,6 +39,7 @@ docker-status-page/
 │   │   ├── trigger.py          # Manual refresh requests
 │   │   ├── settings.py         # Settings page requests: validate, save, apply, publish status
 │   │   ├── logs.py             # Logs and inspect data on demand
+│   │   ├── events.py           # Docker events stream into the events table (own thread)
 │   │   ├── masking.py          # Hides secret-looking values (driver options, inspect environment)
 │   │   └── healthcheck.py      # Docker HEALTHCHECK: was there a recent successful pass?
 │   └── tests/                  # pytest with a fake Docker client (no Docker needed)
@@ -53,6 +54,7 @@ docker-status-page/
     │   ├── compose.py          # Docker Compose projects from labels
     │   ├── metrics.py          # Prometheus text format
     │   ├── trigger.py, logs.py # Request files shared with the collector
+    │   ├── events.py           # Event descriptions, periods, signal names
     │   ├── settings.py         # Settings page fields, saved dashboard values, settings requests
     │   ├── templating.py       # Jinja2 setup and formatting filters
     │   ├── routes/             # One module per page group

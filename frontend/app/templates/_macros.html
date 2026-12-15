@@ -4,6 +4,12 @@
 {%- if c.health %} <span class="status health-{{ c.health }}" title="Healthcheck">{{ c.health }}</span>{% endif %}
 {%- endmacro %}
 
+{# One Docker event: coloured badge and details (see app/events.py) #}
+{% macro event_badge(e) -%}
+{%- set d = describe_event(e) -%}
+<span class="status event-{{ d.tone }}">{{ d.label }}</span>{% if d.detail %} <span class="muted">{{ d.detail }}</span>{% endif %}
+{%- endmacro %}
+
 {# Published ports as links (TCP) or plain text (UDP) #}
 {% macro port_list(c) -%}
 {% for p in display_ports(c.ports, request.url.hostname) -%}

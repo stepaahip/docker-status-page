@@ -27,6 +27,7 @@
 | `docker_status_compose_projects` | Number of Compose projects |
 | `docker_status_compose_project_containers{project}`, `_containers_running{project}` | Containers per Compose project (all / running) |
 | `docker_status_disk_usage_measured_timestamp_seconds` | When sizes were last measured |
+| `docker_status_container_events_last_hour{action}` | Docker container events in the last hour per action (`create`, `start`, `health_status`, `kill`, `die`, `oom`, `restart`, `destroy`); every action is listed, also with `0` |
 
 - Per-container series use only `name` and a 12-character `id` as labels; Docker labels are not
   exported (cardinality and possible secrets).
@@ -63,5 +64,7 @@ scrape_configs:
 | `docker_status_container_needs_attention == 1` | A container crashed, is unhealthy, OOM-killed or restarting |
 | `docker_status_container_health_status{health="unhealthy"} == 1` | A healthcheck fails |
 | `docker_status_compose_project_containers_running < docker_status_compose_project_containers` | A stack is not fully up |
+| `docker_status_container_events_last_hour{action="oom"} > 0` | Something was killed by the OOM killer in the last hour |
+| `docker_status_container_events_last_hour{action="die"} > 10` | Containers keep crashing or restarting |
 | `docker_status_images_unused_size_bytes > 20e9` | Time to prune images |
 | `delta(docker_status_volume_size_bytes[1d]) > 5e9` | A volume grows fast |

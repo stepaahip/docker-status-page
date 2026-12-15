@@ -29,7 +29,7 @@ from typing import Optional
 
 from docker import DockerClient
 
-from app import config, db, logs, trigger
+from app import config, db, events, logs, trigger
 from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
 from app.inventory import collect_images, collect_networks, collect_volumes, fetch_disk_usage
@@ -329,6 +329,11 @@ def main() -> int:
     )
     logs_thread.start()
 
+    # Docker events stream into the database in their own thread
+    watcher = events.EventsWatcher(db_path, lambda: settings.current.events_retention_days)
+    events_thread = threading.Thread(target=watcher.run, args=(stop,), name="events", daemon=True)
+    events_thread.start()
+
     next_usage_at = 0.0  # measure right after the first successful pass
 
     logger.info(startup_message(config.get_build_info(), settings.current.interval_seconds, max_workers))
@@ -355,6 +360,8 @@ def main() -> int:
             next_usage_at = time.monotonic() + current.disk_usage_interval_seconds
         wait_for_next_pass(stop, current.interval_seconds, trigger_dir, settings=settings)
 
+    watcher.close()  # ends the wait for the next event
+    events_thread.join(timeout=10)
     logs_thread.join(timeout=10)
     conn.close()
     logger.info("Collector stopped")

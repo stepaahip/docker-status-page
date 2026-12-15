@@ -67,13 +67,15 @@ def fetch_containers(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     return [_decode(r) for r in rows]
 
 
-def _fetch_rows(db_path: Path, sql: str) -> Optional[List[sqlite3.Row]]:
-    """Run a constant SELECT; None if the file or table does not exist yet."""
+def _fetch_rows(
+    db_path: Path, sql: str, params: Optional[Dict[str, Any]] = None
+) -> Optional[List[sqlite3.Row]]:
+    """Run a constant SELECT with parameters; None if the file or table does not exist yet."""
     if not db_path.exists():
         return None
     conn = _connect_read_only(db_path)
     try:
-        return conn.execute(sql).fetchall()
+        return conn.execute(sql, params or {}).fetchall()
     except sqlite3.OperationalError:
         return None
     finally:
@@ -173,3 +175,78 @@ def fetch_app_status(db_path: Path, key: str) -> Optional[Dict[str, Any]]:
     except ValueError:
         return None
     return value if isinstance(value, dict) else None
+
+
+# --- Docker events (written by the collector's events thread) ---------------------
+
+# One constant statement per query; a filter that is NULL matches everything
+SELECT_EVENTS = """
+    SELECT time_nano, time, container_id, container_name, image, compose_project,
+           action, exit_code, signal, health
+    FROM events
+    WHERE (:container_id IS NULL OR container_id = :container_id)
+      AND (:container IS NULL OR container_name = :container)
+      AND (:action IS NULL OR action = :action)
+      AND time_nano >= :since_nano
+    ORDER BY time_nano DESC, id DESC
+    LIMIT :limit
+"""
+COUNT_EVENTS = """
+    SELECT COUNT(*) AS n
+    FROM events
+    WHERE (:container_id IS NULL OR container_id = :container_id)
+      AND (:container IS NULL OR container_name = :container)
+      AND (:action IS NULL OR action = :action)
+      AND time_nano >= :since_nano
+"""
+EVENT_CONTAINER_NAMES = (
+    "SELECT DISTINCT container_name FROM events "
+    "WHERE container_name IS NOT NULL AND time_nano >= :since_nano ORDER BY container_name"
+)
+EVENTS_BY_ACTION = "SELECT action, COUNT(*) AS n FROM events WHERE time_nano >= :since_nano GROUP BY action"
+
+
+def _event_params(
+    container_id: Optional[str], container: Optional[str], action: Optional[str], since_nano: int
+) -> Dict[str, Any]:
+    return {"container_id": container_id, "container": container, "action": action, "since_nano": since_nano}
+
+
+def fetch_events(
+    db_path: Path,
+    *,
+    container_id: Optional[str] = None,
+    container: Optional[str] = None,
+    action: Optional[str] = None,
+    since_nano: int = 0,
+    limit: int = 500,
+) -> Optional[List[Dict[str, Any]]]:
+    """Newest events matching the filters; None before the collector created the table."""
+    params = {**_event_params(container_id, container, action, since_nano), "limit": limit}
+    rows = _fetch_rows(db_path, SELECT_EVENTS, params)
+    return None if rows is None else [dict(r) for r in rows]
+
+
+def count_events(
+    db_path: Path,
+    *,
+    container_id: Optional[str] = None,
+    container: Optional[str] = None,
+    action: Optional[str] = None,
+    since_nano: int = 0,
+) -> int:
+    """Number of events matching the filters (0 without the table)."""
+    rows = _fetch_rows(db_path, COUNT_EVENTS, _event_params(container_id, container, action, since_nano))
+    return rows[0]["n"] if rows else 0
+
+
+def fetch_event_container_names(db_path: Path, since_nano: int = 0) -> List[str]:
+    """Container names that have events in the period (for the filter list)."""
+    rows = _fetch_rows(db_path, EVENT_CONTAINER_NAMES, {"since_nano": since_nano})
+    return [r["container_name"] for r in rows or []]
+
+
+def count_events_by_action(db_path: Path, since_nano: int) -> Optional[Dict[str, int]]:
+    """Events per action since the given time; None before the collector created the table."""
+    rows = _fetch_rows(db_path, EVENTS_BY_ACTION, {"since_nano": since_nano})
+    return None if rows is None else {r["action"]: r["n"] for r in rows}

@@ -95,6 +95,7 @@ the tables below can also be changed on the [Settings page](#settings-page) with
 | `COLLECTOR_COLLECT_SIZE` | `true` | **UI.** Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
 | `COLLECTOR_LOGS_MAX_MB` | `50` | **UI.** Size cap for container logs opened from the dashboard |
 | `COLLECTOR_INSPECT_SHOW_SECRETS` | `false` | `true` adds a **Show values** button to the inspect page that loads secret-looking environment values unmasked (see [dashboard](dashboard.md#logs-and-inspect)) |
+| `COLLECTOR_EVENTS_RETENTION_DAYS` | `7` | **UI.** How long Docker events are kept (at most 10 000 in any case) |
 | `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | **UI.** How often volume sizes and real image disk usage are measured (`docker system df`) |
 | `COLLECTOR_DB_PATH` | `/data/docker_status.db` | SQLite file (outside Docker: `db/data/docker_status.db`) |
 | `COLLECTOR_TRIGGER_DIR` | `/trigger` | Directory shared with the dashboard for refresh, logs and inspect requests (outside Docker: `db/trigger`) |

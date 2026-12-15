@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
 from app import config
+from app.events import describe_event
 from app.logs import LINE_CHOICES
 from app.state import attention_reasons, display_ports, exit_code_meaning, health_summary
 
@@ -156,6 +157,7 @@ templates.env.globals["static_version"] = static_files_version()
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
 templates.env.globals["health_summary"] = health_summary
+templates.env.globals["describe_event"] = describe_event
 templates.env.globals["display_ports"] = display_ports
 templates.env.globals["log_line_choices"] = LINE_CHOICES
 templates.env.filters["exit_meaning"] = exit_code_meaning

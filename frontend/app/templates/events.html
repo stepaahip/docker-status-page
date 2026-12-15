@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import event_badge %}
+{% set active = "events" %}
+{% block title %}Events · Docker Status Page{% endblock %}
+
+{% block content %}
+{% if no_events_table %}
+<p class="notice">No events yet: they appear once a collector with events support is running.</p>
+{% endif %}
+<p class="summary-line">
+  {{ event_total }} event{{ "s" if event_total != 1 }}{% if period != "all" %} in the last {{ periods[period] | lower | replace("last hour", "hour") }}{% endif %}
+  {%- if event_total > limit %} · showing the newest {{ limit }}{% endif %}
+</p>
+
+<div class="toolbar">
+  <form class="search" method="get" action="/events">
+    <select name="container" aria-label="Container">
+      <option value="">All containers</option>
+      {% for name in container_names %}
+      <option value="{{ name }}"{% if name == container %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+      {% if container and container not in container_names %}<option value="{{ container }}" selected>{{ container }}</option>{% endif %}
+    </select>
+    {% if action %}<input type="hidden" name="action" value="{{ action }}">{% endif %}
+    {% if period != "24h" %}<input type="hidden" name="period" value="{{ period }}">{% endif %}
+    <button class="button" type="submit">Show</button>
+  </form>
+  <div class="chips" aria-label="Period">
+    {% for key, title in periods.items() %}
+    <a class="chip{% if period == key %} active{% endif %}" href="{{ url_with(request, period=(none if key == '24h' else key)) }}">{{ title }}</a>
+    {% endfor %}
+  </div>
+</div>
+<div class="chips event-actions" aria-label="Event type">
+  <a class="chip{% if not action %} active{% endif %}" href="{{ url_with(request, action=none) }}">All events</a>
+  {% for key, title in actions.items() %}
+  <a class="chip{% if action == key %} active{% endif %}" href="{{ url_with(request, action=key) }}">{{ title }}</a>
+  {% endfor %}
+</div>
+
+{% if events %}
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Time</th><th>Container</th><th>Event</th><th>Image</th><th>Compose</th></tr></thead>
+    <tbody>
+      {% for e in events %}
+      <tr>
+        <td title="{{ e.time }}">{{ e.time | age }}</td>
+        <td>
+          {% if e.container_id in existing_ids %}<a class="name" href="/containers/{{ e.container_id | urlencode }}">{{ e.container_name or e.container_id[:12] }}</a>
+          {% else %}<span class="name">{{ e.container_name or e.container_id[:12] }}</span>
+            {%- if e.container_id in removed_ids %} <span class="muted" title="Container no longer exists">(removed)</span>{% endif %}{% endif %}
+        </td>
+        <td>{{ event_badge(e) }}</td>
+        <td class="mono">{{ e.image or "—" }}</td>
+        <td>{% if e.compose_project %}<a href="/compose/{{ e.compose_project | urlencode }}">{{ e.compose_project }}</a>{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif not no_events_table %}
+<p class="muted">No events match.</p>
+{% endif %}
+<ul class="hint-list">
+  <li>Container events from Docker: created, started, health changes, killed (with the signal), exited (with the exit code), out of memory, restarted, removed. <code>docker stop</code> shows as "killed SIGTERM", then "exited".</li>
+  <li>Kept for <code>COLLECTOR_EVENTS_RETENTION_DAYS</code> (Settings page), at most 10 000. Events while the collector was down may be missing.</li>
+</ul>
+{% endblock %}
