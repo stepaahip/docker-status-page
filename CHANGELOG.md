@@ -8,6 +8,16 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+Settings page, colour themes, Docker events and healthcheck output. Upgrade: download the new
+`docker-compose.yml` (or change the three image tags to `1.3.0`) and run `docker compose up -d`.
+The collector adds its new tables on start; existing data is kept. A new optional setting,
+`COLLECTOR_EVENTS_RETENTION_DAYS`, is listed in `.env.example`.
+
+This is the first release from the recreated repository: the tags and GitHub Releases of 1.0.0 –
+1.2.1 are no longer available (their images stay on GHCR).
+
 ### Added
 
 - **Settings page** (`/settings`, **Settings** button in the header): collection interval, log
@@ -42,6 +52,7 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ### Changed
 
+- Dependencies: Python 3.14.11 base image, FastAPI 0.168.0.
 - `COLLECTOR_LOG_LEVEL` is validated: an unknown level stops the collector at start-up with a
   message that lists the allowed levels.
 - The collector healthcheck uses the current collection interval (also when changed on the
@@ -159,8 +170,5 @@ First public release.
 - Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
 - `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
-[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.2.1...HEAD
-[1.2.1]: https://github.com/stepaahip/docker-status-page/compare/v1.2.0...v1.2.1
-[1.2.0]: https://github.com/stepaahip/docker-status-page/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/stepaahip/docker-status-page/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.0.0
+[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.3.0

@@ -28,7 +28,7 @@ Each item is discussed before it starts. The history of what is already done is 
   uses (no start, stop, exec, delete), so even a compromised collector cannot change anything.
   Own image, smoke test in CI against a fake Docker socket.
 
-## Release 1.3
+## Release 1.3 (2026-12-14)
 
 - [x] Settings page: runtime settings (collection interval, log level, disk usage, log size cap,
   auto-refresh, stale warning, theme) changed in the browser without a restart; `.env` stays the
