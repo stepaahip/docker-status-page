@@ -34,6 +34,10 @@ EXIT_CODE_MEANINGS = {
 
 STOPPED_STATES = {"exited", "dead"}
 
+# Characters of healthcheck output shown in the "Needs attention" block (the
+# container page shows the full stored output)
+HEALTH_SUMMARY_CHARS = 160
+
 
 def exit_code_meaning(code: Optional[int]) -> str:
     """Short explanation of an exit code. Codes above 128 mean "killed by signal (code - 128)"."""
@@ -50,7 +54,10 @@ def attention_reasons(c: Container) -> List[str]:
     """Human-readable reasons why a container needs attention (empty = fine)."""
     reasons: List[str] = []
     if c.get("health") == "unhealthy":
-        reasons.append("healthcheck failing")
+        streak = c.get("health_failing_streak") or 0
+        reasons.append(
+            f"healthcheck failing ({streak} times in a row)" if streak > 1 else "healthcheck failing"
+        )
     if c.get("status") == "restarting":
         reasons.append("restarting")
     if c.get("status") == "dead":
@@ -63,6 +70,26 @@ def attention_reasons(c: Container) -> List[str]:
     if (c.get("restart_count") or 0) >= RESTART_WARN_THRESHOLD:
         reasons.append(f"restarted {c['restart_count']} times")
     return reasons
+
+
+def health_summary(c: Container) -> Optional[str]:
+    """
+    First line of the newest healthcheck output of an unhealthy container, shortened:
+    it usually says why the check fails ("connection refused", an HTTP status).
+    None when the container is not unhealthy or the check printed nothing.
+    """
+    if c.get("health") != "unhealthy":
+        return None
+    log = c.get("health_log") or []
+    if not log:
+        return None
+    lines = [line.strip() for line in (log[0].get("output") or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    text = lines[0]
+    if len(text) > HEALTH_SUMMARY_CHARS or len(lines) > 1:
+        text = text[:HEALTH_SUMMARY_CHARS].rstrip() + " …"
+    return text
 
 
 def display_ports(ports: List[Dict[str, Any]], request_host: str) -> List[Dict[str, Any]]:

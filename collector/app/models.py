@@ -45,6 +45,10 @@ class ContainerSnapshot:
     ports: List[Dict[str, Any]] = field(default_factory=list)
     # Image ID ("sha256:..."); unlike the name it still matches after a re-tag
     image_id: Optional[str] = None
+    # Last healthcheck results, newest first: [{"start", "end", "exit_code", "output",
+    # "truncated"}]. Output is capped (HEALTH_OUTPUT_MAX_BYTES in collector.py).
+    health_log: List[Dict[str, Any]] = field(default_factory=list)
+    health_failing_streak: int = 0  # failed checks in a row (0 = last one passed)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to a plain dict (for --json output and db.upsert_snapshot)."""

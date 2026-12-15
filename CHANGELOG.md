@@ -16,6 +16,10 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
   can be reset. The collector validates and stores them (the dashboard still never writes the
   database) and logs every change; saved values that no longer fit are ignored at start with an
   error on the page instead of a crash.
+- **Healthcheck output:** the container page lists the last 5 healthcheck results with their
+  output (up to 1 KB each); "Needs attention" shows how many checks failed in a row and the first
+  line of the last output of an unhealthy container. The output is stored in the database (see
+  SECURITY.md).
 - **↑ Top** button on long pages, shown after scrolling down.
 - Colour theme setting `DASHBOARD_THEME`: `light` (default), `dark` or `system` (follows the
   browser / OS setting, which was the only behaviour before).
@@ -23,6 +27,9 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
   the version, build information and documentation links.
 
 ### Fixed
+
+- Timestamps with nanoseconds and a UTC offset other than `Z` (Docker uses them for healthcheck
+  results) were read as UTC, so ages were off by the offset.
 
 - After an upgrade, browsers no longer keep using the old CSS and JavaScript from their cache:
   the file URLs change with the file contents.

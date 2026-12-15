@@ -146,6 +146,7 @@ running outside Docker). The schema is created by the collector on start.
 | --- | --- |
 | `id`, `name`, `image`, `image_id` | Identity; the image ID links the container to its image even after a re-tag |
 | `status`, `health` | Running, exited, paused, …; healthcheck state (empty without a healthcheck) |
+| `health_log`, `health_failing_streak` | Last 5 healthcheck results, newest first (time, exit code, output capped at 1 KB); failed checks in a row. The only command output that is stored (see [SECURITY.md](../SECURITY.md#known-limitations)) |
 | `created_at`, `started_at`, `finished_at` | Lifecycle timestamps |
 | `exit_code`, `restart_count`, `oom_killed` | Last exit code; restarts by the restart policy; last stop caused by the OOM killer |
 | `labels`, `is_compose`, `compose_project`, `compose_service` | All labels and Compose metadata from them |

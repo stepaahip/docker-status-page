@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS containers (
     restart_count   INTEGER NOT NULL DEFAULT 0,
     oom_killed      INTEGER NOT NULL DEFAULT 0,
     ports           TEXT NOT NULL DEFAULT '[]',  -- JSON array
-    image_id        TEXT             -- "sha256:...", links to images.id
+    image_id        TEXT,            -- "sha256:...", links to images.id
+    health_log      TEXT NOT NULL DEFAULT '[]',  -- JSON array, last healthcheck results
+    health_failing_streak INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -170,6 +172,10 @@ ADDED_COLUMNS = {
     "oom_killed": "ALTER TABLE containers ADD COLUMN oom_killed INTEGER NOT NULL DEFAULT 0",
     "ports": "ALTER TABLE containers ADD COLUMN ports TEXT NOT NULL DEFAULT '[]'",
     "image_id": "ALTER TABLE containers ADD COLUMN image_id TEXT",
+    "health_log": "ALTER TABLE containers ADD COLUMN health_log TEXT NOT NULL DEFAULT '[]'",
+    "health_failing_streak": (
+        "ALTER TABLE containers ADD COLUMN health_failing_streak INTEGER NOT NULL DEFAULT 0"
+    ),
 }
 
 UPSERT = """
@@ -178,13 +184,15 @@ INSERT INTO containers (
     labels, networks, is_compose, compose_project, compose_service,
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at,
     mounts, size_rw_bytes, size_root_fs_bytes,
-    health, exit_code, finished_at, restart_count, oom_killed, ports, image_id
+    health, exit_code, finished_at, restart_count, oom_killed, ports, image_id,
+    health_log, health_failing_streak
 ) VALUES (
     :id, :name, :image, :status, :created_at, :started_at,
     :labels, :networks, :is_compose, :compose_project, :compose_service,
     :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at,
     :mounts, :size_rw_bytes, :size_root_fs_bytes,
-    :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports, :image_id
+    :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports, :image_id,
+    :health_log, :health_failing_streak
 )
 ON CONFLICT(id) DO UPDATE SET
     name            = excluded.name,
@@ -211,7 +219,9 @@ ON CONFLICT(id) DO UPDATE SET
     restart_count   = excluded.restart_count,
     oom_killed      = excluded.oom_killed,
     ports           = excluded.ports,
-    image_id        = excluded.image_id
+    image_id        = excluded.image_id,
+    health_log      = excluded.health_log,
+    health_failing_streak = excluded.health_failing_streak
 """
 
 UPSERT_IMAGE = """
@@ -324,6 +334,7 @@ def upsert_snapshot(conn: sqlite3.Connection, snapshot: ContainerSnapshot, seen_
     row["networks"] = json.dumps(row["networks"])
     row["mounts"] = json.dumps(row["mounts"])
     row["ports"] = json.dumps(row["ports"])
+    row["health_log"] = json.dumps(row["health_log"])
     row["oom_killed"] = int(row["oom_killed"])
     row["is_compose"] = int(row["is_compose"])
     row["last_seen_at"] = seen_at
@@ -449,6 +460,7 @@ def fetch_containers(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
         item["networks"] = json.loads(item["networks"])
         item["mounts"] = json.loads(item["mounts"])
         item["ports"] = json.loads(item["ports"])
+        item["health_log"] = json.loads(item["health_log"])
         item["oom_killed"] = bool(item["oom_killed"])
         item["is_compose"] = bool(item["is_compose"])
         result.append(item)

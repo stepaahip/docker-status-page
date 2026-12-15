@@ -245,6 +245,53 @@ def test_state_fields_saved(conn):
     ]
 
 
+def health_entry(n, exit_code=1, output="curl: (7) Failed to connect"):
+    return {
+        "Start": f"2026-11-23T11:00:0{n}.123456789+02:00",
+        "End": f"2026-11-23T11:00:0{n}.523456789+02:00",
+        "ExitCode": exit_code,
+        "Output": output,
+    }
+
+
+def test_health_log_saved_newest_first_and_capped(conn):
+    c = FakeContainer("h1", "web")
+    c.attrs["State"]["Health"] = {
+        "Status": "unhealthy",
+        "FailingStreak": 3,
+        # Docker keeps them oldest first; 6 entries, only the newest 5 are kept
+        "Log": [health_entry(n) for n in range(5)] + [health_entry(5, output="  é" * 1000 + "\n")],
+    }
+
+    run_once(FakeClient([c]), conn, max_workers=1)
+
+    [row] = db.fetch_containers(conn)
+    assert row["health_failing_streak"] == 3
+    log = row["health_log"]
+    assert len(log) == 5
+    assert log[0]["start"] == "2026-11-23T11:00:05.123456789+02:00"  # newest first
+    assert log[-1]["start"].startswith("2026-11-23T11:00:01")
+    assert log[1] == {
+        "start": "2026-11-23T11:00:04.123456789+02:00",
+        "end": "2026-11-23T11:00:04.523456789+02:00",
+        "exit_code": 1,
+        "output": "curl: (7) Failed to connect",
+        "truncated": False,
+    }
+    # Long output: cut to 1 KB without breaking a character, marked as truncated
+    assert log[0]["truncated"] is True
+    assert len(log[0]["output"].encode("utf-8")) <= 1024
+    assert log[0]["output"].startswith("é")
+
+
+def test_no_healthcheck_means_empty_health_log(conn):
+    run_once(FakeClient([FakeContainer("n1", "plain")]), conn, max_workers=1)
+
+    [row] = db.fetch_containers(conn)
+    assert row["health_log"] == []
+    assert row["health_failing_streak"] == 0
+
+
 def image_row(image_id, tags=("nginx:1.27",)):
     return {
         "Id": image_id,

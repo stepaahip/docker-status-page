@@ -1,6 +1,6 @@
 """Tests for container state interpretation."""
 
-from app.state import attention_reasons, display_ports, exit_code_meaning
+from app.state import attention_reasons, display_ports, exit_code_meaning, health_summary
 
 
 def c(**kw):
@@ -28,6 +28,17 @@ def test_problems_detected():
     )
     assert attention_reasons(c(restart_count=3)) == ["restarted 3 times"]
     assert attention_reasons(c(restart_count=2)) == []
+
+
+def test_health_summary():
+    log = [{"exit_code": 1, "output": "\n  connection refused  \n"}]
+    assert health_summary(c(health="unhealthy", health_log=log)) == "connection refused"
+    # Only for unhealthy containers, and only when the check printed something
+    assert health_summary(c(health="healthy", health_log=log)) is None
+    assert health_summary(c(health="unhealthy", health_log=[{"exit_code": 1, "output": ""}])) is None
+    assert health_summary(c(health="unhealthy")) is None
+    long = health_summary(c(health="unhealthy", health_log=[{"exit_code": 1, "output": "x" * 500}]))
+    assert long == "x" * 160 + " …"
 
 
 def test_exit_code_meaning():

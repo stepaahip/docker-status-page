@@ -236,6 +236,11 @@ td.ports a, p.ports a { white-space: nowrap; }
 .attention ul { margin: 0; padding-left: 18px; }
 .attention a { color: inherit; }
 
+.attention .health-summary {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; opacity: .85;
+  overflow-wrap: anywhere;
+}
+
 /* --- Search, quick filters, sorting --- */
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 12px; }
@@ -419,3 +424,11 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
 .to-top[hidden] { display: none; }
 
 @media print { .to-top { display: none; } }
+
+/* Healthcheck results on the container page */
+.health-log td { vertical-align: top; }
+
+.health-output {
+  margin: 0; max-height: 12em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-size: 12px;
+}

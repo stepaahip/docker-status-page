@@ -89,6 +89,39 @@
   </section>
 </div>
 
+{% if c.health or c.health_log %}
+<section>
+  <h3>Healthcheck</h3>
+  {% if c.health_log %}
+  <div class="table-wrap">
+    <table class="health-log">
+      <thead><tr><th>Checked</th><th>Result</th><th>Output</th></tr></thead>
+      <tbody>
+        {% for h in c.health_log %}
+        <tr{% if h.exit_code != 0 %} class="row-problem"{% endif %}>
+          <td title="{{ h.start or '' }}">{{ h.start | age }}</td>
+          <td>
+            {% if h.exit_code == 0 %}passed
+            {% elif h.exit_code is none %}unknown
+            {% else %}failed <span class="muted">(exit code {{ h.exit_code }})</span>{% endif %}
+          </td>
+          <td>
+            {% if h.output %}<pre class="health-output">{{ h.output }}</pre>{% else %}<span class="muted">(no output)</span>{% endif %}
+            {% if h.truncated %}<span class="hint">Output cut to 1 KB.</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">
+    Last {{ c.health_log | length }} result{{ "s" if c.health_log | length != 1 }}, newest first, as Docker reported
+    them at the last collector pass.{% if c.health_failing_streak %} Failed {{ c.health_failing_streak }} time{{ "s" if c.health_failing_streak != 1 }} in a row.{% endif %}
+  </p>
+  {% else %}<p class="muted">No results yet.</p>{% endif %}
+</section>
+{% endif %}
+
 <section>
   <h3>Published ports</h3>
   {% if c.ports %}<p class="ports">{{ port_list(c) }}</p>{% else %}<p class="muted">No published ports.</p>{% endif %}

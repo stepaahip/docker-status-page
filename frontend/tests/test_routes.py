@@ -21,7 +21,8 @@ CREATE TABLE containers (
     mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER,
     health TEXT, exit_code INTEGER, finished_at TEXT,
     restart_count INTEGER NOT NULL DEFAULT 0, oom_killed INTEGER NOT NULL DEFAULT 0,
-    ports TEXT NOT NULL DEFAULT '[]', image_id TEXT
+    ports TEXT NOT NULL DEFAULT '[]', image_id TEXT,
+    health_log TEXT NOT NULL DEFAULT '[]', health_failing_streak INTEGER NOT NULL DEFAULT 0
 )
 """
 
@@ -318,6 +319,53 @@ def test_detail_shows_state(db_path, client):
     assert "out of memory" in html
     assert "killed by OOM" in html
     assert "restarted 5 times" in html
+
+
+def health_log(*results):
+    """Stored healthcheck results, newest first: (exit_code, output) pairs."""
+    return json.dumps(
+        [
+            {"start": iso(30 * n), "end": iso(30 * n), "exit_code": code, "output": out, "truncated": False}
+            for n, (code, out) in enumerate(results)
+        ]
+    )
+
+
+def test_attention_shows_last_healthcheck_output(db_path, client):
+    add_row(
+        db_path,
+        health="unhealthy",
+        health_failing_streak=3,
+        health_log=health_log((1, "curl: (7) Failed to connect to localhost port 80\nmore"), (0, "OK")),
+    )
+
+    attention = client.get("/").text.split('class="attention"')[1].split("</section>")[0]
+
+    assert "healthcheck failing (3 times in a row)" in attention
+    assert "curl: (7) Failed to connect to localhost port 80 …" in attention
+    assert "more" not in attention  # only the first line
+
+
+def test_detail_shows_healthcheck_results(db_path, client):
+    add_row(
+        db_path,
+        health="unhealthy",
+        health_failing_streak=1,
+        health_log=health_log((1, "<b>HTTP 500</b>"), (0, "")),
+    )
+
+    html = client.get("/containers/abc").text
+    section = html.split("<h3>Healthcheck</h3>")[1].split("</section>")[0]
+
+    assert "failed" in section and "exit code 1" in section
+    assert "&lt;b&gt;HTTP 500&lt;/b&gt;" in section  # output is escaped
+    assert "passed" in section and "(no output)" in section
+    assert "Failed 1 time in a row" in section
+
+
+def test_no_healthcheck_section_without_healthcheck(db_path, client):
+    add_row(db_path, health=None)
+    assert "<h3>Healthcheck</h3>" not in client.get("/containers/abc").text
 
 
 def names_in_order(html):

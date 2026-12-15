@@ -15,7 +15,7 @@ from markupsafe import Markup, escape
 
 from app import config
 from app.logs import LINE_CHOICES
-from app.state import attention_reasons, display_ports, exit_code_meaning
+from app.state import attention_reasons, display_ports, exit_code_meaning, health_summary
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -46,8 +46,9 @@ def parse_time(value: Optional[str]) -> Optional[datetime]:
     text = value.replace("Z", "+00:00")
     if "." in text:
         head, tail = text.split(".", 1)
-        # tail = digits + timezone, e.g. "123456789+00:00"
-        digits = "".join(ch for ch in tail if ch.isdigit())
+        # tail = digits + timezone, e.g. "123456789+00:00" or "55740229-04:00"
+        # (healthcheck times use the host's offset); only the leading digits are the fraction
+        digits = tail[: len(tail) - len(tail.lstrip("0123456789"))]
         tz = tail[len(digits) :]
         text = f"{head}.{digits[:6]}{tz}"
     try:
@@ -154,6 +155,7 @@ templates.env.globals["project_url"] = config.PROJECT_URL
 templates.env.globals["static_version"] = static_files_version()
 templates.env.filters["breakable"] = breakable
 templates.env.globals["attention_reasons"] = attention_reasons
+templates.env.globals["health_summary"] = health_summary
 templates.env.globals["display_ports"] = display_ports
 templates.env.globals["log_line_choices"] = LINE_CHOICES
 templates.env.filters["exit_meaning"] = exit_code_meaning

@@ -17,6 +17,16 @@ def test_parse_collector_timestamp():
     assert parsed == datetime(2026, 11, 23, 10, 15, 30, 123456, tzinfo=timezone.utc)
 
 
+def test_parse_nanoseconds_with_offset():
+    # Healthcheck times from Docker carry the host's UTC offset
+    assert parse_time("2026-11-23T08:15:30.55740229-04:00") == datetime(
+        2026, 11, 23, 12, 15, 30, 557402, tzinfo=timezone.utc
+    )
+    assert parse_time("2026-11-23T14:15:30.5+02:00") == datetime(
+        2026, 11, 23, 12, 15, 30, 500000, tzinfo=timezone.utc
+    )
+
+
 def test_parse_invalid_or_missing():
     assert parse_time(None) is None
     assert parse_time("") is None
