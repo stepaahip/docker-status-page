@@ -156,9 +156,9 @@ coverage==7.17.5 \
     --hash=sha256:f614dec8b19edd02b8cd909b6f06ff98fab95236393be168e662b73dc86f092f \
     --hash=sha256:f6a8e268767e8bd3fbe5cc91f727fd347ca96b5e4b46016f112786b9048aa91d
     # via pytest-cov
-fastapi==0.167.0 \
-    --hash=sha256:22199e232db1f211319e78da9a3eaea1ed18e1060d9c712d194f430a86cf68da \
-    --hash=sha256:824ab1a0aaed21e2bfea98c9e4b77e673d5d75a26e7e2d61c599319b822cd432
+fastapi==0.168.0 \
+    --hash=sha256:7f7f382445916c61eea70106ba4929099f661c17caf63f4e1d05e8013ec4e78d \
+    --hash=sha256:9f16e57ab409c564c4e344bc40630150a37777f68166e83cac170ec23617bc98
     # via
     #   -c requirements.txt
     #   -r requirements.in
