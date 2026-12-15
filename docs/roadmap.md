@@ -34,7 +34,7 @@ Each item is discussed before it starts. The history of what is already done is 
   auto-refresh, stale warning, theme) changed in the browser without a restart; `.env` stays the
   base, the collector validates and stores the values.
 - [x] Colour theme: light (default), dark or following the system setting; footer and About page.
-- [ ] Healthcheck output: the last healthcheck results of a container (they usually explain why it
+- [x] Healthcheck output: the last healthcheck results of a container (they usually explain why it
   is unhealthy), on the container page and in "Needs attention".
 - [ ] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
   killed by OOM, restarted, health changes); the API proxy allows `GET /events`.

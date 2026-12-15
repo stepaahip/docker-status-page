@@ -59,6 +59,12 @@ These are accepted for a localhost-only tool and must be solved before exposing 
   (`COLLECTOR_INSPECT_SHOW_SECRETS`). Logs are never masked: reliably cleaning arbitrary text is
   not possible. Containers that keep secrets in labels or innocently named variables, or print
   them to logs, expose them on the dashboard.
+- **Healthcheck output is stored.** Unlike logs and inspect data, the last 5 healthcheck results
+  of each container (what the healthcheck command printed, up to 1 KB each) are saved in the
+  database and shown on the container page and in "Needs attention". Docker keeps the same output
+  and shows it to anyone with `docker inspect`. A healthcheck that prints a secret (for example a
+  command line with a password, or a response body with a token) exposes it on the dashboard and in
+  the database file; the output is not masked.
 - **Search queries and label filters appear in the frontend access log**
   (`docker compose logs frontend`).
 - **The Docker API proxy holds the socket.** A vulnerability in HAProxy itself that lets a

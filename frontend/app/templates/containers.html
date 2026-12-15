@@ -7,7 +7,10 @@
   <h2>Needs attention <span class="count">{{ problems | length }}</span></h2>
   <ul>
     {% for c, reasons in problems %}
-    <li><a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a> — {{ reasons | join("; ") }}</li>
+    <li><a class="name" href="/containers/{{ c.id | urlencode }}">{{ c.name }}</a> — {{ reasons | join("; ") }}
+      {% set output = health_summary(c) %}
+      {% if output %}<br><span class="health-summary" title="Last healthcheck output">{{ output }}</span>{% endif %}
+    </li>
     {% endfor %}
   </ul>
 </section>

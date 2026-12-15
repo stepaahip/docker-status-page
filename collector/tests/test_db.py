@@ -135,6 +135,8 @@ def test_old_database_gets_new_columns(tmp_path):
     assert row["name"] == "legacy"  # existing data kept
     assert row["mounts"] == []  # default for the new column
     assert row["size_rw_bytes"] is None
+    assert row["health_log"] == []
+    assert row["health_failing_streak"] == 0
     old.close()
 
 

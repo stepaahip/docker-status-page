@@ -90,6 +90,8 @@ ruff check . && ruff format .
   labels and Compose pages (the main table does not show labels). They may also appear
   in logs, e.g. label filters and search queries in the uvicorn access log; no need to
   hide them. Container log contents and inspect data are still never stored or logged (see above);
+  the one stored exception is healthcheck output (last 5 results, 1 KB each, owner decision,
+  listed in SECURITY.md);
   logs are shown in full, inspect with secret-looking environment values masked by the collector
   (unmasking only if the owner sets `COLLECTOR_INSPECT_SHOW_SECRETS=true`).
   Revisit all of this before exposing the dashboard.

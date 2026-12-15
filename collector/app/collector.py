@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 # Docker reports this "zero" timestamp for containers that were never started.
 DOCKER_ZERO_TIME_PREFIX = "0001-01-01T00:00:00"
 
+# Healthcheck results kept per container and the size cap of each output. Docker
+# itself keeps the last 5 results with up to 4 KB of output each.
+HEALTH_LOG_ENTRIES = 5
+HEALTH_OUTPUT_MAX_BYTES = 1024
+
 
 def _safe_get(d: Dict[str, Any], *path: str) -> Any:
     """
@@ -129,6 +134,43 @@ def _compose_info(labels: Dict[str, str]) -> tuple[bool, Optional[str], Optional
     return is_compose, project, service
 
 
+def _truncate_utf8(text: str, max_bytes: int) -> tuple[str, bool]:
+    """Cut text to at most max_bytes of UTF-8 without splitting a character."""
+    data = text.encode("utf-8")
+    if len(data) <= max_bytes:
+        return text, False
+    return data[:max_bytes].decode("utf-8", errors="ignore"), True
+
+
+def _extract_health_log(attrs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Last healthcheck results from State.Health.Log, newest first.
+
+    Docker keeps them oldest first. The output is what the healthcheck command
+    printed (often an HTTP error or "connection refused"); it is stored capped,
+    because it can be long and nothing but the dashboard reads it.
+    """
+    entries = _safe_get(attrs, "State", "Health", "Log")
+    if not isinstance(entries, list):
+        return []
+    result = []
+    for entry in reversed(entries[-HEALTH_LOG_ENTRIES:]):
+        if not isinstance(entry, dict):
+            continue
+        output, truncated = _truncate_utf8(str(entry.get("Output") or "").strip(), HEALTH_OUTPUT_MAX_BYTES)
+        exit_code = entry.get("ExitCode")
+        result.append(
+            {
+                "start": _normalize_docker_time(entry.get("Start")),
+                "end": _normalize_docker_time(entry.get("End")),
+                "exit_code": exit_code if isinstance(exit_code, int) else None,
+                "output": output,
+                "truncated": truncated,
+            }
+        )
+    return result
+
+
 def build_container_snapshot(container: Container) -> ContainerSnapshot:
     """
     Inspect one container and, if it is running, read its CPU/memory stats.
@@ -176,6 +218,8 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         mem_limit_bytes=mem_limit,
         mem_percent=mem_percent,
         health=_safe_get(attrs, "State", "Health", "Status"),
+        health_log=_extract_health_log(attrs),
+        health_failing_streak=_safe_get(attrs, "State", "Health", "FailingStreak") or 0,
         exit_code=_safe_get(attrs, "State", "ExitCode"),
         finished_at=_normalize_docker_time(_safe_get(attrs, "State", "FinishedAt")),
         restart_count=_safe_get(attrs, "RestartCount") or 0,
