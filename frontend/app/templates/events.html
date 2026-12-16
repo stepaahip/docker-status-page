@@ -40,7 +40,9 @@
 
 {% if events %}
 <div class="table-wrap">
-  <table>
+  <table class="events-table">
+    {# Fixed column widths: a long event detail or image name wraps instead of widening the table #}
+    <colgroup><col class="col-time"><col class="col-container"><col class="col-event"><col class="col-image"><col class="col-compose"></colgroup>
     <thead><tr><th>Time</th><th>Container</th><th>Event</th><th>Image</th><th>Compose</th></tr></thead>
     <tbody>
       {% for e in events %}
