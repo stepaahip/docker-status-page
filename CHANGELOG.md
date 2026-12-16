@@ -8,6 +8,11 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Fixed
+
+- Events page: long event details (e.g. the meaning of exit code 137) and image names wrap inside
+  fixed-width columns instead of widening the table and adding a horizontal scrollbar.
+
 ## [1.3.0] - 2026-12-14
 
 Settings page, colour themes, Docker events and healthcheck output. Upgrade: download the new

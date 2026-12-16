@@ -144,6 +144,16 @@ td.image { white-space: normal; min-width: 160px; }
 .event-warn { background: var(--warn-bg); color: var(--warn); }
 .event-actions { margin: -4px 0 12px; }
 
+/* Events table: fixed columns, long texts wrap; a scrollbar only on narrow screens */
+.events-table { table-layout: fixed; min-width: 860px; }
+.events-table td { white-space: normal; overflow-wrap: anywhere; }
+.events-table .status { white-space: nowrap; }
+.events-table .col-time { width: 11%; }
+.events-table .col-container { width: 20%; }
+.events-table .col-event { width: 27%; }
+.events-table .col-image { width: 29%; }
+.events-table .col-compose { width: 13%; }
+
 .status-dangling { background: var(--warn-bg); color: var(--warn); margin-left: 6px; }
 
 /* --- Navigation and detail pages --- */
