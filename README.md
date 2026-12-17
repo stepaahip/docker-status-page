@@ -55,7 +55,7 @@ JavaScript framework, three small containers.
   protected against DNS rebinding.
 - Images for **amd64 and arm64**, built from lock files with hashes, scanned with Trivy before
   every release, **signed with cosign** and shipped with an **SBOM**; code checked by ruff, tests
-  and a SonarQube quality gate; Dockerfiles and images by Hadolint and Dockle; the git history
+  and a SonarQube quality gate; Dockerfiles by Hadolint; the git history
   for secrets by gitleaks.
 
 ## Quick start
