@@ -177,6 +177,8 @@ running outside Docker). The schema is created by the collector on start.
 | `ports` | Published ports: host IP, host port, container port, protocol |
 | `mounts` | Bind mounts (host path), volumes (name), tmpfs; destination and read-only flag |
 | `cpu_percent`, `mem_usage_bytes`, `mem_limit_bytes`, `mem_percent` | Point-in-time resource usage |
+| `net_rx_bytes`, `net_tx_bytes`, `block_read_bytes`, `block_write_bytes` | Network (all interfaces) and block I/O totals since the container started |
+| `pids`, `pids_limit` | Processes and threads; the limit only if one is set (`pids_limit` in Compose) |
 | `size_rw_bytes`, `size_root_fs_bytes` | Writable layer; whole filesystem including (shared) image layers |
 | `last_seen_at` | Last successful observation |
 
@@ -186,6 +188,11 @@ Accuracy notes:
   returns no usable counters: shown as `—`, never `0`.
 - Memory is Docker's raw `memory_stats.usage`; `docker stats` subtracts cache, so it can show less.
 - Stopped containers have no live stats.
+- Network and block I/O are totals since the container started, the same values as `docker stats`
+  (NET I/O, BLOCK I/O), not rates; they restart from zero with the container. A container without
+  its own network stack (`network_mode: host` or `none`) has no network values, and some storage
+  setups report no block I/O: both are shown as `—`, never `0`. In Prometheus, `rate()` turns them
+  into bytes per second.
 - Disk usage comes from one `GET /containers/json?size=true` call per pass. Docker scans the
   container layers for it, which can be slow on hosts with many large containers
   (`COLLECTOR_COLLECT_SIZE=false` turns it off). Volume contents are not included.

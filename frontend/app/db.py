@@ -29,7 +29,8 @@ COLUMNS = """
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent,
     size_rw_bytes, size_root_fs_bytes, last_seen_at,
     health, exit_code, finished_at, restart_count, oom_killed, ports, image_id,
-    health_log, health_failing_streak
+    health_log, health_failing_streak,
+    net_rx_bytes, net_tx_bytes, block_read_bytes, block_write_bytes, pids, pids_limit
 """
 SELECT_ALL = "SELECT" + COLUMNS + "FROM containers ORDER BY name"
 

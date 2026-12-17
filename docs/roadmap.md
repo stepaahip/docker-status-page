@@ -39,15 +39,20 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
   killed by OOM, restarted, health changes); the API proxy allows `GET /events`.
 
+## Release 1.4
+
+- [x] Network and block I/O, PIDs per container, from Docker stats: container page and `/metrics`.
+- [x] Release candidate checks (`scripts/rc-checks.sh`), gitleaks and Hadolint in CI, browser
+  security headers.
+
 ## After 1.0
 
 In order of priority:
 
-1. **Network and block I/O, PIDs** per container, from Docker stats.
-2. **Short metrics history with small charts** on the container page: CPU, memory and more for the
+1. **Short metrics history with small charts** on the container page: CPU, memory and more for the
    last minutes (e.g. 5 / 30 / 60). Interval and storage to be decided: it is the first data kept
    beyond the latest state.
-3. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
+2. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
    - `https://docker-status-page.internal` with Caddy's own local CA (`tls internal`, the root
      certificate is imported once into the browser or OS), or a real Let's Encrypt certificate for
      an own domain through the DNS-01 challenge;
@@ -57,12 +62,12 @@ In order of priority:
    - name resolution through `/etc/hosts` or the local DNS; instructions for using an existing
      proxy (Traefik, Nginx Proxy Manager) instead.
    The default stays `127.0.0.1` without a proxy.
-4. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
+3. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
    with e.g. Authelia or Authentik) or built into the dashboard: to be decided. Required before the
    dashboard may be reachable from other machines.
-5. **Image update check.** Show whether a newer image is available in the registry for a
+4. **Image update check.** Show whether a newer image is available in the registry for a
    container's tag (digest comparison); show only, never update.
-6. **Image vulnerability scanning** with Trivy:
+5. **Image vulnerability scanning** with Trivy:
     - a **Scan** button on the image page and a scheduled scan of all images in use (set in
       Settings); vulnerability counts in the images table and in `/metrics`
       (`docker_status_image_vulnerabilities{severity}`);
@@ -71,7 +76,7 @@ In order of priority:
       a new always-running `scanner` container (network for the vulnerability database, **no**
       Docker socket) takes the jobs one by one and scans the files
       (`trivy image --input`, as in CI); the collector stores the results and removes the files.
-7. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
+6. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
     thought about what it exposes.
 
 ## Not planned

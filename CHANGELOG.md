@@ -8,6 +8,14 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- Network and block I/O and processes (PIDs) per container: totals since start, as in
+  `docker stats`, on the container page (Resources) and in `/metrics`
+  (`docker_status_container_network_receive_bytes_total`, `..._transmit_bytes_total`,
+  `..._block_read_bytes_total`, `..._block_write_bytes_total`, `docker_status_container_pids`,
+  `..._pids_limit`). Read from the stats call the collector already makes: no new Docker API access.
+
 ### Security
 
 - CI checks more: every commit for secrets (gitleaks) and the Dockerfiles (Hadolint).

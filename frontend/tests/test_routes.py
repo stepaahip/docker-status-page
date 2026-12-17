@@ -22,7 +22,9 @@ CREATE TABLE containers (
     health TEXT, exit_code INTEGER, finished_at TEXT,
     restart_count INTEGER NOT NULL DEFAULT 0, oom_killed INTEGER NOT NULL DEFAULT 0,
     ports TEXT NOT NULL DEFAULT '[]', image_id TEXT,
-    health_log TEXT NOT NULL DEFAULT '[]', health_failing_streak INTEGER NOT NULL DEFAULT 0
+    health_log TEXT NOT NULL DEFAULT '[]', health_failing_streak INTEGER NOT NULL DEFAULT 0,
+    net_rx_bytes INTEGER, net_tx_bytes INTEGER, block_read_bytes INTEGER, block_write_bytes INTEGER,
+    pids INTEGER, pids_limit INTEGER
 )
 """
 
@@ -310,6 +312,32 @@ def test_attention_block_lists_problems(db_path, client):
     # Normal docker stop (143) is not a problem
     attention = html.split('class="attention"')[1].split("</section>")[0]
     assert "stopped" not in attention and "fine" not in attention
+
+
+def test_detail_shows_io_and_pids(db_path, client):
+    add_row(
+        db_path,
+        net_rx_bytes=3 * 1024 * 1024,
+        net_tx_bytes=2048,
+        block_read_bytes=1024,
+        block_write_bytes=0,
+        pids=12,
+        pids_limit=100,
+    )
+    html = client.get("/containers/abc").text
+    resources = html.split("<h3>Resources</h3>")[1].split("</section>")[0]
+    assert "↓ 3.0 MiB" in resources and "↑ 2.0 KiB" in resources
+    assert "read 1.0 KiB / write 0 B" in resources
+    assert "12" in resources and "of 100 allowed" in resources
+
+
+def test_detail_io_unknown_shows_dash(db_path, client):
+    add_row(db_path, status="exited")
+    resources = client.get("/containers/abc").text.split("<h3>Resources</h3>")[1].split("</section>")[0]
+    for label in ("Network", "Block I/O", "Processes (PIDs)"):
+        assert f"<dt>{label}</dt>" in resources
+        value = resources.split(f"<dt>{label}</dt>")[1].split("</dd>")[0]
+        assert value.replace("<dd>", "").strip() == "—", label
 
 
 def test_detail_shows_state(db_path, client):

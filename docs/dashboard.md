@@ -15,7 +15,7 @@ only reads: it never starts, stops or removes anything. Where cleaning up makes 
 | `/` | "Needs attention" block and container table: status + health, image, CPU, memory, disk (writable layer), published ports (links), networks, start time |
 | `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
-| `/containers/<id>` | Details: overview, resources, state, last healthcheck results, recent events, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
+| `/containers/<id>` | Details: overview, resources (CPU, memory, disk, network and block I/O, processes), state, last healthcheck results, recent events, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
 | `/containers/<id>/logs?lines=…` | Container logs on demand |
 | `/containers/<id>/inspect` | Full `docker inspect` JSON on demand |
 | `/compose`, `/compose/<project>` | Docker Compose projects and project details |

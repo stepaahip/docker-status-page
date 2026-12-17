@@ -64,12 +64,29 @@ def test_core_values():
     assert "docker_status_data_available 1" in text
 
 
+def test_io_and_pids_metrics():
+    text = render_metrics(
+        [container(net_rx_bytes=100, net_tx_bytes=50, block_read_bytes=7, block_write_bytes=8, pids=4)],
+        now=NOW,
+    )
+    ids = '{name="web",id="abcdef123456"}'
+    assert "# TYPE docker_status_container_network_receive_bytes_total counter" in text
+    assert f"docker_status_container_network_receive_bytes_total{ids} 100" in text
+    assert f"docker_status_container_network_transmit_bytes_total{ids} 50" in text
+    assert f"docker_status_container_block_read_bytes_total{ids} 7" in text
+    assert f"docker_status_container_block_write_bytes_total{ids} 8" in text
+    assert f"docker_status_container_pids{ids} 4" in text
+    assert "container_pids_limit{" not in text  # no limit -> no series
+
+
 def test_unknown_values_are_omitted_not_zero():
     text = render_metrics(
         [container(status="exited", cpu_percent=None, mem_usage_bytes=None, health=None)], now=NOW
     )
     assert "container_cpu_percent{" not in text
     assert "container_memory_usage_bytes{" not in text
+    assert "container_network_receive_bytes_total{" not in text
+    assert "container_pids{" not in text
     assert "container_health_status{" not in text  # no healthcheck -> no series
     assert 'docker_status_container_running{name="web",id="abcdef123456"} 0' in text
 

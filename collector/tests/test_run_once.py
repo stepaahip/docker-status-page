@@ -41,6 +41,9 @@ class FakeContainer:
             "cpu_stats": {"cpu_usage": {"total_usage": 200}, "system_cpu_usage": 2000, "online_cpus": 1},
             "precpu_stats": {"cpu_usage": {"total_usage": 100}, "system_cpu_usage": 1000},
             "memory_stats": {"usage": 100, "limit": 400},
+            "networks": {"eth0": {"rx_bytes": 1000, "tx_bytes": 500}},
+            "blkio_stats": {"io_service_bytes_recursive": [{"op": "read", "value": 4096}]},
+            "pids_stats": {"current": 3},
         }
 
 
@@ -114,6 +117,9 @@ def test_running_container_saved_with_metrics(conn):
     [row] = db.fetch_containers(conn)
     assert row["cpu_percent"] == 10.0
     assert row["mem_percent"] == 25.0
+    assert (row["net_rx_bytes"], row["net_tx_bytes"]) == (1000, 500)
+    assert (row["block_read_bytes"], row["block_write_bytes"]) == (4096, 0)
+    assert (row["pids"], row["pids_limit"]) == (3, None)
     assert (stats.found, stats.saved, stats.failed, stats.removed) == (1, 1, 0, 0)
 
 
@@ -125,6 +131,7 @@ def test_stopped_container_has_no_metrics_and_no_stats_call(conn):
     assert row["status"] == "exited"
     assert row["cpu_percent"] is None
     assert row["mem_usage_bytes"] is None
+    assert row["net_rx_bytes"] is None and row["pids"] is None
     assert c.stats_called is False
 
 

@@ -49,6 +49,14 @@ class ContainerSnapshot:
     # "truncated"}]. Output is capped (HEALTH_OUTPUT_MAX_BYTES in collector.py).
     health_log: List[Dict[str, Any]] = field(default_factory=list)
     health_failing_streak: int = 0  # failed checks in a row (0 = last one passed)
+    # Totals since the container started, as `docker stats` shows them (counters,
+    # not rates); None = stopped, no own network stack, or not reported
+    net_rx_bytes: Optional[int] = None
+    net_tx_bytes: Optional[int] = None
+    block_read_bytes: Optional[int] = None
+    block_write_bytes: Optional[int] = None
+    pids: Optional[int] = None  # processes and threads in the container
+    pids_limit: Optional[int] = None  # None = no limit set
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to a plain dict (for --json output and db.upsert_snapshot)."""

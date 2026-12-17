@@ -20,7 +20,7 @@ JavaScript framework, three small containers.
   (as links), networks and start time; search, quick filters (running, stopped, problems) and sorting.
 - **"Needs attention"** block: unhealthy, crashed (with the exit code explained), killed by OOM,
   restart loops.
-- Detail page: state, resources, ports, networks with IP and MAC addresses, mounts, all labels.
+- Detail page: state, resources (also network and disk I/O, processes), ports, networks with IP and MAC addresses, mounts, all labels.
 - **Logs** (last 100 / 500 / 1000 lines or all, size-capped, downloadable) and the full
   **`docker inspect`** JSON on demand, in a separate tab, never stored; secret-looking environment
   values are hidden.

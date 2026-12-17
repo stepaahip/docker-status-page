@@ -1,5 +1,5 @@
 """
-Container metadata and CPU/memory stats from the Docker API.
+Container metadata and stats (CPU, memory, network and block I/O, PIDs) from the Docker API.
 
 `build_container_snapshot()` turns one container into a ContainerSnapshot;
 `collect_snapshots()` does that for all containers in parallel.
@@ -185,6 +185,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
     mem_usage = None
     mem_limit = None
     mem_percent = None
+    io = IoStats()
 
     labels: Dict[str, str] = _safe_get(attrs, "Config", "Labels") or {}
     is_compose, compose_project, compose_service = _compose_info(labels)
@@ -195,6 +196,7 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
             stats = _get_container_stats(container)
             cpu_percent = _calculate_cpu_percent(stats)
             mem_usage, mem_limit, mem_percent = _extract_memory(stats)
+            io = _extract_io(stats)
         except Exception:
             # Stats are optional: keep the snapshot, but leave a trace in the log.
             logger.warning("Could not read stats for container %s", container.name, exc_info=True)
@@ -217,6 +219,12 @@ def build_container_snapshot(container: Container) -> ContainerSnapshot:
         mem_usage_bytes=mem_usage,
         mem_limit_bytes=mem_limit,
         mem_percent=mem_percent,
+        net_rx_bytes=io.net_rx_bytes,
+        net_tx_bytes=io.net_tx_bytes,
+        block_read_bytes=io.block_read_bytes,
+        block_write_bytes=io.block_write_bytes,
+        pids=io.pids,
+        pids_limit=_pids_limit(attrs),
         health=_safe_get(attrs, "State", "Health", "Status"),
         health_log=_extract_health_log(attrs),
         health_failing_streak=_safe_get(attrs, "State", "Health", "FailingStreak") or 0,
@@ -281,6 +289,75 @@ def _extract_memory(stats: Dict[str, Any]) -> tuple[Optional[int], Optional[int]
 
     percent = (usage / limit) * 100.0
     return usage, limit, percent
+
+
+@dataclass(frozen=True)
+class IoStats:
+    """Network, block I/O and process counts from one stats response (None = unknown)."""
+
+    net_rx_bytes: Optional[int] = None
+    net_tx_bytes: Optional[int] = None
+    block_read_bytes: Optional[int] = None
+    block_write_bytes: Optional[int] = None
+    pids: Optional[int] = None
+
+
+def _pids_limit(attrs: Dict[str, Any]) -> Optional[int]:
+    """
+    The PIDs limit set for the container (`--pids-limit`, Compose `pids_limit`),
+    from inspect; None when none is set (null, 0 or -1). The limit in the stats
+    response is not used: without an own limit it shows the host's, which
+    would look like a container setting.
+    """
+    limit = _safe_get(attrs, "HostConfig", "PidsLimit")
+    return limit if isinstance(limit, int) and limit > 0 else None
+
+
+def _extract_io(stats: Dict[str, Any]) -> IoStats:
+    """
+    Totals since the container started, the same values `docker stats` shows
+    (NET I/O, BLOCK I/O, PIDS). They are counters, not rates.
+
+    - Network: summed over all interfaces in `networks`; missing for
+      containers without their own network stack (`network_mode: host` or
+      `none`), so None there, not 0.
+    - Block I/O: `blkio_stats.io_service_bytes_recursive`, entries with the
+      operation "read" / "write" (cgroup v1 writes "Read" / "Write"); None if
+      the list is empty or missing (some storage setups report nothing).
+    - PIDs: `pids_stats.current` (the limit comes from inspect, see _pids_limit).
+    """
+    rx = tx = None
+    networks = stats.get("networks")
+    if isinstance(networks, dict) and networks:
+        rx_values = [n.get("rx_bytes") for n in networks.values() if isinstance(n, dict)]
+        tx_values = [n.get("tx_bytes") for n in networks.values() if isinstance(n, dict)]
+        if rx_values and all(isinstance(v, int) for v in rx_values):
+            rx = sum(rx_values)
+        if tx_values and all(isinstance(v, int) for v in tx_values):
+            tx = sum(tx_values)
+
+    read = write = None
+    entries = (stats.get("blkio_stats") or {}).get("io_service_bytes_recursive")
+    if isinstance(entries, list) and entries:
+        read = write = 0
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("value"), int):
+                continue
+            op = str(entry.get("op", "")).lower()
+            if op == "read":
+                read += entry["value"]
+            elif op == "write":
+                write += entry["value"]
+
+    pids = (stats.get("pids_stats") or {}).get("current")
+
+    return IoStats(
+        net_rx_bytes=rx,
+        net_tx_bytes=tx,
+        block_read_bytes=read,
+        block_write_bytes=write,
+        pids=pids if isinstance(pids, int) else None,
+    )
 
 
 def _get_container_stats(container: Container) -> Dict[str, Any]:
