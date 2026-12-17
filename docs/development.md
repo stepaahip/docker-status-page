@@ -19,6 +19,9 @@ docker-status-page/
 │   ├── workflows/release.yml   # Release on a version tag: signed images to GHCR, GitHub Release
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── docs/                       # This documentation
+├── scripts/
+│   ├── rc-checks.sh            # Security checks of a release candidate (docs/releasing.md)
+│   └── rc-checks/              # Its in-container probe and the accepted ZAP findings
 ├── docker-proxy/               # Docker API proxy (HAProxy): the only service with the Docker socket
 │   ├── Dockerfile
 │   ├── haproxy.cfg             # Allow list: read-only requests the collector needs
@@ -130,6 +133,11 @@ docker run --rm -i hadolint/hadolint:v2.16.1 hadolint - < collector/Dockerfile
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 \
   git /repo --redact --no-banner
 ```
+
+Heavier checks against a running stack (container hardening, OWASP ZAP, Nuclei) are not part of
+CI: `scripts/rc-checks.sh` runs them on images built from the checkout, in a separate Compose
+project on port 8001, and they are required for every release candidate
+([Releasing](releasing.md#release-candidate-and-checks)).
 
 The Python tests need no Docker Engine: the collector is tested with a fake Docker client (full passes,
 stopped containers, unavailable stats, Docker failures, removed objects, request files), the
