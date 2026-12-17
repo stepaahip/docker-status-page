@@ -29,6 +29,7 @@ from app.routes import (
     settings,
     volumes,
 )
+from app.security_headers import SecurityHeadersMiddleware
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -45,6 +46,9 @@ app = FastAPI(
 # Answer only requests addressed to an allowed host name (see config.get_allowed_hosts):
 # protection against DNS rebinding. The container health check uses 127.0.0.1.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.get_allowed_hosts(), www_redirect=False)
+# Security headers (CSP, anti-clickjacking, no caching of pages, ...). Added last, so it is the
+# outermost middleware and also covers the "Invalid host header" answers.
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Check the environment values read on every page once at start: a wrong value
 # stops the dashboard with a clear message instead of an error on every page.
