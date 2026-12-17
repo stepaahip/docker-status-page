@@ -39,6 +39,12 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
   (`DASHBOARD_ALLOWED_HOSTS`, by default `127.0.0.1`, `localhost`, `[::1]`); anything else gets
   `400`. FastAPI's API docs (`/docs`, `/openapi.json`) are disabled,
   and every value is HTML-escaped by Jinja2.
+- **Browser security headers** on every response: a strict Content-Security-Policy (only the
+  dashboard's own scripts, styles and images; no inline code), no framing by other sites
+  (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, a `Permissions-Policy` without camera, microphone or location,
+  cross-origin isolation (`Cross-Origin-Opener/Embedder/Resource-Policy`), and `Cache-Control: no-store` for pages, logs and inspect data (static files stay cacheable).
+  An OWASP ZAP baseline scan (`zap-baseline.py`) reports no missing headers.
 - **SQLite is a file**, never exposed over the network; the dashboard opens it with `mode=ro`.
 - **Supply chain:** dependencies are installed from lock files with hashes, base images and
   GitHub Actions are pinned by digest / commit SHA, Dependabot proposes updates weekly, and CI

@@ -8,6 +8,14 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Security
+
+- Browser security headers on every dashboard response, found missing by an OWASP ZAP baseline
+  scan: Content-Security-Policy (own resources only), `X-Frame-Options: DENY` and
+  `frame-ancestors 'none'` against clickjacking, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, `Permissions-Policy`, cross-origin isolation headers, and `Cache-Control: no-store` for pages,
+  logs and inspect data.
+
 ### Fixed
 
 - Events page: long event details (e.g. the meaning of exit code 137) and image names wrap inside

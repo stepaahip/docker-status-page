@@ -57,6 +57,7 @@ docker-status-page/
     │   ├── events.py           # Event descriptions, periods, signal names
     │   ├── settings.py         # Settings page fields, saved dashboard values, settings requests
     │   ├── templating.py       # Jinja2 setup and formatting filters
+    │   ├── security_headers.py # CSP, anti-clickjacking and no-store headers on every response
     │   ├── routes/             # One module per page group
     │   ├── templates/          # Jinja2 HTML templates
     │   └── static/             # CSS, small plain JavaScript files, logo and favicons
