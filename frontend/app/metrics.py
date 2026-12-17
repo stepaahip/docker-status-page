@@ -260,6 +260,24 @@ def render_metrics(
         "disk_root": MetricFamily(
             "container_disk_root_fs_bytes", "Total container filesystem size including image layers."
         ),
+        "net_rx": MetricFamily(
+            "container_network_receive_bytes_total",
+            "Bytes received on all interfaces since the container started.",
+            "counter",
+        ),
+        "net_tx": MetricFamily(
+            "container_network_transmit_bytes_total",
+            "Bytes sent on all interfaces since the container started.",
+            "counter",
+        ),
+        "block_read": MetricFamily(
+            "container_block_read_bytes_total", "Bytes read from block devices since start.", "counter"
+        ),
+        "block_write": MetricFamily(
+            "container_block_write_bytes_total", "Bytes written to block devices since start.", "counter"
+        ),
+        "pids": MetricFamily("container_pids", "Processes and threads in the container."),
+        "pids_limit": MetricFamily("container_pids_limit", "PIDs limit (only containers with one)."),
         "restarts": MetricFamily(
             "container_restart_count", "Restarts by the restart policy (resets on manual start)."
         ),
@@ -294,6 +312,12 @@ def render_metrics(
         families["mem_limit"].add(ids, c.get("mem_limit_bytes"))
         families["disk_rw"].add(ids, c.get("size_rw_bytes"))
         families["disk_root"].add(ids, c.get("size_root_fs_bytes"))
+        families["net_rx"].add(ids, c.get("net_rx_bytes"))
+        families["net_tx"].add(ids, c.get("net_tx_bytes"))
+        families["block_read"].add(ids, c.get("block_read_bytes"))
+        families["block_write"].add(ids, c.get("block_write_bytes"))
+        families["pids"].add(ids, c.get("pids"))
+        families["pids_limit"].add(ids, c.get("pids_limit"))
         families["restarts"].add(ids, c.get("restart_count"))
         families["exit_code"].add(ids, c.get("exit_code"))
         families["oom"].add(ids, bool(c.get("oom_killed")))

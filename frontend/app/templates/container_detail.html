@@ -71,8 +71,30 @@
       </dd>
       <dt>Disk (writable layer)</dt><dd>{{ c.size_rw_bytes | bytes }}</dd>
       <dt>Disk (total incl. image)</dt><dd>{{ c.size_root_fs_bytes | bytes }}</dd>
+      <dt>Network</dt>
+      <dd>
+        {% if c.net_rx_bytes is none and c.net_tx_bytes is none %}—{% else %}
+        <span title="received">↓ {{ c.net_rx_bytes | bytes }}</span> /
+        <span title="sent">↑ {{ c.net_tx_bytes | bytes }}</span>
+        {% endif %}
+      </dd>
+      <dt>Block I/O</dt>
+      <dd>
+        {% if c.block_read_bytes is none and c.block_write_bytes is none %}—{% else %}
+        read {{ c.block_read_bytes | bytes }} / write {{ c.block_write_bytes | bytes }}
+        {% endif %}
+      </dd>
+      <dt>Processes (PIDs)</dt>
+      <dd>
+        {% if c.pids is none %}—{% else %}
+        {{ c.pids }}{% if c.pids_limit is not none %} <span class="muted">of {{ c.pids_limit }} allowed</span>{% endif %}
+        {% endif %}
+      </dd>
     </dl>
-    <p class="hint">Point-in-time values from the last collector pass.</p>
+    <p class="hint">
+      Point-in-time values from the last collector pass; network and block I/O are totals since
+      the container started, as in <code>docker stats</code>.
+    </p>
   </section>
 
   <section class="card">

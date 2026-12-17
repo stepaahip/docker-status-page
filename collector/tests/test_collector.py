@@ -3,11 +3,13 @@
 from app.collector import (
     _calculate_cpu_percent,
     _compose_info,
+    _extract_io,
     _extract_memory,
     _extract_mounts,
     _extract_networks,
     _extract_ports,
     _normalize_docker_time,
+    _pids_limit,
     apply_sizes,
     fetch_container_sizes,
 )
@@ -80,6 +82,50 @@ def test_memory_missing_returns_nones():
 def test_memory_zero_limit_returns_nones():
     stats = {"memory_stats": {"usage": 256, "limit": 0}}
     assert _extract_memory(stats) == (None, None, None)
+
+
+# --- Network and block I/O, PIDs -------------------------------------------
+
+
+def test_io_sums_interfaces_and_block_devices():
+    stats = {
+        "networks": {"eth0": {"rx_bytes": 100, "tx_bytes": 10}, "eth1": {"rx_bytes": 50, "tx_bytes": 5}},
+        "blkio_stats": {
+            "io_service_bytes_recursive": [
+                {"major": 8, "minor": 0, "op": "read", "value": 1000},
+                {"major": 8, "minor": 16, "op": "read", "value": 24},
+                {"major": 8, "minor": 0, "op": "write", "value": 2000},
+                {"major": 8, "minor": 0, "op": "Total", "value": 3000},  # cgroup v1 extra rows
+            ]
+        },
+        "pids_stats": {"current": 7, "limit": 100},
+    }
+    io = _extract_io(stats)
+    assert (io.net_rx_bytes, io.net_tx_bytes) == (150, 15)
+    assert (io.block_read_bytes, io.block_write_bytes) == (1024, 2000)
+    assert io.pids == 7
+
+
+def test_io_cgroup_v1_capitalised_ops():
+    entries = [{"op": "Read", "value": 5}, {"op": "Write", "value": 6}]
+    io = _extract_io({"blkio_stats": {"io_service_bytes_recursive": entries}})
+    assert (io.block_read_bytes, io.block_write_bytes) == (5, 6)
+
+
+def test_io_unknown_values_are_none_not_zero():
+    # Host network: no "networks"; no block I/O reported (null list); no PIDs limit
+    io = _extract_io({"blkio_stats": {"io_service_bytes_recursive": None}, "pids_stats": {"current": 2}})
+    assert io.net_rx_bytes is None and io.net_tx_bytes is None
+    assert io.block_read_bytes is None and io.block_write_bytes is None
+    assert io.pids == 2
+    assert _extract_io({}) == _extract_io({"networks": {}, "pids_stats": {}})
+
+
+def test_pids_limit_only_when_set():
+    assert _pids_limit({"HostConfig": {"PidsLimit": 200}}) == 200
+    for unset in (None, 0, -1):  # Docker versions write "no limit" differently
+        assert _pids_limit({"HostConfig": {"PidsLimit": unset}}) is None
+    assert _pids_limit({}) is None
 
 
 # --- Networks --------------------------------------------------------------

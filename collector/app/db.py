@@ -56,7 +56,13 @@ CREATE TABLE IF NOT EXISTS containers (
     ports           TEXT NOT NULL DEFAULT '[]',  -- JSON array
     image_id        TEXT,            -- "sha256:...", links to images.id
     health_log      TEXT NOT NULL DEFAULT '[]',  -- JSON array, last healthcheck results
-    health_failing_streak INTEGER NOT NULL DEFAULT 0
+    health_failing_streak INTEGER NOT NULL DEFAULT 0,
+    net_rx_bytes      INTEGER,        -- totals since start; NULL = unknown
+    net_tx_bytes      INTEGER,
+    block_read_bytes  INTEGER,
+    block_write_bytes INTEGER,
+    pids              INTEGER,
+    pids_limit        INTEGER         -- NULL = no limit
 )
 """
 
@@ -217,6 +223,12 @@ ADDED_COLUMNS = {
     "health_failing_streak": (
         "ALTER TABLE containers ADD COLUMN health_failing_streak INTEGER NOT NULL DEFAULT 0"
     ),
+    "net_rx_bytes": "ALTER TABLE containers ADD COLUMN net_rx_bytes INTEGER",
+    "net_tx_bytes": "ALTER TABLE containers ADD COLUMN net_tx_bytes INTEGER",
+    "block_read_bytes": "ALTER TABLE containers ADD COLUMN block_read_bytes INTEGER",
+    "block_write_bytes": "ALTER TABLE containers ADD COLUMN block_write_bytes INTEGER",
+    "pids": "ALTER TABLE containers ADD COLUMN pids INTEGER",
+    "pids_limit": "ALTER TABLE containers ADD COLUMN pids_limit INTEGER",
 }
 
 UPSERT = """
@@ -226,14 +238,16 @@ INSERT INTO containers (
     cpu_percent, mem_usage_bytes, mem_limit_bytes, mem_percent, last_seen_at,
     mounts, size_rw_bytes, size_root_fs_bytes,
     health, exit_code, finished_at, restart_count, oom_killed, ports, image_id,
-    health_log, health_failing_streak
+    health_log, health_failing_streak,
+    net_rx_bytes, net_tx_bytes, block_read_bytes, block_write_bytes, pids, pids_limit
 ) VALUES (
     :id, :name, :image, :status, :created_at, :started_at,
     :labels, :networks, :is_compose, :compose_project, :compose_service,
     :cpu_percent, :mem_usage_bytes, :mem_limit_bytes, :mem_percent, :last_seen_at,
     :mounts, :size_rw_bytes, :size_root_fs_bytes,
     :health, :exit_code, :finished_at, :restart_count, :oom_killed, :ports, :image_id,
-    :health_log, :health_failing_streak
+    :health_log, :health_failing_streak,
+    :net_rx_bytes, :net_tx_bytes, :block_read_bytes, :block_write_bytes, :pids, :pids_limit
 )
 ON CONFLICT(id) DO UPDATE SET
     name            = excluded.name,
@@ -262,7 +276,13 @@ ON CONFLICT(id) DO UPDATE SET
     ports           = excluded.ports,
     image_id        = excluded.image_id,
     health_log      = excluded.health_log,
-    health_failing_streak = excluded.health_failing_streak
+    health_failing_streak = excluded.health_failing_streak,
+    net_rx_bytes      = excluded.net_rx_bytes,
+    net_tx_bytes      = excluded.net_tx_bytes,
+    block_read_bytes  = excluded.block_read_bytes,
+    block_write_bytes = excluded.block_write_bytes,
+    pids              = excluded.pids,
+    pids_limit        = excluded.pids_limit
 """
 
 UPSERT_IMAGE = """

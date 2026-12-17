@@ -15,6 +15,9 @@
 | `docker_status_container_health_status{health}` | One series per health state (only containers with a healthcheck) |
 | `docker_status_container_cpu_percent`, `_memory_usage_bytes`, `_memory_limit_bytes` | Point-in-time resource usage |
 | `docker_status_container_disk_rw_bytes`, `_disk_root_fs_bytes` | Disk usage (if collected) |
+| `docker_status_container_network_receive_bytes_total`, `_network_transmit_bytes_total` | Network traffic since the container started (counter, all interfaces; none without an own network stack) |
+| `docker_status_container_block_read_bytes_total`, `_block_write_bytes_total` | Block device I/O since the container started (counter) |
+| `docker_status_container_pids`, `_pids_limit` | Processes and threads; the limit only for containers that have one |
 | `docker_status_container_restart_count`, `_exit_code` | State details |
 | `docker_status_container_started_timestamp_seconds`, `_created_timestamp_seconds` | Lifecycle times |
 | `docker_status_images`, `_images_unused`, `_images_dangling` | Number of images (all / not used by any container / untagged) |
@@ -68,3 +71,5 @@ scrape_configs:
 | `docker_status_container_events_last_hour{action="die"} > 10` | Containers keep crashing or restarting |
 | `docker_status_images_unused_size_bytes > 20e9` | Time to prune images |
 | `delta(docker_status_volume_size_bytes[1d]) > 5e9` | A volume grows fast |
+| `rate(docker_status_container_network_transmit_bytes_total[5m]) > 10e6` | A container sends more than 10 MB/s |
+| `docker_status_container_pids / docker_status_container_pids_limit > 0.9` | A container is close to its PIDs limit |

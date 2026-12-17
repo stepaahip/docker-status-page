@@ -137,6 +137,7 @@ def test_old_database_gets_new_columns(tmp_path):
     assert row["size_rw_bytes"] is None
     assert row["health_log"] == []
     assert row["health_failing_streak"] == 0
+    assert row["net_rx_bytes"] is None and row["pids"] is None
     old.close()
 
 
