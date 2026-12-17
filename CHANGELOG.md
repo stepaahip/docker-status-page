@@ -8,6 +8,8 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-17
+
 ### Added
 
 - Network and block I/O and processes (PIDs) per container: totals since start, as in
@@ -25,12 +27,11 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 - The collector and frontend images have no setuid/setgid programs any more (`su`, `mount`,
   `passwd`, ... from the base image), and all three images set a numeric user (`USER 10001:10001`,
   `USER 99:99`), so a runtime can check "not root" without reading the image.
-
 - Browser security headers on every dashboard response, found missing by an OWASP ZAP baseline
   scan: Content-Security-Policy (own resources only), `X-Frame-Options: DENY` and
   `frame-ancestors 'none'` against clickjacking, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: same-origin`, `Permissions-Policy`, cross-origin isolation headers, and `Cache-Control: no-store` for pages,
-  logs and inspect data.
+  `Referrer-Policy: same-origin`, `Permissions-Policy`, cross-origin isolation headers, and
+  `Cache-Control: no-store` for pages, logs and inspect data.
 
 ### Fixed
 
@@ -199,5 +200,6 @@ First public release.
 - Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
 - `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
-[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.4.0
 [1.3.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.3.0

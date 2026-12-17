@@ -39,7 +39,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Docker events: a timeline of what happened (containers created, started, stopped, crashed,
   killed by OOM, restarted, health changes); the API proxy allows `GET /events`.
 
-## Release 1.4
+## Release 1.4 (2026-12-17)
 
 - [x] Network and block I/O, PIDs per container, from Docker stats: container page and `/metrics`.
 - [x] Release candidate checks (`scripts/rc-checks.sh`), gitleaks and Hadolint in CI, browser
