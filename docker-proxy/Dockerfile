@@ -13,7 +13,7 @@ COPY haproxy.cfg /usr/local/etc/haproxy/haproxy.cfg
 
 # Back to the base image's non-root user "haproxy" (UID 99). Docker socket access is granted at runtime with `group_add` (the socket's
 # group ID differs between hosts).
-USER haproxy
+USER 99:99
 
 # Check the configuration while building: a broken file fails the build, not the deployment
 RUN haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg

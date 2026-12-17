@@ -34,8 +34,12 @@ COPY app/ ./app/
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data /trigger \
-    && chown app:app /data /trigger
-USER app
+    && chown app:app /data /trigger \
+    # No setuid/setgid programs (su, mount, passwd, ... from the base image): nothing in the
+    # image can gain other rights, even without no-new-privileges at runtime
+    && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
+# Numeric, so a runtime can check "not root" without reading the image's /etc/passwd
+USER 10001:10001
 
 # The heartbeat file lives in /tmp: with a read-only root filesystem,
 # Compose mounts a writable tmpfs there
