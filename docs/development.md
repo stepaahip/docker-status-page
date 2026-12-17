@@ -14,7 +14,6 @@ docker-status-page/
 ├── CLAUDE.md                   # Working rules for AI-assisted development
 ├── sonar-project.properties    # SonarQube Cloud analysis settings
 ├── .trivyignore                # Accepted vulnerabilities (reason + expiry date)
-├── .dockleignore               # Accepted Dockle findings (reason)
 ├── .github/
 │   ├── workflows/ci.yml        # CI: lint, tests, coverage, SonarQube, image build and Trivy scan
 │   ├── workflows/release.yml   # Release on a version tag: signed images to GHCR, GitHub Release
@@ -123,16 +122,13 @@ starts the proxy image in front of a fake Docker socket and checks that the coll
 pass and changes, risky reads and path tricks get `403`. Run it after changing `haproxy.cfg`:
 `docker compose build docker-proxy && docker-proxy/tests/smoke.sh`.
 
-The checks CI runs on the Dockerfiles, images and git history work locally too (images from
+The checks CI runs on the Dockerfiles and the git history work locally too (images from
 `ci.yml`, `env`):
 
 ```bash
 docker run --rm -i hadolint/hadolint:v2.16.1 hadolint - < collector/Dockerfile
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 \
   git /repo --redact --no-banner
-# Dockle reads a saved image: docker save -o images/collector.tar docker-status-page-collector:local
-docker run --rm -w /repo -v "$PWD:/repo:ro" goodwithtech/dockle:v0.4.15 \
-  --exit-level warn --accept-file settings.py --input /repo/images/collector.tar
 ```
 
 The Python tests need no Docker Engine: the collector is tested with a fake Docker client (full passes,
@@ -182,7 +178,7 @@ Monday and as part of each release:
 | `collector`, `frontend` | ruff lint (including bandit rules) and format check, tests with coverage on Python 3.14; the coverage table is shown in the run summary |
 | `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage); fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
 | `Secrets in git history (gitleaks)` | Scans every commit with [gitleaks](https://github.com/gitleaks/gitleaks) for keys, tokens and passwords (findings are redacted in the log) |
-| `Docker images build and scan` | Lints the Dockerfiles ([Hadolint](https://github.com/hadolint/hadolint), with ShellCheck for `RUN`), builds the three images, checks them for best practices ([Dockle](https://github.com/goodwithtech/dockle): non-root user, no setuid files, no secrets in environment variables or files), runs the proxy smoke test, scans the images with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the Trivy findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |
+| `Docker images build and scan` | Lints the Dockerfiles ([Hadolint](https://github.com/hadolint/hadolint), with ShellCheck for `RUN`), builds the three images, runs the proxy smoke test, scans the images with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the Trivy findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |
 
 - **Vulnerabilities:** Trivy fails on CRITICAL and HIGH vulnerabilities that already have a fix
   (`--ignore-unfixed`). Accepted exceptions go to [`.trivyignore`](../.trivyignore) with a reason
@@ -190,8 +186,7 @@ Monday and as part of each release:
   failed scheduled run is reported by e-mail.
 - **Response policy:** CRITICAL with a fix → patch release soon; HIGH with a fix → next planned
   release; the rest → regular Dependabot updates.
-- **Image checks:** Hadolint fails on any finding; Dockle on WARN and FATAL. Accepted Dockle
-  findings go to [`.dockleignore`](../.dockleignore) with a reason. The checker images are pinned
+- **Dockerfile and secret checks:** Hadolint and gitleaks fail on any finding. The checker images are pinned
   by tag and digest in `ci.yml` (`env`) and updated by hand.
 - **False positives:** ruff findings are silenced only with `# noqa: S…` plus a comment why;
   SonarQube findings in Python with `# NOSONAR` plus a comment, elsewhere by "Accept" in SonarQube
