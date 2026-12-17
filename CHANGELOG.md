@@ -10,6 +10,12 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ### Security
 
+- CI checks more: every commit for secrets (gitleaks), the Dockerfiles (Hadolint) and the built
+  images for best practices (Dockle). Accepted Dockle findings are listed in `.dockleignore`.
+- The collector and frontend images have no setuid/setgid programs any more (`su`, `mount`,
+  `passwd`, ... from the base image), and all three images set a numeric user (`USER 10001:10001`,
+  `USER 99:99`), so a runtime can check "not root" without reading the image.
+
 - Browser security headers on every dashboard response, found missing by an OWASP ZAP baseline
   scan: Content-Security-Policy (own resources only), `X-Frame-Options: DENY` and
   `frame-ancestors 'none'` against clickjacking, `X-Content-Type-Options: nosniff`,

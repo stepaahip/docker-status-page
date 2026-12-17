@@ -35,6 +35,10 @@ concurrency:
 env:
   # Trivy as a Docker image pinned by digest (no third-party action needed)
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  # The same for the other checkers (tag for people, digest for the exact image; updated by hand)
+  HADOLINT_IMAGE: hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+  DOCKLE_IMAGE: goodwithtech/dockle:v0.4.15@sha256:eade932f793742de0aa8755406c7677cd7696f8675b6180926f7eeffa7abe6b9
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 jobs:
   test:
@@ -123,6 +127,21 @@ jobs:
         if: env.SONAR_TOKEN == ''
         run: echo "::notice::SONAR_TOKEN is not available (e.g. Dependabot pull request), SonarQube scan skipped"
 
+  secrets:
+    name: Secrets in git history (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # every commit: a secret removed later is still in the history
+
+      - name: Scan all commits (gitleaks)
+        # Fails on anything that looks like a key, token or password; findings are redacted
+        # in the log. As the checkout's owner, so git inside the container trusts the directory.
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" \
+            "$GITLEAKS_IMAGE" git /repo --redact --no-banner --exit-code 1
+
   docker-build:
     name: Docker images build and scan
     runs-on: ubuntu-24.04
@@ -146,6 +165,16 @@ jobs:
             echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Lint Dockerfiles (Hadolint)
+        # Dockerfile best practices and ShellCheck for the RUN commands
+        run: |
+          status=0
+          for dockerfile in collector/Dockerfile frontend/Dockerfile docker-proxy/Dockerfile; do
+            echo "--- $dockerfile"
+            docker run --rm -i "$HADOLINT_IMAGE" hadolint - < "$dockerfile" || status=1
+          done
+          exit $status
+
       - name: Build the images (collector, frontend, docker-proxy)
         id: build
         # DOCKER_GID is required by docker-compose.yml; any value works for a build
@@ -165,6 +194,20 @@ jobs:
           # Show the version labels in the log
           docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' \
             docker-status-page-frontend:local
+
+      - name: Image best practices (Dockle)
+        # Non-root user, no setuid files, no secrets in environment variables or files, ...
+        # Fails on WARN and FATAL. Accepted findings with a reason: .dockleignore. "settings.py"
+        # is the Settings page code, not a credentials file.
+        run: |
+          status=0
+          for image in collector frontend docker-proxy; do
+            echo "--- $image"
+            docker run --rm -w /repo -v "$PWD:/repo:ro" "$DOCKLE_IMAGE" \
+              --exit-code 1 --exit-level warn --accept-file settings.py \
+              --input "/repo/images/$image.tar" || status=1
+          done
+          exit $status
 
       - name: Docker API proxy allows only reads (smoke test)
         # Against a fake Docker socket: allowed paths answer 200, changes and risky reads 403
