@@ -52,6 +52,11 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting:
   the whole git history for secrets (gitleaks) and the code (ruff bandit rules, SonarQube Cloud). Released images
   are signed with cosign (keyless) and carry an SBOM; see
   [docs/releasing.md](docs/releasing.md#signatures-and-sbom) for how to verify them.
+- **Release candidate checks:** before a final release, `scripts/rc-checks.sh` runs the candidate
+  images and checks them from the inside (not root, no capabilities, read-only filesystem, no
+  setuid programs, no internet for the collector, the API proxy refuses changes) and from the
+  outside (OWASP ZAP baseline, Nuclei); see
+  [docs/releasing.md](docs/releasing.md#release-candidate-and-checks).
 
 ## Known limitations
 

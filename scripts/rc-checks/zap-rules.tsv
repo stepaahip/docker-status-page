@@ -1,0 +1,10 @@
+# OWASP ZAP baseline rules for scripts/rc-checks.sh (tab-separated: rule ID, action, comment).
+# Every rule not listed here fails the check when it warns, so a new finding is never missed.
+# IGNORE only with a reason: these are what the dashboard is for, or false positives.
+2	IGNORE	(Private IP Disclosure: the dashboard shows container IP addresses by design)
+10024	IGNORE	(Sensitive Information in URL: label filters and searches are GET parameters, see SECURITY.md)
+10027	IGNORE	(Suspicious Comments: plain words like "user" and "from" in code comments of the JS files)
+10031	IGNORE	(User Controllable HTML Attribute: values are allow-listed and escaped, see frontend/tests/test_security_headers.py)
+10049	IGNORE	(Non-Storable Content: informational, pages are sent with Cache-Control: no-store on purpose)
+10096	IGNORE	(Timestamp Disclosure: Unix timestamps are part of the Prometheus /metrics format)
+10109	IGNORE	(Modern Web Application: informational)

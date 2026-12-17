@@ -11,6 +11,9 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 ### Security
 
 - CI checks more: every commit for secrets (gitleaks) and the Dockerfiles (Hadolint).
+- Release candidates are checked with `scripts/rc-checks.sh` before the final release: a separate
+  copy of the stack, container hardening checks from the inside, an OWASP ZAP baseline scan and a
+  Nuclei scan.
 - The collector and frontend images have no setuid/setgid programs any more (`su`, `mount`,
   `passwd`, ... from the base image), and all three images set a numeric user (`USER 10001:10001`,
   `USER 99:99`), so a runtime can check "not root" without reading the image.

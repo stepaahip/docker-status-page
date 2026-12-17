@@ -59,6 +59,34 @@ If a job fails before "Publish images", nothing is published: fix the problem, d
 failed, use **Re-run failed jobs** instead: the images are already published and a released tag is
 never pushed twice.
 
+## Release candidate and checks
+
+Every release starts as a release candidate: the same steps with the tag `vX.Y.Z-rc.N` and the
+images in `docker-compose.yml` set to `:X.Y.Z-rc.N` (the `CHANGELOG.md` section may stay
+`[Unreleased]`). The final tag `vX.Y.Z` comes only after both checks below pass for the candidate;
+if one fails, fix it and publish `-rc.N+1`.
+
+1. **Security checks** of the published candidate images (Docker with Compose and curl needed):
+
+   ```bash
+   scripts/rc-checks.sh X.Y.Z-rc.N
+   ```
+
+   The script starts a separate copy of the stack (Compose project `dsp-rc`, port `8001`, own
+   volumes; a running dashboard is not touched), runs the checks, removes the copy and exits
+   with `1` if anything failed. It takes a few minutes, mostly Nuclei.
+
+   | Check | What it proves |
+   | --- | --- |
+   | Container checks ([`probe.py`](../scripts/rc-checks/probe.py), run inside the collector and frontend; a shell version in the proxy) | Not root, no capabilities, `no_new_privs`, read-only root filesystem, no setuid programs, no Docker socket; the collector has no internet and the proxy refuses stop, exec, delete and `/info`; the frontend cannot reach the proxy or write the database |
+   | [OWASP ZAP](https://www.zaproxy.org/docs/docker/baseline-scan/) baseline | Crawls the dashboard and checks headers, cookies, errors and reflected input; findings accepted on purpose are listed with a reason in [`zap-rules.tsv`](../scripts/rc-checks/zap-rules.tsv), any other warning fails |
+   | [Nuclei](https://github.com/projectdiscovery/nuclei) | Known vulnerabilities, exposed files and misconfigurations (medium and higher, without DoS, fuzzing or intrusive templates); any finding fails |
+
+   Without a version, `scripts/rc-checks.sh` builds the images from the checkout first: useful
+   before tagging the candidate. The scanner images are pinned in the script and updated by hand.
+2. **Browser check** of the candidate on a real host: the pages open, logs and inspect load in
+   their tab, Settings saves, no errors in the browser console (Content-Security-Policy).
+
 ## Image tags
 
 | Release | Tags |
