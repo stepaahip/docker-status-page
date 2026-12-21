@@ -137,7 +137,10 @@ class FakeClient:
         self.closed = True
 
 
-def test_watch_stores_events_and_resumes_from_the_last_one(conn):
+def test_watch_stores_events_and_resumes_from_the_last_one(conn, monkeypatch):
+    # "Now" is a minute after the test events: with the real clock they would become older than
+    # the 7-day retention and the first clean-up during the stream would remove them
+    monkeypatch.setattr(events.time, "time", lambda: T0 / 1_000_000_000 + 60)
     first = FakeClient(FakeStream([raw_event("create"), raw_event("start", time_nano=T0 + 5)]))
     watcher = EventsWatcher(conn, lambda: 7, client_factory=lambda: first)
 
