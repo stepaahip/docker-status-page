@@ -1,7 +1,7 @@
 # Docker API proxy: the official HAProxy image with our read-only configuration.
 # Alpine variant: small, few packages (fewer vulnerabilities to scan). Tag for people, digest for
 # the exact image; Dependabot updates both (on the 3.4 LTS branch, see .github/dependabot.yml).
-FROM haproxy:3.4.9-alpine@sha256:6e95fb84d945cac83ce618e2223dee6ce2fca126f87c20e5186cd131c773d642
+FROM haproxy:3.4.9-alpine@sha256:8f7c50f006092838b784e8a959072202bcff7b79291074134d46d12859b5e66b
 
 # Alpine security fixes published after the base image was built (e.g. busybox); the official
 # image is rebuilt less often than Alpine ships fixes. The base image switches to root for this.
