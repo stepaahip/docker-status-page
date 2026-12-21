@@ -247,21 +247,21 @@ jobs:
 
       - name: Upload to the Security tab (collector)
         if: always() && github.event_name != 'pull_request' && hashFiles('sarif/collector.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: sarif/collector.sarif
           category: trivy-collector
 
       - name: Upload to the Security tab (frontend)
         if: always() && github.event_name != 'pull_request' && hashFiles('sarif/frontend.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: sarif/frontend.sarif
           category: trivy-frontend
 
       - name: Upload to the Security tab (docker-proxy)
         if: always() && github.event_name != 'pull_request' && hashFiles('sarif/docker-proxy.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: sarif/docker-proxy.sarif
           category: trivy-docker-proxy
