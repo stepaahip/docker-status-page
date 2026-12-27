@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -30,7 +30,7 @@ from app.templating import templates
 router = APIRouter(prefix="/volumes")
 
 
-def _load_volumes(containers):
+def _load_volumes(containers: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
     """Volumes joined with containers; None if the collector has no volume data yet."""
     volumes = fetch_volumes(config.get_db_path())
     if volumes is None:

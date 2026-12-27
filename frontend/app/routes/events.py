@@ -34,8 +34,9 @@ def event_list(
     container = (container or "").strip() or None
     since = since_nano(period)
 
-    filters = {"container": container, "action": action, "since_nano": since}
-    events = fetch_events(db_path, limit=EVENTS_PAGE_LIMIT, **filters)
+    events = fetch_events(
+        db_path, container=container, action=action, since_nano=since, limit=EVENTS_PAGE_LIMIT
+    )
     return templates.TemplateResponse(
         request,
         "events.html",
@@ -44,7 +45,7 @@ def event_list(
             "events": events or [],
             "no_events_table": events is None,
             # Not "total": base.html uses that name for the number of containers
-            "event_total": count_events(db_path, **filters),
+            "event_total": count_events(db_path, container=container, action=action, since_nano=since),
             "limit": EVENTS_PAGE_LIMIT,
             "container_names": fetch_event_container_names(db_path, since),
             # Link to the container page only while the container exists; a container the

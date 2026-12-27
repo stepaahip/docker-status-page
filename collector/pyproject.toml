@@ -25,6 +25,19 @@ select = ["E", "W", "F", "I", "B", "S"]
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
 
+[tool.mypy]
+# Only the application: the tests pass fakes and deliberately wrong values
+files = ["app"]
+python_version = "3.14"
+disallow_untyped_defs = true  # every function has type hints
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# The Docker SDK has no type information: everything from it is "Any"
+module = "docker.*"
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

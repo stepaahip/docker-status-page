@@ -69,12 +69,11 @@ def mask_container_inspect(data: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
     """
     result = copy.deepcopy(data)
     config = result.get("Config")
-    env = config.get("Env") if isinstance(config, dict) else None
-    if not isinstance(env, list):
+    if not isinstance(config, dict) or not isinstance(config.get("Env"), list):
         return result, 0
     masked = 0
     new_env = []
-    for entry in env:
+    for entry in config["Env"]:
         if isinstance(entry, str):
             entry, hidden = mask_env_entry(entry)
             masked += hidden

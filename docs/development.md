@@ -116,9 +116,10 @@ python3 -m pytest              # tests
 python3 -m pytest --cov        # tests + coverage report
 ruff check .                   # lint, including the bandit security rules (S)
 ruff format .                  # format (ruff format --check . only reports)
+mypy                           # type hints of app/ (settings in pyproject.toml)
 ```
 
-Tool settings (ruff rules, line length 110, pytest and coverage options) live in each service's
+Tool settings (ruff rules, line length 110, mypy, pytest and coverage options) live in each service's
 `pyproject.toml`, so editors, CI and these commands use the same rules.
 
 The proxy has its own smoke test: `docker-proxy/tests/smoke.sh` (needs Docker, curl and python3)
@@ -190,7 +191,7 @@ Monday and as part of each release:
 
 | Job | What it does |
 | --- | --- |
-| `collector`, `frontend` | ruff lint (including bandit rules) and format check, tests with coverage on Python 3.14; the coverage table is shown in the run summary |
+| `collector`, `frontend` | ruff lint (including bandit rules) and format check, type hints (mypy), tests with coverage on Python 3.14; the coverage table is shown in the run summary |
 | `SonarQube Cloud` | Code analysis (bugs, code smells, security hotspots, duplication, coverage); fails when the quality gate "Sonar way" fails (new issues, coverage of new code below 80 %, duplication); skipped where the `SONAR_TOKEN` secret is not available (Dependabot pull requests) |
 | `Secrets in git history (gitleaks)` | Scans every commit with [gitleaks](https://github.com/gitleaks/gitleaks) for keys, tokens and passwords (findings are redacted in the log) |
 | `Docker images build and scan` | Lints the Dockerfiles ([Hadolint](https://github.com/hadolint/hadolint), with ShellCheck for `RUN`), builds the three images, runs the proxy smoke test, scans the images with [Trivy](https://trivy.dev/) and checks the Dockerfiles for misconfigurations; outside pull requests the Trivy findings also go to the repository's **Security → Code scanning** tab (SARIF), where they stay open until a later scan no longer finds them |

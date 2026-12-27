@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -29,7 +29,7 @@ from app.templating import templates
 router = APIRouter(prefix="/images")
 
 
-def _load_images(containers):
+def _load_images(containers: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
     """Images joined with containers; None if the collector has no image data yet."""
     images = fetch_images(config.get_db_path())
     if images is None:

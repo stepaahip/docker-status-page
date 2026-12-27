@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.background import BackgroundTask
 
@@ -124,7 +124,7 @@ def request_logs(
 
 
 @router.get("/logs/{request_id}")
-def get_logs(request_id: str):
+def get_logs(request_id: str) -> Response:
     """
     Polled by static/js/logs.js: 202 while the collector is working, then
     the text (logs or inspect JSON) exactly once (or an error), after which
@@ -137,7 +137,7 @@ def get_logs(request_id: str):
         return JSONResponse({"pending": True}, status_code=status.HTTP_202_ACCEPTED)
     if result.state == "unknown":
         return JSONResponse({"error": "Unknown or expired request"}, status_code=status.HTTP_404_NOT_FOUND)
-    if result.state == "error":
+    if result.state == "error" or result.log_path is None:
         log_requests.delete_result(trigger_dir, request_id)
         return JSONResponse({"error": result.message}, status_code=status.HTTP_502_BAD_GATEWAY)
 

@@ -68,6 +68,10 @@ def _int_or_none(value: Any) -> Optional[int]:
         return None
 
 
+def _dict_or_empty(value: Any) -> Dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def parse_event(raw: Any) -> Optional[ContainerEvent]:
     """
     One decoded event from the stream -> ContainerEvent, or None for events
@@ -80,11 +84,11 @@ def parse_event(raw: Any) -> Optional[ContainerEvent]:
     action = action.strip()
     if action not in WATCHED_ACTIONS:
         return None
-    actor = raw.get("Actor") if isinstance(raw.get("Actor"), dict) else {}
+    actor = _dict_or_empty(raw.get("Actor"))
     container_id = actor.get("ID")
     if not isinstance(container_id, str) or not CONTAINER_ID_RE.match(container_id):
         return None
-    attributes: Dict[str, Any] = actor.get("Attributes") if isinstance(actor.get("Attributes"), dict) else {}
+    attributes = _dict_or_empty(actor.get("Attributes"))
     time_nano = _int_or_none(raw.get("timeNano"))
     if time_nano is None:
         seconds = _int_or_none(raw.get("time"))

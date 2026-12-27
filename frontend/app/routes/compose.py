@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -24,7 +24,7 @@ from app.templating import templates
 router = APIRouter(prefix="/compose")
 
 
-def _load_projects(containers):
+def _load_projects(containers: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     # Volumes are optional (None before the collector created the table):
     # they only add "down" projects and volume names
     return group_projects(containers or [], fetch_volumes(config.get_db_path()))
