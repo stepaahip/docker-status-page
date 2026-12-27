@@ -94,6 +94,7 @@ the tables below can also be changed on the [Settings page](#settings-page) with
 | `COLLECTOR_LOG_LEVEL` | `INFO` | **UI.** `DEBUG`, `INFO`, `WARNING`, `ERROR` |
 | `COLLECTOR_COLLECT_SIZE` | `true` | **UI.** Container disk usage, volume sizes and real image disk usage; set to `false` if collection becomes slow on hosts with many large containers |
 | `COLLECTOR_LOGS_MAX_MB` | `50` | **UI.** Size cap for container logs opened from the dashboard |
+| `COLLECTOR_MEMORY_LIMIT` | `512m` | Memory limit of the collector container; opening logs takes 5–7 times `COLLECTOR_LOGS_MAX_MB`, so above 70 raise this too |
 | `COLLECTOR_INSPECT_SHOW_SECRETS` | `false` | `true` adds a **Show values** button to the inspect page that loads secret-looking environment values unmasked (see [dashboard](dashboard.md#logs-and-inspect)) |
 | `COLLECTOR_EVENTS_RETENTION_DAYS` | `7` | **UI.** How long Docker events are kept (at most 10 000 in any case) |
 | `COLLECTOR_DISK_USAGE_INTERVAL_SECONDS` | `300` | **UI.** How often volume sizes and real image disk usage are measured (`docker system df`) |
@@ -148,7 +149,7 @@ not recommended. Prometheus scraping `127.0.0.1:8000` works with the default.
 
 - **Hardening** of all three containers: non-root user (UID 10001 in the collector and the
   frontend, `haproxy` in the proxy), read-only root filesystem, all Linux capabilities dropped,
-  `no-new-privileges`, health checks, `restart: unless-stopped`. Base images pinned by digest
+  `no-new-privileges`, memory and process limits, health checks, `restart: unless-stopped`. Base images pinned by digest
   (`python:3.14.10-slim-trixie`, `haproxy:3.4.9-alpine`), Python packages installed from lock
   files with hashes, no `pip` in the final images.
 - **Docker API proxy:** only `docker-proxy` mounts the Docker socket and passes only read requests

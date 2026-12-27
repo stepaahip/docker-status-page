@@ -103,7 +103,8 @@ FIELDS = (
     Field(
         "COLLECTOR_LOGS_MAX_MB",
         "Log size cap",
-        "Bigger container logs keep only the newest part.",
+        "Bigger container logs keep only the newest part. Above 70 MB also raise "
+        "COLLECTOR_MEMORY_LIMIT in .env.",
         "collector",
         "int",
         unit="MB",

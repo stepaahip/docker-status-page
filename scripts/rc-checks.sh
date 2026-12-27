@@ -116,6 +116,10 @@ if docker exec "$proxy" sh -c '
   grep -q "^CapEff:[[:space:]]*0*$" /proc/self/status && echo "PASS docker-proxy: has no Linux capabilities" || { echo "FAIL docker-proxy: has capabilities"; fail=1; }
   grep -q "^NoNewPrivs:[[:space:]]*1" /proc/self/status && echo "PASS docker-proxy: cannot gain privileges" || { echo "FAIL docker-proxy: no_new_privs is off"; fail=1; }
   if touch /rc-probe-write-test 2>/dev/null; then rm -f /rc-probe-write-test; echo "FAIL docker-proxy: root filesystem is writable"; fail=1; else echo "PASS docker-proxy: root filesystem is read-only"; fi
+  for limit in memory.max pids.max; do
+    value="$(cat /sys/fs/cgroup/$limit 2>/dev/null || echo max)"
+    [ "$value" != max ] && echo "PASS docker-proxy: has a limit: $limit = $value" || { echo "FAIL docker-proxy: no limit: $limit"; fail=1; }
+  done
   exit $fail
 '; then
   result PASS "container checks: docker-proxy"
