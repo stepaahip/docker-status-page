@@ -150,7 +150,7 @@ not recommended. Prometheus scraping `127.0.0.1:8000` works with the default.
 - **Hardening** of all three containers: non-root user (UID 10001 in the collector and the
   frontend, `haproxy` in the proxy), read-only root filesystem, all Linux capabilities dropped,
   `no-new-privileges`, memory and process limits, health checks, `restart: unless-stopped`. Base images pinned by digest
-  (`python:3.14.10-slim-trixie`, `haproxy:3.4.9-alpine`), Python packages installed from lock
+  (Python 3.14 on Debian slim, HAProxy 3.4 LTS on Alpine), Python packages installed from lock
   files with hashes, no `pip` in the final images.
 - **Docker API proxy:** only `docker-proxy` mounts the Docker socket and passes only read requests
   (see [architecture](architecture.md#docker-api-proxy)). Its log (`docker compose logs docker-proxy`)
