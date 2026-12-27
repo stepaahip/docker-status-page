@@ -8,19 +8,10 @@ import pytest
 
 from app import logs
 from app.networks import attach_network_usage, sort_networks, subnet_details
+from tests.conftest import create_db
 from tests.test_routes import add_row
 
 HEADERS = {"X-Requested-By": "dashboard"}
-
-NETWORKS_SCHEMA = """
-CREATE TABLE IF NOT EXISTS networks (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, driver TEXT, scope TEXT, created_at TEXT,
-    internal INTEGER NOT NULL, attachable INTEGER NOT NULL, ingress INTEGER NOT NULL,
-    enable_ipv4 INTEGER NOT NULL, enable_ipv6 INTEGER NOT NULL, ipam_driver TEXT,
-    subnets TEXT NOT NULL, options TEXT NOT NULL, labels TEXT NOT NULL, containers TEXT NOT NULL,
-    compose_project TEXT, last_seen_at TEXT NOT NULL
-)
-"""
 
 
 def add_network(db_path, name, nid=None, subnets=(), endpoints=(), driver="bridge", **extra):
@@ -44,8 +35,8 @@ def add_network(db_path, name, nid=None, subnets=(), endpoints=(), driver="bridg
         "last_seen_at": "2026-11-27T10:00:00+00:00",
         **extra,
     }
+    create_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(NETWORKS_SCHEMA)
         conn.execute(
             "INSERT INTO networks VALUES (:id, :name, :driver, :scope, :created_at, :internal, :attachable, "
             ":ingress, :enable_ipv4, :enable_ipv6, :ipam_driver, :subnets, :options, :labels, :containers, "

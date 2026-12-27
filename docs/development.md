@@ -19,6 +19,7 @@ docker-status-page/
 │   ├── workflows/release.yml   # Release on a version tag: signed images to GHCR, GitHub Release
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── docs/                       # This documentation
+├── contracts/                  # What the collector and the dashboard rely on, checked by the tests of both
 ├── scripts/
 │   ├── rc-checks.sh            # Security checks of a release candidate (docs/releasing.md)
 │   └── rc-checks/              # Its in-container probe and the accepted ZAP findings
@@ -143,6 +144,12 @@ The Python tests need no Docker Engine: the collector is tested with a fake Dock
 stopped containers, unavailable stats, Docker failures, removed objects, request files), the
 dashboard with a temporary SQLite file shaped like the collector's (pages, filters, escaping,
 read-only access, metrics format).
+
+The two services share no code, so [`contracts/`](../contracts/README.md) holds what they rely on:
+the database schema, sample rows, request and result files, settings keys. The tests of both
+services check themselves against these files. After changing the schema or the stored data:
+`cd collector && UPDATE_CONTRACTS=1 python3 -m pytest tests/test_contracts.py`, then look at the
+diff and adapt the dashboard.
 
 ## Dependencies and lock files
 

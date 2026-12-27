@@ -1,0 +1,322 @@
+{
+  "app_status": [
+    {
+      "key": "settings",
+      "value": {
+        "error": null,
+        "fields": {
+          "COLLECTOR_COLLECT_SIZE": {
+            "env": null,
+            "ignored": null,
+            "source": "default",
+            "ui": null,
+            "value": "true"
+          },
+          "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS": {
+            "env": null,
+            "ignored": null,
+            "source": "default",
+            "ui": null,
+            "value": "300"
+          },
+          "COLLECTOR_EVENTS_RETENTION_DAYS": {
+            "env": null,
+            "ignored": null,
+            "source": "default",
+            "ui": null,
+            "value": "7"
+          },
+          "COLLECTOR_INTERVAL_SECONDS": {
+            "env": null,
+            "ignored": null,
+            "source": "ui",
+            "ui": "60",
+            "value": "60"
+          },
+          "COLLECTOR_LOGS_MAX_MB": {
+            "env": null,
+            "ignored": null,
+            "source": "default",
+            "ui": null,
+            "value": "50"
+          },
+          "COLLECTOR_LOG_LEVEL": {
+            "env": "INFO",
+            "ignored": null,
+            "source": "env",
+            "ui": null,
+            "value": "INFO"
+          }
+        },
+        "read_only": {
+          "COLLECTOR_INSPECT_SHOW_SECRETS": "false",
+          "COLLECTOR_MAX_WORKERS": "8"
+        }
+      },
+      "updated_at": "2026-12-01T12:00:00+00:00"
+    }
+  ],
+  "containers": [
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "name": "shop-web-1",
+      "image": "nginx:1.27",
+      "status": "running",
+      "created_at": "2026-11-23T09:00:00Z",
+      "started_at": "2026-11-23T10:00:00Z",
+      "labels": {
+        "com.docker.compose.project": "shop",
+        "com.docker.compose.service": "web"
+      },
+      "networks": [
+        "shop_default"
+      ],
+      "is_compose": 1,
+      "compose_project": "shop",
+      "compose_service": "web",
+      "cpu_percent": 10.0,
+      "mem_usage_bytes": 100,
+      "mem_limit_bytes": 400,
+      "mem_percent": 25.0,
+      "last_seen_at": "2026-12-01T12:00:00+00:00",
+      "mounts": [
+        {
+          "type": "bind",
+          "name": null,
+          "source": "/srv/shop.conf",
+          "destination": "/etc/shop.conf",
+          "read_only": true
+        },
+        {
+          "type": "volume",
+          "name": "shop_data",
+          "source": null,
+          "destination": "/data",
+          "read_only": false
+        }
+      ],
+      "size_rw_bytes": 2048,
+      "size_root_fs_bytes": 4096,
+      "health": "unhealthy",
+      "exit_code": null,
+      "finished_at": null,
+      "restart_count": 2,
+      "oom_killed": 0,
+      "ports": [
+        {
+          "container_port": 80,
+          "protocol": "tcp",
+          "host_ip": "127.0.0.1",
+          "host_port": 8080
+        }
+      ],
+      "image_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "health_log": [
+        {
+          "start": "2026-11-23T11:00:01.123456789+02:00",
+          "end": "2026-11-23T11:00:01.523456789+02:00",
+          "exit_code": 1,
+          "output": "curl: (7) Failed to connect",
+          "truncated": false
+        }
+      ],
+      "health_failing_streak": 1,
+      "net_rx_bytes": 1000,
+      "net_tx_bytes": 500,
+      "block_read_bytes": 4096,
+      "block_write_bytes": 0,
+      "pids": 3,
+      "pids_limit": 200
+    },
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "name": "worker",
+      "image": "nginx:1.27",
+      "status": "exited",
+      "created_at": "2026-11-23T09:00:00Z",
+      "started_at": "2026-11-23T10:00:00Z",
+      "labels": {},
+      "networks": [
+        "bridge"
+      ],
+      "is_compose": 0,
+      "compose_project": null,
+      "compose_service": null,
+      "cpu_percent": null,
+      "mem_usage_bytes": null,
+      "mem_limit_bytes": null,
+      "mem_percent": null,
+      "last_seen_at": "2026-12-01T12:00:00+00:00",
+      "mounts": [],
+      "size_rw_bytes": null,
+      "size_root_fs_bytes": null,
+      "health": null,
+      "exit_code": 137,
+      "finished_at": "2026-11-23T11:00:00Z",
+      "restart_count": 0,
+      "oom_killed": 1,
+      "ports": [],
+      "image_id": null,
+      "health_log": [],
+      "health_failing_streak": 0,
+      "net_rx_bytes": null,
+      "net_tx_bytes": null,
+      "block_read_bytes": null,
+      "block_write_bytes": null,
+      "pids": null,
+      "pids_limit": null
+    }
+  ],
+  "events": [
+    {
+      "id": 1,
+      "time_nano": 1797000000123456789,
+      "time": "2026-12-11T14:40:00.123456+00:00",
+      "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "container_name": "shop-web-1",
+      "image": "nginx:1.27",
+      "compose_project": "shop",
+      "action": "start",
+      "exit_code": null,
+      "signal": null,
+      "health": null
+    },
+    {
+      "id": 2,
+      "time_nano": 1797000001000000000,
+      "time": "2026-12-11T14:40:01+00:00",
+      "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "container_name": "shop-web-1",
+      "image": "nginx:1.27",
+      "compose_project": "shop",
+      "action": "health_status",
+      "exit_code": null,
+      "signal": null,
+      "health": "unhealthy"
+    },
+    {
+      "id": 3,
+      "time_nano": 1797000002000000000,
+      "time": "2026-12-11T14:40:02+00:00",
+      "container_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "container_name": "worker",
+      "image": "nginx:1.27",
+      "compose_project": "shop",
+      "action": "kill",
+      "exit_code": null,
+      "signal": "9",
+      "health": null
+    },
+    {
+      "id": 4,
+      "time_nano": 1797000003000000000,
+      "time": "2026-12-11T14:40:03+00:00",
+      "container_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "container_name": "worker",
+      "image": "nginx:1.27",
+      "compose_project": "shop",
+      "action": "die",
+      "exit_code": 137,
+      "signal": null,
+      "health": null
+    }
+  ],
+  "host_usage": [
+    {
+      "key": "image_layers_bytes",
+      "value": 5000,
+      "measured_at": "2026-12-01T12:00:00+00:00"
+    }
+  ],
+  "images": [
+    {
+      "id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "tags": [
+        "nginx:1.27"
+      ],
+      "digests": [],
+      "created_at": "2026-11-24T03:12:32+00:00",
+      "size_bytes": 1000,
+      "labels": {
+        "maintainer": "NGINX"
+      },
+      "architecture": "amd64",
+      "os": "linux",
+      "last_seen_at": "2026-12-01T12:00:00+00:00",
+      "command": "",
+      "working_dir": ""
+    }
+  ],
+  "networks": [
+    {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "name": "shop_default",
+      "driver": "bridge",
+      "scope": "local",
+      "created_at": "2026-11-27T10:00:00.000000000+02:00",
+      "internal": 0,
+      "attachable": 0,
+      "ingress": 0,
+      "enable_ipv4": 1,
+      "enable_ipv6": 0,
+      "ipam_driver": "default",
+      "subnets": [
+        {
+          "subnet": "172.18.0.0/16",
+          "gateway": "172.18.0.1",
+          "ip_range": null,
+          "ips_in_use": 4,
+          "ips_available": 9
+        }
+      ],
+      "options": {},
+      "labels": {
+        "com.docker.compose.project": "shop",
+        "com.docker.compose.service": "web"
+      },
+      "containers": [
+        {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "shop-web-1",
+          "ipv4": "172.18.0.2/16",
+          "ipv6": null,
+          "mac": "02:42:ac:12:00:02"
+        }
+      ],
+      "compose_project": "shop",
+      "last_seen_at": "2026-12-01T12:00:00+00:00"
+    }
+  ],
+  "ui_settings": [
+    {
+      "key": "COLLECTOR_INTERVAL_SECONDS",
+      "value": "60",
+      "updated_at": "2026-12-01T12:00:00+00:00"
+    },
+    {
+      "key": "DASHBOARD_THEME",
+      "value": "dark",
+      "updated_at": "2026-12-01T12:00:00+00:00"
+    }
+  ],
+  "volumes": [
+    {
+      "name": "shop_data",
+      "driver": "local",
+      "scope": "local",
+      "created_at": "2026-11-23T10:00:00Z",
+      "labels": {
+        "com.docker.compose.project": "shop",
+        "com.docker.compose.service": "web"
+      },
+      "options": {
+        "o": "password=***"
+      },
+      "anonymous": 0,
+      "compose_project": "shop",
+      "last_seen_at": "2026-12-01T12:00:00+00:00",
+      "size_bytes": 1024,
+      "size_measured_at": "2026-12-01T12:00:00+00:00"
+    }
+  ]
+}

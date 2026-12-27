@@ -1,0 +1,33 @@
+{
+  "refresh": {
+    "request_file": "refresh.request"
+  },
+  "logs": {
+    "directory": "logs",
+    "request_ttl_seconds": 120,
+    "line_choices": [100, 500, 1000, "all"],
+    "requests": {
+      "logs": {"container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "lines": 100},
+      "logs_all": {"container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "lines": "all"},
+      "inspect": {"container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kind": "inspect"},
+      "inspect_reveal": {"container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kind": "inspect", "reveal": true},
+      "network_inspect": {"network_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "kind": "network_inspect"}
+    },
+    "results": {
+      "logs": {"status": "ok", "truncated": true, "bytes": 5},
+      "inspect": {"status": "ok", "truncated": false, "bytes": 65, "masked": 1, "revealed": false, "reveal_allowed": true},
+      "error": {"status": "error", "message": "Container not found (removed?)"}
+    }
+  },
+  "settings": {
+    "directory": "settings",
+    "request_ttl_seconds": 120,
+    "requests": {
+      "change_and_reset": {"changes": {"COLLECTOR_INTERVAL_SECONDS": "60", "DASHBOARD_THEME": null}}
+    },
+    "results": {
+      "ok": {"status": "ok"},
+      "error": {"status": "error", "message": "COLLECTOR_INTERVAL_SECONDS must be greater than 0, got 0"}
+    }
+  }
+}

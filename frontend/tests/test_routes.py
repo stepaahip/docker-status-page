@@ -9,33 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.db import _connect_read_only
-
-# Same columns as the collector's `containers` table
-SCHEMA = """
-CREATE TABLE containers (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, image TEXT, status TEXT,
-    created_at TEXT, started_at TEXT, labels TEXT NOT NULL, networks TEXT NOT NULL,
-    is_compose INTEGER NOT NULL, compose_project TEXT, compose_service TEXT,
-    cpu_percent REAL, mem_usage_bytes INTEGER, mem_limit_bytes INTEGER,
-    mem_percent REAL, last_seen_at TEXT NOT NULL,
-    mounts TEXT NOT NULL DEFAULT '[]', size_rw_bytes INTEGER, size_root_fs_bytes INTEGER,
-    health TEXT, exit_code INTEGER, finished_at TEXT,
-    restart_count INTEGER NOT NULL DEFAULT 0, oom_killed INTEGER NOT NULL DEFAULT 0,
-    ports TEXT NOT NULL DEFAULT '[]', image_id TEXT,
-    health_log TEXT NOT NULL DEFAULT '[]', health_failing_streak INTEGER NOT NULL DEFAULT 0,
-    net_rx_bytes INTEGER, net_tx_bytes INTEGER, block_read_bytes INTEGER, block_write_bytes INTEGER,
-    pids INTEGER, pids_limit INTEGER
-)
-"""
-
-# Same columns as the collector's `images` table
-IMAGES_SCHEMA = """
-CREATE TABLE IF NOT EXISTS images (
-    id TEXT PRIMARY KEY, tags TEXT NOT NULL, digests TEXT NOT NULL, created_at TEXT,
-    size_bytes INTEGER, labels TEXT NOT NULL, architecture TEXT, os TEXT, last_seen_at TEXT NOT NULL,
-    command TEXT, working_dir TEXT
-)
-"""
+from tests.conftest import create_db
 
 
 def iso(delta_seconds=0):
@@ -94,9 +68,9 @@ def add_row(db_path, **overrides):
         "image_id": "sha256:" + "1" * 64,
     }
     row.update(overrides)
+    create_db(db_path)
     # closing() closes the connection; `with conn` alone only commits the transaction
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(SCHEMA.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS"))
         cols = ", ".join(row)
         params = ", ".join(f":{k}" for k in row)
         conn.execute(f"INSERT INTO containers ({cols}) VALUES ({params})", row)
