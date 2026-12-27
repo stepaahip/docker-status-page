@@ -23,16 +23,15 @@
 
 set -euo pipefail
 
-# Scanner images: tag for people, digest for the exact image (updated by hand)
-ZAP_IMAGE="ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
-NUCLEI_IMAGE="projectdiscovery/nuclei:v3.11.1@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb"
-
 VERSION="${1:-}"
 PROJECT="dsp-rc"
 PORT="${RC_PORT:-8001}"
 URL="http://127.0.0.1:$PORT"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+# Scanner images, pinned in tools/Dockerfile
+ZAP_IMAGE="$("$ROOT/tools/image.sh" zap)"
+NUCLEI_IMAGE="$("$ROOT/tools/image.sh" nuclei)"
 WORK="$(mktemp -d)"
 COMPOSE=(docker compose -p "$PROJECT" -f "$WORK/compose.yml")
 SUMMARY=()

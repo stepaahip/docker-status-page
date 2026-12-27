@@ -83,7 +83,8 @@ if one fails, fix it and publish `-rc.N+1`.
    | [Nuclei](https://github.com/projectdiscovery/nuclei) | Known vulnerabilities, exposed files and misconfigurations (medium and higher, without DoS, fuzzing or intrusive templates); any finding fails |
 
    Without a version, `scripts/rc-checks.sh` builds the images from the checkout first: useful
-   before tagging the candidate. The scanner images are pinned in the script and updated by hand.
+   before tagging the candidate. The scanner images are pinned in
+   `tools/Dockerfile` and updated by Dependabot.
 2. **Browser check** of the candidate on a real host: the pages open, logs and inspect load in
    their tab, Settings saves, no errors in the browser console (Content-Security-Policy).
 
