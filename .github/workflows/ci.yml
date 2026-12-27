@@ -32,12 +32,8 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/') }}
 
-env:
-  # Trivy as a Docker image pinned by digest (no third-party action needed)
-  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-  # The same for the other checkers (tag for people, digest for the exact image; updated by hand)
-  HADOLINT_IMAGE: hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
-  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+# The checkers (Trivy, Hadolint, gitleaks) run as Docker images pinned in tools/Dockerfile:
+# no third-party actions needed
 
 jobs:
   test:
@@ -137,6 +133,11 @@ jobs:
         with:
           fetch-depth: 0 # every commit: a secret removed later is still in the history
 
+      - name: Pinned checker images (tools/Dockerfile)
+        run: |
+          image="$(tools/image.sh gitleaks)"
+          echo "GITLEAKS_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: Scan all commits (gitleaks)
         # Fails on anything that looks like a key, token or password; findings are redacted
         # in the log. As the checkout's owner, so git inside the container trusts the directory.
@@ -166,6 +167,13 @@ jobs:
             echo "commit=$(git rev-parse --short HEAD)"
             echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Pinned checker images (tools/Dockerfile)
+        run: |
+          image="$(tools/image.sh hadolint)"
+          echo "HADOLINT_IMAGE=$image" >> "$GITHUB_ENV"
+          image="$(tools/image.sh trivy)"
+          echo "TRIVY_IMAGE=$image" >> "$GITHUB_ENV"
 
       - name: Lint Dockerfiles (Hadolint)
         # Dockerfile best practices and ShellCheck for the RUN commands
@@ -273,4 +281,5 @@ jobs:
         run: |
           docker run --rm --user "$(id -u):$(id -g)" \
             -v ~/.cache/trivy:/cache -v "$PWD:/repo:ro" \
-            "$TRIVY_IMAGE" config --cache-dir /cache --exit-code 1 /repo
+            "$TRIVY_IMAGE" config --cache-dir /cache --exit-code 1 \
+            --skip-files tools/Dockerfile /repo  # only a list of images, never built

@@ -33,6 +33,16 @@ updates:
       base-images:
         update-types: [minor, patch]
 
+  # Checker images of CI and scripts/rc-checks.sh (Trivy, Hadolint, gitleaks, ZAP, Nuclei)
+  - package-ecosystem: docker
+    directory: "/tools"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      checkers:
+        update-types: [minor, patch]
+
   # Images in docker-compose.yml: only the optional sqlite tool. Our own images are skipped:
   # their version is set by the release commit (docs/releasing.md), and Dependabot cannot
   # read them while the packages are private.

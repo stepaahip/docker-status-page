@@ -20,6 +20,7 @@ docker-status-page/
 │   └── dependabot.yml          # Weekly dependency update pull requests
 ├── docs/                       # This documentation
 ├── contracts/                  # What the collector and the dashboard rely on, checked by the tests of both
+├── tools/                      # Pinned images of the checkers (Trivy, Hadolint, gitleaks, ZAP, Nuclei)
 ├── scripts/
 │   ├── rc-checks.sh            # Security checks of a release candidate (docs/releasing.md)
 │   └── rc-checks/              # Its in-container probe and the accepted ZAP findings
@@ -128,11 +129,11 @@ pass and changes, risky reads and path tricks get `403`. Run it after changing `
 `docker compose build docker-proxy && docker-proxy/tests/smoke.sh`.
 
 The checks CI runs on the Dockerfiles and the git history work locally too (images from
-`ci.yml`, `env`):
+`tools/Dockerfile`):
 
 ```bash
-docker run --rm -i hadolint/hadolint:v2.16.1 hadolint - < collector/Dockerfile
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 \
+docker run --rm -i "$(tools/image.sh hadolint)" hadolint - < collector/Dockerfile
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" "$(tools/image.sh gitleaks)" \
   git /repo --redact --no-banner
 ```
 
@@ -175,8 +176,9 @@ Base images are pinned by tag **and** digest (the tag is re-pushed with Debian s
 digest names one exact image); GitHub Actions are pinned by commit SHA with the version in a comment.
 
 **Dependabot** ([`dependabot.yml`](../.github/dependabot.yml)) checks every Monday and opens pull
-requests for Python packages (it regenerates the lock files), base images, the sqlite tool image and
-GitHub Actions. Minor and patch updates are grouped into one pull request per ecosystem; major
+requests for Python packages (it regenerates the lock files), base images, the checker images
+(`tools/Dockerfile`), the sqlite tool image and GitHub Actions. CI does not run ZAP and Nuclei: before
+merging an update of these two, run `scripts/rc-checks.sh` on the pull request's branch. Minor and patch updates are grouped into one pull request per ecosystem; major
 updates come separately; Python stays on 3.14.x and HAProxy on the 3.4 LTS branch. All images
 also install the distribution's security fixes at build time (`apt-get upgrade` in the Python
 images, `apk upgrade` in the proxy image), so Debian and Alpine fixes arrive with the next build
@@ -203,7 +205,7 @@ Monday and as part of each release:
 - **Response policy:** CRITICAL with a fix → patch release soon; HIGH with a fix → next planned
   release; the rest → regular Dependabot updates.
 - **Dockerfile and secret checks:** Hadolint and gitleaks fail on any finding. The checker images are pinned
-  by tag and digest in `ci.yml` (`env`) and updated by hand.
+  by tag and digest in `tools/Dockerfile` and updated by Dependabot.
 - **False positives:** ruff findings are silenced only with `# noqa: S…` plus a comment why;
   SonarQube findings in Python with `# NOSONAR` plus a comment, elsewhere by "Accept" in SonarQube
   with a reason. The small JavaScript files are analysed but left out of the coverage figures: the
