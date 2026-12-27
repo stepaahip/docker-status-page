@@ -13,6 +13,8 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 - Contract tests between the collector and the dashboard (`contracts/`): database schema, stored
   data, request files and settings keys are checked by the tests of both services.
 - CI checks the type hints with mypy.
+- The collector's `main.py` is split into smaller functions, with tests for the service loop and
+  the shutdown; no change in behaviour.
 - Memory and process limits for the three containers in `docker-compose.yml`: 256 MB for the proxy
   and the dashboard, 512 MB for the collector (`COLLECTOR_MEMORY_LIMIT`), 256 processes each. **If you
   raised `COLLECTOR_LOGS_MAX_MB` above 70, raise `COLLECTOR_MEMORY_LIMIT` too.**

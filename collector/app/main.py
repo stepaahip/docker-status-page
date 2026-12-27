@@ -22,18 +22,19 @@ import signal
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, List, Optional
 
 from docker import DockerClient
 
 from app import config, db, events, logs, trigger
-from app.collector import apply_sizes, collect_snapshots, fetch_container_sizes
+from app.collector import CollectResult, SizeMap, apply_sizes, collect_snapshots, fetch_container_sizes
 from app.docker_client import get_client
 from app.inventory import collect_images, collect_networks, collect_volumes, fetch_disk_usage
-from app.models import ContainerSnapshot
+from app.models import ContainerSnapshot, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
 from app.settings import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,50 @@ def _summary_line(s: ContainerSnapshot) -> str:
     )
 
 
+def _save_containers(
+    conn: sqlite3.Connection,
+    results: List[CollectResult],
+    sizes: SizeMap,
+    seen_at: str,
+    print_json: bool,
+) -> tuple[int, int, int]:
+    """Write the collected containers, drop removed ones. Returns (saved, failed, removed)."""
+    saved = failed = 0
+    for r in results:
+        if r.snapshot is not None:
+            snapshot = apply_sizes(r.snapshot, sizes)
+            db.upsert_snapshot(conn, snapshot, seen_at)
+            saved += 1
+            logger.debug(_summary_line(snapshot))
+            if print_json:
+                print(json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False))
+        elif not r.gone:
+            # Container still exists; keep its previous row instead of deleting it
+            db.mark_seen(conn, r.container_id, seen_at)
+            failed += 1
+        # gone: nothing to do, delete_missing() drops its row
+    return saved, failed, db.delete_missing(conn, seen_at)
+
+
+def _save_inventory(
+    conn: sqlite3.Connection,
+    images: List[ImageSnapshot],
+    volumes: List[VolumeSnapshot],
+    networks: List[NetworkSnapshot],
+    seen_at: str,
+) -> None:
+    """Write images, volumes and networks, drop the ones that are gone."""
+    for image in images:
+        db.upsert_image(conn, image, seen_at)
+    db.delete_missing(conn, seen_at, "images")
+    for volume in volumes:
+        db.upsert_volume(conn, volume, seen_at)
+    db.delete_missing(conn, seen_at, "volumes")
+    for network in networks:
+        db.upsert_network(conn, network, seen_at)
+    db.delete_missing(conn, seen_at, "networks")
+
+
 def run_once(
     client: DockerClient,
     conn: sqlite3.Connection,
@@ -113,34 +158,10 @@ def run_once(
     volumes = collect_volumes(client)
     networks = collect_networks(client)
 
-    saved = failed = 0
     # `with conn` = one transaction: commit on success, rollback on error
     with conn:
-        for r in results:
-            if r.snapshot is not None:
-                snapshot = apply_sizes(r.snapshot, sizes)
-                db.upsert_snapshot(conn, snapshot, run_started_at)
-                saved += 1
-                logger.debug(_summary_line(snapshot))
-                if print_json:
-                    print(json.dumps(snapshot.to_dict(), indent=2, ensure_ascii=False))
-            elif not r.gone:
-                # Container still exists; keep its previous row instead of deleting it
-                db.mark_seen(conn, r.container_id, run_started_at)
-                failed += 1
-            # gone: nothing to do, delete_missing() drops its row
-
-        removed = db.delete_missing(conn, run_started_at)
-
-        for image in images:
-            db.upsert_image(conn, image, run_started_at)
-        db.delete_missing(conn, run_started_at, "images")
-        for volume in volumes:
-            db.upsert_volume(conn, volume, run_started_at)
-        db.delete_missing(conn, run_started_at, "volumes")
-        for network in networks:
-            db.upsert_network(conn, network, run_started_at)
-        db.delete_missing(conn, run_started_at, "networks")
+        saved, failed, removed = _save_containers(conn, results, sizes, run_started_at, print_json)
+        _save_inventory(conn, images, volumes, networks, run_started_at)
 
     return PassStats(
         found=len(containers),
@@ -270,38 +291,22 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> int:
-    args = _parse_args()
-    logging.basicConfig(
-        level=config.get_log_level(),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+def _run_single_pass(
+    conn: sqlite3.Connection, settings: SettingsManager, max_workers: int, print_json: bool
+) -> int:
+    """--once: one pass, then exit. Returns the exit code."""
+    collect_size = settings.current.collect_size
+    client, ok = _safe_pass(None, conn, max_workers, print_json, collect_size)
+    if ok and collect_size:
+        measure_disk_usage(client, conn)
+    return 0 if ok else 1
 
-    max_workers = config.get_max_workers()
-    db_path = config.get_db_path()
-    trigger_dir = config.get_trigger_dir()
 
-    conn = db.connect(db_path)
-    db.init_schema(conn)
-    logger.info("Using database %s", db_path)
-
-    # Environment values with the ones saved on the Settings page on top
-    settings = SettingsManager(conn, os.environ, trigger_dir)
-    settings.load_saved()
-    logging.getLogger().setLevel(settings.current.log_level)
-
-    client: Optional[DockerClient] = None
-
-    if args.once:
-        collect_size = settings.current.collect_size
-        client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
-        if ok and collect_size:
-            measure_disk_usage(client, conn)
-        conn.close()
-        return 0 if ok else 1
-
-    # Graceful shutdown: the signal only sets a flag. The current pass
-    # finishes (and commits) before the loop exits.
+def _stop_on_signals() -> threading.Event:
+    """
+    Graceful shutdown: SIGTERM and SIGINT only set the returned flag. The
+    current pass finishes (and commits) before the loop exits.
+    """
     stop = threading.Event()
 
     def _request_stop(signum: int, _frame: object) -> None:
@@ -310,9 +315,14 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, _request_stop)
     signal.signal(signal.SIGINT, _request_stop)
+    return stop
 
-    heartbeat_file = config.get_heartbeat_file()
 
+@contextmanager
+def _background_threads(
+    stop: threading.Event, settings: SettingsManager, db_path: Path, trigger_dir: Path
+) -> Iterator[None]:
+    """Run the logs and events threads during the `with` block; `stop` must be set when it ends."""
     # Container logs requested from the dashboard are served in their own
     # thread, so they do not wait for a collection pass to finish.
     show_secrets = config.get_inspect_show_secrets()
@@ -334,18 +344,36 @@ def main() -> int:
     events_thread = threading.Thread(target=watcher.run, args=(stop,), name="events", daemon=True)
     events_thread.start()
 
+    yield
+
+    # Not in a "finally": after an unexpected error the process must exit at once (the
+    # threads are daemons) and be restarted, not wait for threads nobody told to stop
+    watcher.close()  # ends the wait for the next event
+    events_thread.join(timeout=10)
+    logs_thread.join(timeout=10)
+
+
+def _collect_until_stopped(
+    stop: threading.Event,
+    conn: sqlite3.Connection,
+    settings: SettingsManager,
+    trigger_dir: Path,
+    max_workers: int,
+    print_json: bool,
+) -> None:
+    """The main loop: a pass, then wait for the interval or a manual refresh, until `stop` is set."""
+    heartbeat_file = config.get_heartbeat_file()
+    client: Optional[DockerClient] = None
     next_usage_at = 0.0  # measure right after the first successful pass
 
-    logger.info(startup_message(config.get_build_info(), settings.current.interval_seconds, max_workers))
     while not stop.is_set():
         # Read once per pass: the Settings page may change them between passes
         current = settings.current
-        collect_size = current.collect_size
         # Remember whether a manual request was already waiting when the pass
         # started. A request made during the pass stays for the next pass, so
         # the user always gets data collected after the click.
         manual = trigger.is_requested(trigger_dir)
-        client, ok = _safe_pass(client, conn, max_workers, args.json, collect_size)
+        client, ok = _safe_pass(client, conn, max_workers, print_json, current.collect_size)
         if ok and heartbeat_file is not None:
             # The current interval for the health check (it may differ from the environment)
             heartbeat_file.write_text(str(current.interval_seconds), encoding="utf-8")
@@ -354,15 +382,42 @@ def main() -> int:
             # the dashboard then shows its stale-data warning.
             trigger.clear(trigger_dir)
         # After clearing the manual request, so the Refresh button is not delayed
-        if ok and collect_size and time.monotonic() >= next_usage_at:
+        if ok and current.collect_size and time.monotonic() >= next_usage_at:
             measure_disk_usage(client, conn)
             # Also after a failure: do not retry the slow call on every pass
             next_usage_at = time.monotonic() + current.disk_usage_interval_seconds
         wait_for_next_pass(stop, current.interval_seconds, trigger_dir, settings=settings)
 
-    watcher.close()  # ends the wait for the next event
-    events_thread.join(timeout=10)
-    logs_thread.join(timeout=10)
+
+def main() -> int:
+    args = _parse_args()
+    logging.basicConfig(
+        level=config.get_log_level(),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
+    max_workers = config.get_max_workers()
+    db_path = config.get_db_path()
+    trigger_dir = config.get_trigger_dir()
+
+    conn = db.connect(db_path)
+    db.init_schema(conn)
+    logger.info("Using database %s", db_path)
+
+    # Environment values with the ones saved on the Settings page on top
+    settings = SettingsManager(conn, os.environ, trigger_dir)
+    settings.load_saved()
+    logging.getLogger().setLevel(settings.current.log_level)
+
+    if args.once:
+        exit_code = _run_single_pass(conn, settings, max_workers, args.json)
+        conn.close()
+        return exit_code
+
+    stop = _stop_on_signals()
+    with _background_threads(stop, settings, db_path, trigger_dir):
+        logger.info(startup_message(config.get_build_info(), settings.current.interval_seconds, max_workers))
+        _collect_until_stopped(stop, conn, settings, trigger_dir, max_workers, args.json)
     conn.close()
     logger.info("Collector stopped")
     return 0
