@@ -8,6 +8,8 @@ pytest==9.2.0
 pytest-cov==7.1.0
 # Linter and formatter (ruff check / ruff format)
 ruff==0.17.8
+# Type checker for the existing type hints (mypy)
+mypy==2.5.0
 # HTTP client used by FastAPI's TestClient (Starlette now expects httpx2, not httpx)
 httpx2==2.18.1
 # Generates the lock files (pip-compile)

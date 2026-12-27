@@ -254,7 +254,7 @@ def _calculate_cpu_percent(stats: Dict[str, Any]) -> Optional[float]:
     system_cpu = cpu_stats.get("system_cpu_usage")
     presystem_cpu = precpu_stats.get("system_cpu_usage")
 
-    if None in (cpu_usage, precpu_usage, system_cpu, presystem_cpu):
+    if cpu_usage is None or precpu_usage is None or system_cpu is None or presystem_cpu is None:
         return None
 
     cpu_delta = cpu_usage - precpu_usage
@@ -313,6 +313,12 @@ def _pids_limit(attrs: Dict[str, Any]) -> Optional[int]:
     return limit if isinstance(limit, int) and limit > 0 else None
 
 
+def _sum_or_none(values: List[Any]) -> Optional[int]:
+    """Sum, or None if there is no value or one of them is unknown (a partial sum would be wrong)."""
+    numbers = [v for v in values if isinstance(v, int)]
+    return sum(numbers) if numbers and len(numbers) == len(values) else None
+
+
 def _extract_io(stats: Dict[str, Any]) -> IoStats:
     """
     Totals since the container started, the same values `docker stats` shows
@@ -329,12 +335,9 @@ def _extract_io(stats: Dict[str, Any]) -> IoStats:
     rx = tx = None
     networks = stats.get("networks")
     if isinstance(networks, dict) and networks:
-        rx_values = [n.get("rx_bytes") for n in networks.values() if isinstance(n, dict)]
-        tx_values = [n.get("tx_bytes") for n in networks.values() if isinstance(n, dict)]
-        if rx_values and all(isinstance(v, int) for v in rx_values):
-            rx = sum(rx_values)
-        if tx_values and all(isinstance(v, int) for v in tx_values):
-            tx = sum(tx_values)
+        interfaces = [n for n in networks.values() if isinstance(n, dict)]
+        rx = _sum_or_none([n.get("rx_bytes") for n in interfaces])
+        tx = _sum_or_none([n.get("tx_bytes") for n in interfaces])
 
     read = write = None
     entries = (stats.get("blkio_stats") or {}).get("io_service_bytes_recursive")

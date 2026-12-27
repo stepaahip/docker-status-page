@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
@@ -30,7 +30,7 @@ from app.templating import templates
 router = APIRouter(prefix="/networks")
 
 
-def _load_networks(containers):
+def _load_networks(containers: Optional[List[Dict[str, Any]]]) -> Tuple[List[Dict[str, Any]], bool]:
     """
     Networks joined with containers. Before the collector has network data
     (older collector), the list is built from the container rows only.

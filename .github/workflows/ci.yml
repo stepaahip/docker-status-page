@@ -71,6 +71,9 @@ jobs:
       - name: Formatting (ruff format --check)
         run: ruff format --check --diff .
 
+      - name: Type hints (mypy)
+        run: mypy
+
       - name: Tests with coverage
         # coverage.xml is for SonarQube; the markdown table goes to the run summary
         run: |

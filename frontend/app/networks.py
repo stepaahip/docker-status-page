@@ -191,7 +191,7 @@ def container_addresses(networks: Optional[List[Network]], container: Container)
     for network in networks or []:
         if network["name"] not in container.get("networks", []):
             continue
-        endpoint = next((e for e in network["containers"] if e["id"] == container["id"]), {})
+        endpoint: Dict[str, Any] = next((e for e in network["containers"] if e["id"] == container["id"]), {})
         gateways = [s["gateway"] for s in network["subnets"] if s.get("gateway")]
         result[network["name"]] = {
             "ipv4": strip_prefix(endpoint.get("ipv4")),
