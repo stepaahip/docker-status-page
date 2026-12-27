@@ -5,22 +5,15 @@ import sqlite3
 from contextlib import closing
 
 from app import inventory
+from tests.conftest import create_db, drop_table
 from tests.test_routes import add_row, iso
 
-# Same columns as the collector's `volumes` table
-VOLUMES_SCHEMA = """
-CREATE TABLE IF NOT EXISTS volumes (
-    name TEXT PRIMARY KEY, driver TEXT, scope TEXT, created_at TEXT, labels TEXT NOT NULL,
-    options TEXT NOT NULL, anonymous INTEGER NOT NULL, compose_project TEXT, last_seen_at TEXT NOT NULL,
-    size_bytes INTEGER, size_measured_at TEXT
-)
-"""
 ANON = "f" * 64
 
 
 def add_volume(db_path, name, anonymous=False, options=None, labels=None, project=None, age=3600, size=None):
+    create_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(VOLUMES_SCHEMA)
         conn.execute(
             "INSERT INTO volumes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -154,6 +147,7 @@ def test_container_detail_links_mounted_volume(db_path, client):
 
 def test_volumes_page_before_collector_upgrade(db_path, client):
     add_row(db_path)
+    drop_table(db_path, "volumes")
     assert "No volume data yet" in client.get("/volumes").text
 
 

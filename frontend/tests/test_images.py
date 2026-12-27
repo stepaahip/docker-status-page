@@ -5,7 +5,8 @@ import sqlite3
 from contextlib import closing
 
 from app import inventory
-from tests.test_routes import IMAGES_SCHEMA, add_row, iso
+from tests.conftest import create_db, drop_table
+from tests.test_routes import add_row, iso
 
 NGINX = "sha256:" + "1" * 64  # used by the default container row
 OLD = "sha256:" + "2" * 64
@@ -15,8 +16,8 @@ NGINX_SHORT, OLD_SHORT, DANGLING_SHORT = "1" * 12, "2" * 12, "3" * 12
 
 
 def add_image(db_path, image_id, tags=(), size=1000, labels=None, digests=(), command="run"):
+    create_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(IMAGES_SCHEMA)
         conn.execute(
             "INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -151,7 +152,8 @@ def test_container_pages_link_to_image(db_path, client):
 
 
 def test_images_page_before_collector_upgrade(db_path, client):
-    add_row(db_path)  # containers table only, no images table yet
+    add_row(db_path)
+    drop_table(db_path, "images")
     html = client.get("/images").text
     assert "No image data yet" in html
 
@@ -209,9 +211,6 @@ def test_images_real_disk_usage_from_host_usage(db_path, client):
     setup_images(db_path)
     assert "on disk:" not in client.get("/images").text  # not measured yet
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(
-            "CREATE TABLE host_usage (key TEXT PRIMARY KEY, value INTEGER, measured_at TEXT NOT NULL)"
-        )
         conn.execute("INSERT INTO host_usage VALUES ('image_layers_bytes', 600, ?)", (iso(30),))
     assert "on disk: 600 B" in client.get("/images").text
 

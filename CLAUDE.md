@@ -113,6 +113,9 @@ ruff check . && ruff format .
 - Work in small, verifiable steps matching docs/roadmap.md; do not jump ahead to later items
   unless asked.
 - When changing behavior, add or update tests in `collector/tests/`.
+- What one service writes and the other reads (DB schema, JSON in the columns, request/result files,
+  settings keys) is fixed in `contracts/` and checked by the tests of both services; change it there
+  too (contracts/README.md) and never edit the generated files by hand.
 - After finishing a roadmap item, update docs/roadmap.md and add the change to the
   `[Unreleased]` section of CHANGELOG.md — mark only verified items.
 - Documentation: README stays short (what it is, features, quick start, links); details go to

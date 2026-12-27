@@ -8,6 +8,11 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Changed
+
+- Contract tests between the collector and the dashboard (`contracts/`): database schema, stored
+  data, request files and settings keys are checked by the tests of both services.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

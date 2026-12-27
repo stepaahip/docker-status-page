@@ -7,28 +7,17 @@ from contextlib import closing
 import pytest
 
 from app import settings as app_settings
+from tests.conftest import CONTRACTS, create_db
 from tests.test_routes import add_row
 
 HEADERS = {"X-Requested-By": "dashboard"}
 REQUEST_ID = "0123456789abcdef0123456789abcdef"
 
-# What the collector publishes in app_status (collector/app/settings.py)
-COLLECTOR_STATUS = {
-    "fields": {
-        "COLLECTOR_INTERVAL_SECONDS": {"value": "60", "env": "30", "ui": "60", "source": "ui"},
-        "COLLECTOR_LOG_LEVEL": {"value": "INFO", "env": None, "ui": None, "source": "default"},
-        "COLLECTOR_COLLECT_SIZE": {"value": "true", "env": "true", "ui": None, "source": "env"},
-        "COLLECTOR_DISK_USAGE_INTERVAL_SECONDS": {
-            "value": "300",
-            "env": None,
-            "ui": None,
-            "source": "default",
-        },
-        "COLLECTOR_LOGS_MAX_MB": {"value": "50", "env": None, "ui": None, "source": "default"},
-    },
-    "read_only": {"COLLECTOR_MAX_WORKERS": "8", "COLLECTOR_INSPECT_SHOW_SECRETS": "false"},
-    "error": None,
-}
+# What the collector publishes in app_status, with an example of each source
+SAMPLE = json.loads((CONTRACTS / "sample_rows.json").read_text())
+COLLECTOR_STATUS = SAMPLE["app_status"][0]["value"]
+COLLECTOR_STATUS["fields"]["COLLECTOR_INTERVAL_SECONDS"].update(env="30")
+COLLECTOR_STATUS["fields"]["COLLECTOR_COLLECT_SIZE"].update(env="true", source="env")
 
 
 @pytest.fixture(autouse=True)
@@ -39,13 +28,8 @@ def clean_env(monkeypatch):
 
 def save(db_path, ui=None, status=None):
     """Write what the collector would write: saved web values and its published status."""
+    create_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS ui_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)"
-        )
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS app_status (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)"
-        )
         for key, value in (ui or {}).items():
             conn.execute("INSERT INTO ui_settings VALUES (?, ?, 'now')", (key, value))
         if status is not None:

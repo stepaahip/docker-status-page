@@ -7,17 +7,9 @@ from contextlib import closing
 import pytest
 
 from app.events import describe_event, signal_name, since_nano
+from tests.conftest import create_db, drop_table
 from tests.test_routes import add_row
 
-# Same columns as the collector's `events` table
-EVENTS_SCHEMA = """
-CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY, time_nano INTEGER NOT NULL, time TEXT NOT NULL,
-    container_id TEXT NOT NULL, container_name TEXT, image TEXT, compose_project TEXT,
-    action TEXT NOT NULL, exit_code INTEGER, signal TEXT, health TEXT,
-    UNIQUE (time_nano, container_id, action)
-)
-"""
 INSERT = """
 INSERT INTO events (time_nano, time, container_id, container_name, image, compose_project,
                     action, exit_code, signal, health)
@@ -42,8 +34,8 @@ def add_event(db_path, action, age_seconds=60, container_id="abc", name="web", *
         "health": None,
         **fields,
     }
+    create_db(db_path)
     with closing(sqlite3.connect(db_path)) as conn, conn:
-        conn.execute(EVENTS_SCHEMA)
         conn.execute(INSERT, row)
 
 
@@ -100,6 +92,7 @@ def test_events_tab_in_navigation(db_path, client):
 
 def test_events_page_without_events_table(db_path, client):
     add_row(db_path)
+    drop_table(db_path, "events")
     html = client.get("/events").text
     assert "No events yet" in html
 
@@ -193,4 +186,5 @@ def test_metrics_count_events_of_the_last_hour(db_path, client):
 
 def test_metrics_without_events_table(db_path, client):
     add_row(db_path)
+    drop_table(db_path, "events")
     assert 'container_events_last_hour{action="die"}' not in client.get("/metrics").text
