@@ -78,7 +78,7 @@ if one fails, fix it and publish `-rc.N+1`.
 
    | Check | What it proves |
    | --- | --- |
-   | Container checks ([`probe.py`](../scripts/rc-checks/probe.py), run inside the collector and frontend; a shell version in the proxy) | Not root, no capabilities, `no_new_privs`, read-only root filesystem, no setuid programs, no Docker socket; the collector has no internet and the proxy refuses stop, exec, delete and `/info`; the frontend cannot reach the proxy or write the database |
+   | Container checks ([`probe.py`](../scripts/rc-checks/probe.py), run inside the collector and frontend; a shell version in the proxy) | Not root, no capabilities, `no_new_privs`, read-only root filesystem, memory and process limits, no setuid programs, no Docker socket; the collector has no internet and the proxy refuses stop, exec, delete and `/info`; the frontend cannot reach the proxy or write the database |
    | [OWASP ZAP](https://www.zaproxy.org/docs/docker/baseline-scan/) baseline | Crawls the dashboard and checks headers, cookies, errors and reflected input; findings accepted on purpose are listed with a reason in [`zap-rules.tsv`](../scripts/rc-checks/zap-rules.tsv), any other warning fails |
    | [Nuclei](https://github.com/projectdiscovery/nuclei) | Known vulnerabilities, exposed files and misconfigurations (medium and higher, without DoS, fuzzing or intrusive templates); any finding fails |
 

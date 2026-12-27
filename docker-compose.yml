@@ -44,6 +44,10 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Limits, so that a fault here cannot take the host's memory or processes. Normal use is far
+    # below: 30-60 MiB and up to 25 processes and threads (HAProxy starts one thread per CPU)
+    mem_limit: 256m
+    pids_limit: 256
 
   collector:
     container_name: docker-status-collector
@@ -83,6 +87,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Opening container logs takes 5-7 times COLLECTOR_LOGS_MAX_MB (measured: 265-350 MiB at 50 MB)
+    mem_limit: ${COLLECTOR_MEMORY_LIMIT:-512m}
+    pids_limit: 256
 
   frontend:
     container_name: docker-status-frontend
@@ -111,6 +118,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 256
 
   # Optional SQLite CLI for inspecting the database (not started by default):
   #   docker compose run --rm sqlite

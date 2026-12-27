@@ -71,6 +71,15 @@ def setuid_files() -> list:
     return found
 
 
+def cgroup_limit(name):
+    """A limit of this container's cgroup (v2): a number as text, "max" = unlimited."""
+    try:
+        with open(f"/sys/fs/cgroup/{name}") as f:
+            return f.read().strip()
+    except OSError:
+        return "max"
+
+
 # --- Both services --------------------------------------------------------------------
 
 check(os.getuid() != 0, f"runs as a non-root user (uid {os.getuid()})")
@@ -86,6 +95,9 @@ except OSError:
 check(not os.path.exists("/var/run/docker.sock"), "has no Docker socket")
 suid = setuid_files()
 check(not suid, "has no setuid/setgid programs" + (f": {', '.join(suid[:5])}" if suid else ""))
+
+for limit in ("memory.max", "pids.max"):
+    check(cgroup_limit(limit) != "max", f"has a limit: {limit} = {cgroup_limit(limit)}")
 
 # --- Per service ----------------------------------------------------------------------
 
