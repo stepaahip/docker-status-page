@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app import db
 from app.db import _connect_read_only
 from tests.conftest import create_db
 
@@ -85,6 +86,25 @@ def test_no_database_shows_notice(db_path, client):
 def test_database_without_table_shows_notice(db_path, client):
     sqlite3.connect(db_path).close()  # empty file, no schema
     assert "No data yet" in client.get("/").text
+
+
+def test_missing_tables_are_not_logged_as_errors(db_path, client, caplog):
+    sqlite3.connect(db_path).close()
+    client.get("/")
+    assert "Could not read the database" not in caplog.text
+
+
+def test_locked_database_is_logged(db_path, client, caplog, monkeypatch):
+    add_row(db_path)
+    # Do not wait the default 5 seconds for the lock
+    real_connect = sqlite3.connect
+    monkeypatch.setattr(db.sqlite3, "connect", lambda *args, **kw: real_connect(*args, **kw, timeout=0))
+    with closing(real_connect(db_path)) as writer:
+        writer.execute("BEGIN EXCLUSIVE")
+        response = client.get("/")
+    assert response.status_code == 200
+    assert "No data yet" in response.text
+    assert "Could not read the database: database is locked" in caplog.text
 
 
 def test_fresh_data_renders_table(db_path, client):
