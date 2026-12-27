@@ -13,6 +13,11 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 - Contract tests between the collector and the dashboard (`contracts/`): database schema, stored
   data, request files and settings keys are checked by the tests of both services.
 
+### Fixed
+
+- The dashboard logs a warning when it cannot read the database (e.g. it stayed locked); before,
+  this looked exactly like "No data yet", with nothing in the log.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

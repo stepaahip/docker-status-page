@@ -8,9 +8,12 @@ The collector is the only writer. The dashboard opens the file with
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 def _connect_read_only(db_path: Path) -> sqlite3.Connection:
@@ -54,30 +57,28 @@ def fetch_containers(db_path: Path) -> Optional[List[Dict[str, Any]]]:
     yet (the collector has not created the database or table, or has not
     upgraded the schema yet).
     """
-    if not db_path.exists():
-        return None
-
-    conn = _connect_read_only(db_path)
-    try:
-        rows = conn.execute(SELECT_ALL).fetchall()
-    except sqlite3.OperationalError:
-        # "no such table" / "no such column": collector not started or not upgraded
-        return None
-    finally:
-        conn.close()
-    return [_decode(r) for r in rows]
+    rows = _fetch_rows(db_path, SELECT_ALL)
+    return None if rows is None else [_decode(r) for r in rows]
 
 
 def _fetch_rows(
     db_path: Path, sql: str, params: Optional[Dict[str, Any]] = None
 ) -> Optional[List[sqlite3.Row]]:
-    """Run a constant SELECT with parameters; None if the file or table does not exist yet."""
+    """
+    Run a constant SELECT with parameters; None if there is nothing to read: the
+    file, table or column does not exist yet (collector not started or not
+    upgraded, normal at first start), or the query failed, e.g. because the
+    database stayed locked. A failure is logged, or it would look like "no data".
+    """
     if not db_path.exists():
         return None
     conn = _connect_read_only(db_path)
     try:
         return conn.execute(sql, params or {}).fetchall()
-    except sqlite3.OperationalError:
+    except sqlite3.OperationalError as exc:
+        # SQLite has one error code for all of these, only the message tells them apart
+        if not str(exc).startswith(("no such table", "no such column")):
+            logger.warning("Could not read the database: %s", exc)
         return None
     finally:
         conn.close()
@@ -160,19 +161,11 @@ def fetch_ui_settings(db_path: Path) -> Dict[str, str]:
 
 def fetch_app_status(db_path: Path, key: str) -> Optional[Dict[str, Any]]:
     """A JSON document published by the collector (e.g. "settings"), or None if there is none."""
-    if not db_path.exists():
-        return None
-    conn = _connect_read_only(db_path)
-    try:
-        row = conn.execute("SELECT value FROM app_status WHERE key = ?", (key,)).fetchone()
-    except sqlite3.OperationalError:
-        return None  # older collector without the table
-    finally:
-        conn.close()
-    if row is None:
+    rows = _fetch_rows(db_path, "SELECT value FROM app_status WHERE key = :key", {"key": key})
+    if not rows:
         return None
     try:
-        value = json.loads(row["value"])
+        value = json.loads(rows[0]["value"])
     except ValueError:
         return None
     return value if isinstance(value, dict) else None

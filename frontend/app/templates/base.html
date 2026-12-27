@@ -58,7 +58,7 @@
 
   <main>
     {% if no_data and not show_without_data %}
-      <p class="notice">No data yet. Start the collector to populate the database.</p>
+      <p class="notice">No data yet. Start the collector to populate the database; if it is already running, see the logs of both containers.</p>
     {% else %}
       {% if is_stale and not no_data %}
       <p class="notice notice-stale">
