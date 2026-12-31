@@ -1,0 +1,34 @@
+{# One chart from app/charts.py. No style attributes: the Content-Security-Policy forbids them. #}
+{% macro chart_card(chart) %}
+<section class="card chart">
+  <h4>{{ chart.title }}{% if chart.note %} <span class="muted">{{ chart.note }}</span>{% endif %}</h4>
+  <ul class="chart-legend">
+    {% for line in chart.lines %}
+    <li>
+      {% if line.name %}<span class="chart-key chart-key-{{ loop.index }}"></span>{{ line.name }}{% endif %}
+      now <strong>{{ line.now }}</strong> <span class="muted">max {{ line.maximum }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <svg viewBox="0 0 480 140" role="img" aria-label="{{ chart.title }}:{% for line in chart.lines %} {{ line.name }} now {{ line.now }}, max {{ line.maximum }}{{ ';' if not loop.last }}{% endfor %}">
+    {% for y, label in chart.y_ticks %}
+    <line class="chart-grid" x1="58" x2="472" y1="{{ y }}" y2="{{ y }}"/>
+    <text class="chart-label" x="52" y="{{ y + 3 }}" text-anchor="end">{{ label }}</text>
+    {% endfor %}
+    {% for x, label, anchor in chart.x_ticks %}
+    <text class="chart-label" x="{{ x }}" y="134" text-anchor="{{ anchor }}">{{ label }}</text>
+    {% endfor %}
+    {% for line in chart.lines %}
+    <g class="chart-series-{{ loop.index }}">
+      {% if line.area %}<path class="chart-area" d="{{ line.area }}"/>{% endif %}
+      {% if line.path %}<path class="chart-line" d="{{ line.path }}"/>{% endif %}
+      {% for x, y in line.dots %}<circle class="chart-dot" cx="{{ x }}" cy="{{ y }}" r="2.5"/>{% endfor %}
+    </g>
+    {% endfor %}
+    {# Hover areas on top: <title> is the browser's own tooltip #}
+    {% for slot in chart.slots %}
+    <g class="chart-slot"><title>{{ slot.text }}</title><rect x="{{ slot.x }}" y="10" width="{{ slot.width }}" height="108"/><line x1="{{ slot.cursor }}" x2="{{ slot.cursor }}" y1="10" y2="118"/></g>
+    {% endfor %}
+  </svg>
+</section>
+{% endmacro %}

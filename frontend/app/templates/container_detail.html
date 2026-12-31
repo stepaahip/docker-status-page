@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badges, port_list, event_badge with context %}
+{% from "_charts.html" import chart_card %}
 {% set active = "containers" %}
 
 {% block title %}{{ container.name if container else "Not found" }} · Docker Status Page{% endblock %}
@@ -110,6 +111,31 @@
     </dl>
   </section>
 </div>
+
+{% if history %}
+<section id="history">
+  <h3>History</h3>
+  {% if not history.enabled %}
+  <p class="muted">Turned off: <code>COLLECTOR_HISTORY_MINUTES</code> is 0 (<a href="/settings">Settings</a>).</p>
+  {% else %}
+  <div class="chips history-periods" aria-label="Period">
+    {% for minutes, title in history.periods.items() %}
+    <a class="chip{% if minutes == history.period %} active{% endif %}" href="{{ url_with(request, period=minutes) }}#history">{{ title }}</a>
+    {% endfor %}
+  </div>
+  {% if history.charts %}
+  <div class="charts">
+    {% for chart in history.charts %}{{ chart_card(chart) }}{% endfor %}
+  </div>
+  <p class="hint">
+    One point per collector pass; hover for the values. 0 = the container was stopped or restarted,
+    a gap = no data (the collector was not running or Docker returned no stats).
+    {% if history.charts | selectattr("averaged") | list %}Neighbouring points are averaged for this period; max is the real peak.{% endif %}
+  </p>
+  {% else %}<p class="muted">No data in this period yet: a point is added on every collector pass.</p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
 
 {% if c.health or c.health_log %}
 <section>

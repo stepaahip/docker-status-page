@@ -49,6 +49,7 @@ class Field:
     kind: str  # "int", "bool" or "choice"
     choices: Tuple[str, ...] = ()
     unit: str = ""
+    minimum: int = 1  # for the input field; the collector checks the value
 
 
 FIELDS = (
@@ -116,6 +117,15 @@ FIELDS = (
         "collector",
         "int",
         unit="days",
+    ),
+    Field(
+        "COLLECTOR_HISTORY_MINUTES",
+        "Metrics history",
+        "Charts on the container page: how long the points are kept (up to 1440 = 24 hours, 0 = off).",
+        "collector",
+        "int",
+        unit="min",
+        minimum=0,
     ),
     Field(
         "COLLECTOR_LOG_LEVEL",

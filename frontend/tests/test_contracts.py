@@ -10,7 +10,7 @@ from contextlib import closing
 
 import pytest
 
-from app import db, logs, settings, trigger
+from app import db, history, logs, settings, trigger
 from tests.conftest import CONTRACTS, create_db
 
 PROTOCOL = json.loads((CONTRACTS / "file_protocol.json").read_text())
@@ -82,6 +82,16 @@ def test_events_are_read(sample_db):
         ("start", "shop-web-1"),
     ]
     assert events[0]["exit_code"] == 137 and events[1]["signal"] == "9" and events[2]["health"] == "unhealthy"
+
+
+def test_history_is_read(sample_db):
+    # Not through the page either: it shows the last minutes, the sample has a fixed date
+    [point] = db.fetch_history(sample_db, WEB, since_ms=0)
+    assert (point["running"], point["cpu_percent"], point["net_rx_bytes"]) == (1, 10.0, 1000)
+    [stopped] = db.fetch_history(sample_db, WORKER, since_ms=0)
+    assert (stopped["running"], stopped["cpu_percent"]) == (0, None)
+    cpu = history.build_charts([point], now_ms=point["time_ms"], minutes=5)[0]
+    assert cpu.lines[0].now == "10.0%"
 
 
 def test_collector_settings_status_is_complete(sample_db):

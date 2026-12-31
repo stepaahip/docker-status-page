@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS metrics_history (
 ) WITHOUT ROWID
 """
 METRICS_HISTORY_INDEX = "CREATE INDEX IF NOT EXISTS metrics_history_by_time ON metrics_history (time_ms)"
-# About 20 MB: 24 hours of 60 containers at the default interval
+# About 50 MB: 24 hours of 60 containers at the default interval
 MAX_HISTORY_ROWS = 200_000
 # A paused container still holds its memory, but Docker gives no stats for it: unknown, not 0
 RUNNING_STATES = ("running", "paused")

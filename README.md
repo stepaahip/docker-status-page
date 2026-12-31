@@ -21,6 +21,8 @@ JavaScript framework, three small containers.
 - **"Needs attention"** block: unhealthy, crashed (with the exit code explained), killed by OOM,
   restart loops.
 - Detail page: state, resources (also network and disk I/O, processes), ports, networks with IP and MAC addresses, mounts, all labels.
+- **History:** small charts of CPU, memory, network and disk I/O for the last 5 / 15 / 60 minutes
+  (up to 24 hours).
 - **Logs** (last 100 / 500 / 1000 lines or all, size-capped, downloadable) and the full
   **`docker inspect`** JSON on demand, in a separate tab, never stored; secret-looking environment
   values are hidden.

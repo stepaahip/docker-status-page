@@ -72,8 +72,10 @@ ruff check . && ruff format . && mypy
   values in driver options and inspect environment variables), `trigger.py` (manual refresh), `settings.py` (Settings page requests), `healthcheck.py`. Keep SQL inside `db.py`.
 - Storage model: one latest snapshot per container ID (images: per ID, volumes: per name, networks: per ID), written with
   `INSERT ... ON CONFLICT(id) DO UPDATE`. Labels and networks stored as JSON text.
-  No time-series history unless explicitly requested; the one exception is the `events` table
-  (Docker container events, retention days + 10 000 rows max).
+  No time-series history unless explicitly requested; the exceptions are the `events` table
+  (Docker container events, retention days + 10 000 rows max) and `metrics_history` (points for the
+  charts, `COLLECTOR_HISTORY_MINUTES` + 200 000 rows max). In the charts a stopped or restarted
+  container is 0 (owner decision), unknown data is a gap.
 - Use the `sqlite3` standard library with parameterized queries only — never build SQL
   with string formatting.
 - Use the Docker SDK for Python (`docker`), not shelling out to the `docker` CLI.

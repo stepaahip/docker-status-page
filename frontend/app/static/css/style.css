@@ -448,3 +448,39 @@ dl.commands .copy-cmd code { flex: 1; white-space: normal; max-width: none; }
   margin: 0; max-height: 12em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font-size: 12px;
 }
+
+/* Metrics history on the container page (SVG from templates/_charts.html). The two line
+   colours are checked for contrast and colour blindness in both themes. */
+:root {
+  --chart-1: light-dark(#257de0, #338ced);
+  --chart-2: light-dark(#f47230, #e76624);
+}
+
+.history-periods { margin: 0 0 12px; }
+
+/* Two columns, one on narrow screens */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; }
+
+.chart h4 { margin: 12px 0 2px; font-size: 14px; }
+.chart h4 .muted { font-weight: 400; font-size: 12px; }
+.chart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.chart-key { display: inline-block; width: 14px; height: 3px; margin-right: 6px; border-radius: 2px; vertical-align: middle; }
+.chart-key-1 { background: var(--chart-1); }
+.chart-key-2 { background: var(--chart-2); }
+
+.chart-series-1 { color: var(--chart-1); }
+.chart-series-2 { color: var(--chart-2); }
+.chart-line { fill: none; stroke: currentcolor; stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.chart-area { fill: currentcolor; opacity: .1; }
+.chart-dot { fill: currentcolor; }
+.chart-grid { stroke: var(--border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.chart-label { fill: var(--muted); font-size: 9px; }
+
+.chart-slot rect { fill: transparent; }
+.chart-slot line { stroke: var(--muted); stroke-width: 1px; vector-effect: non-scaling-stroke; visibility: hidden; }
+.chart-slot:hover line { visibility: visible; }
+
+/* The drawing shrinks with the screen, its text should not */
+@media (max-width: 600px) { .chart-label { font-size: 12px; } }
