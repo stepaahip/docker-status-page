@@ -145,13 +145,20 @@ unhealthy.
 Default file: `/data/docker_status.db` in the `data` volume (`db/data/docker_status.db` when
 running outside Docker). The schema is created by the collector on start.
 
-- **Events:** the `events` table is the only history: one row per Docker container event, kept for
+- **Metrics history:** `metrics_history` holds one row per container and pass (CPU, memory, network
+  and block I/O totals, PIDs, whether it was running, its start time) for the charts on the
+  container page. It takes no extra Docker requests. Every pass deletes rows older than
+  `COLLECTOR_HISTORY_MINUTES`, rows of removed containers and everything above 200 000 rows. The
+  totals are stored as Docker reports them; the dashboard computes the rates (`app/history.py`) and
+  draws the charts as SVG (`app/charts.py`). The start time shows a restart, after which the totals
+  begin at 0 again.
+- **Events:** one row per Docker container event, kept for
   `COLLECTOR_EVENTS_RETENTION_DAYS` and at most 10 000 rows (see [Docker events](#docker-events)).
 - **Settings:** `ui_settings (key, value, updated_at)` holds only the values saved on the
   Settings page; `app_status (key, value, updated_at)` holds status JSON the collector publishes
   for the dashboard (effective settings and their sources).
 - **Latest state only:** one row per container ID, image ID, volume name and network ID, written with
-  `INSERT ... ON CONFLICT DO UPDATE`. No history.
+  `INSERT ... ON CONFLICT DO UPDATE`. Only the two tables above keep more.
 - All rows seen in a pass get the same `last_seen_at`; after a successful listing, rows with an
   older value (objects removed from Docker) are deleted. If the listing fails, nothing is deleted;
   if one container's snapshot fails, its previous row is kept.

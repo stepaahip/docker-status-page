@@ -62,7 +62,7 @@ def published_status(conn):
 
 def test_load_runtime_defaults():
     runtime = s.load_runtime({})
-    assert runtime == s.RuntimeSettings(30, "INFO", True, 300, 50, 7)
+    assert runtime == s.RuntimeSettings(30, "INFO", True, 300, 50, 7, 60)
     assert runtime.logs_max_bytes == 50 * 1024 * 1024
     assert runtime.display()["COLLECTOR_COLLECT_SIZE"] == "true"
 
@@ -80,6 +80,9 @@ def test_overrides_win_over_the_environment():
         ({"COLLECTOR_INTERVAL_SECONDS": "soon"}, "must be an integer"),
         ({"COLLECTOR_LOG_LEVEL": "LOUD"}, "COLLECTOR_LOG_LEVEL must be one of DEBUG, INFO, WARNING, ERROR"),
         ({"COLLECTOR_COLLECT_SIZE": "maybe"}, "COLLECTOR_COLLECT_SIZE must be true or false"),
+        ({"COLLECTOR_HISTORY_MINUTES": "-1"}, "COLLECTOR_HISTORY_MINUTES must be between 0 .off. and 1440"),
+        ({"COLLECTOR_HISTORY_MINUTES": "1441"}, "COLLECTOR_HISTORY_MINUTES must be between 0 .off. and 1440"),
+        ({"COLLECTOR_HISTORY_MINUTES": "hour"}, "must be an integer"),
         ({"DASHBOARD_THEME": "blue"}, "DASHBOARD_THEME must be one of light, dark, system"),
         ({"DASHBOARD_REFRESH_SECONDS": "-5"}, "DASHBOARD_REFRESH_SECONDS must be greater than 0"),
         ({"COLLECTOR_INSPECT_SHOW_SECRETS": "true"}, "cannot be changed on the Settings page"),

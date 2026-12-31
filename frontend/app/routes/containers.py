@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Optional
 
 from fastapi import APIRouter, Request
@@ -10,6 +11,7 @@ from fastapi.responses import HTMLResponse
 from app import config
 from app.db import fetch_events, fetch_networks
 from app.events import RECENT_EVENTS_LIMIT
+from app.history import load_history
 from app.networks import container_addresses
 from app.routes.common import (
     SORT_KEYS,
@@ -94,7 +96,7 @@ def container_list(
 
 
 @router.get("/containers/{container_id}", response_class=HTMLResponse)
-def container_detail(request: Request, container_id: str) -> HTMLResponse:
+def container_detail(request: Request, container_id: str, period: Optional[str] = None) -> HTMLResponse:
     containers = load_containers()
     container = next((c for c in containers or [] if c["id"] == container_id), None)
 
@@ -105,6 +107,9 @@ def container_detail(request: Request, container_id: str) -> HTMLResponse:
         if container
         else []
     )
+    # `period` = minutes shown in the charts
+    now_ms = int(time.time() * 1000)
+    history = load_history(config.get_db_path(), container, period, now_ms) if container else None
 
     return templates.TemplateResponse(
         request,
@@ -115,6 +120,7 @@ def container_detail(request: Request, container_id: str) -> HTMLResponse:
             "container_id": container_id,
             "addresses": addresses,
             "recent_events": recent_events,
+            "history": history,
         },
         # Removed containers disappear from the DB: answer 404, not an error
         status_code=200 if container or containers is None else 404,

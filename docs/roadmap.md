@@ -45,14 +45,18 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Release candidate checks (`scripts/rc-checks.sh`), gitleaks and Hadolint in CI, browser
   security headers.
 
+## Release 1.5
+
+- [x] Internal quality: contract tests between the services, type checks with mypy, memory and
+  process limits, checker images updated by Dependabot.
+- [x] Short metrics history with small charts on the container page: CPU, memory, network and block
+  I/O for the last 5 / 15 / 60 minutes (kept for 1 hour by default, at most 24).
+
 ## After 1.0
 
 In order of priority:
 
-1. **Short metrics history with small charts** on the container page: CPU, memory and more for the
-   last minutes (e.g. 5 / 30 / 60). Interval and storage to be decided: it is the first data kept
-   beyond the latest state.
-2. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
+1. **Optional HTTPS reverse proxy (Caddy)** in a separate `docker-compose.proxy.yml`:
    - `https://docker-status-page.internal` with Caddy's own local CA (`tls internal`, the root
      certificate is imported once into the browser or OS), or a real Let's Encrypt certificate for
      an own domain through the DNS-01 challenge;
@@ -62,12 +66,12 @@ In order of priority:
    - name resolution through `/etc/hosts` or the local DNS; instructions for using an existing
      proxy (Traefik, Nginx Proxy Manager) instead.
    The default stays `127.0.0.1` without a proxy.
-3. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
+2. **Authentication with LDAP / Active Directory**, through the reverse proxy above (forward auth
    with e.g. Authelia or Authentik) or built into the dashboard: to be decided. Required before the
    dashboard may be reachable from other machines.
-4. **Image update check.** Show whether a newer image is available in the registry for a
+3. **Image update check.** Show whether a newer image is available in the registry for a
    container's tag (digest comparison); show only, never update.
-5. **Image vulnerability scanning** with Trivy:
+4. **Image vulnerability scanning** with Trivy:
     - a **Scan** button on the image page and a scheduled scan of all images in use (set in
       Settings); vulnerability counts in the images table and in `/metrics`
       (`docker_status_image_vulnerabilities{severity}`);
@@ -76,7 +80,7 @@ In order of priority:
       a new always-running `scanner` container (network for the vulnerability database, **no**
       Docker socket) takes the jobs one by one and scans the files
       (`trivy image --input`, as in CI); the collector stores the results and removes the files.
-6. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
+5. **Read-only JSON API** (`/api/containers`, …) for scripts and home dashboards; needs careful
     thought about what it exposes.
 
 ## Not planned

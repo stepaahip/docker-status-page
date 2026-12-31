@@ -79,6 +79,22 @@ CREATE TABLE images (
     working_dir   TEXT
 );
 
+CREATE TABLE metrics_history (
+    container_id       TEXT NOT NULL,
+    time_ms            INTEGER NOT NULL,  -- start of the pass, Unix time in milliseconds
+    running            INTEGER NOT NULL,  -- 0 = stopped: the charts show 0, not "unknown"
+    started_at         TEXT,
+    cpu_percent        REAL,              -- NULL = unknown
+    mem_usage_bytes    INTEGER,
+    net_rx_bytes       INTEGER,
+    net_tx_bytes       INTEGER,
+    block_read_bytes   INTEGER,
+    block_write_bytes  INTEGER,
+    pids               INTEGER,
+    PRIMARY KEY (container_id, time_ms)
+) WITHOUT ROWID
+;
+
 CREATE TABLE networks (
     id               TEXT PRIMARY KEY,
     name             TEXT NOT NULL,
@@ -122,3 +138,5 @@ CREATE TABLE volumes (
 CREATE INDEX events_by_container ON events (container_id, time_nano);
 
 CREATE INDEX events_by_time ON events (time_nano);
+
+CREATE INDEX metrics_history_by_time ON metrics_history (time_ms);

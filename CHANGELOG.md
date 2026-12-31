@@ -8,6 +8,14 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+### Added
+
+- **Metrics history** on the container page: charts of CPU, memory, network and block I/O for the
+  last 5, 15 or 60 minutes, drawn on the server as SVG (no JavaScript). A stopped or restarted
+  container is shown as 0, missing data as a gap.
+- `COLLECTOR_HISTORY_MINUTES` (default 60, at most 1440, 0 = off), also on the Settings page: how
+  long the history is kept in the new `metrics_history` table.
+
 ### Changed
 
 - Contract tests between the collector and the dashboard (`contracts/`): database schema, stored

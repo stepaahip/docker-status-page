@@ -20,7 +20,7 @@
     {%- endfor %}
   </select>
   {%- else -%}
-  <input id="setting-{{ f.key }}" type="number" min="1" step="1" inputmode="numeric"
+  <input id="setting-{{ f.key }}" type="number" min="{{ f.minimum }}" step="1" inputmode="numeric"
          data-key="{{ f.key }}" data-initial="{{ item.value or '' }}" value="{{ item.value or '' }}"
          {% if disabled %}disabled{% endif %}>
   {%- endif -%}

@@ -15,7 +15,7 @@ only reads: it never starts, stops or removes anything. Where cleaning up makes 
 | `/` | "Needs attention" block and container table: status + health, image, CPU, memory, disk (writable layer), published ports (links), networks, start time |
 | `/?q=…&state=…&sort=…&order=…` | Search, quick filters and sorting (see below) |
 | `/?label=key`, `/?label=key=value`, `/?network=name` | Container table filtered by label or network |
-| `/containers/<id>` | Details: overview, resources (CPU, memory, disk, network and block I/O, processes), state, last healthcheck results, recent events, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
+| `/containers/<id>` | Details: overview, resources (CPU, memory, disk, network and block I/O, processes), state, metrics history, last healthcheck results, recent events, published ports, networks with IPv4/IPv6/MAC and gateway, mounts, all labels |
 | `/containers/<id>/logs?lines=…` | Container logs on demand |
 | `/containers/<id>/inspect` | Full `docker inspect` JSON on demand |
 | `/compose`, `/compose/<project>` | Docker Compose projects and project details |
@@ -55,6 +55,21 @@ container it adds how many checks failed in a row and the first line of the last
 output, which usually says why (`connection refused`, an HTTP status, …); the container page lists
 the last 5 results with their full output (up to 1 KB each). Exit codes are explained
 on the detail page (e.g. `137` = SIGKILL: `docker kill`, stop timeout or out of memory).
+
+## Metrics history
+
+The **History** block on the container page has four charts: CPU, memory, network (received / sent)
+and block I/O (read / write), for the last 5, 15 or 60 minutes (`?period=`). If
+`COLLECTOR_HISTORY_MINUTES` (Settings page) is more than 60, the whole kept time is offered too.
+
+- One point per collector pass, so 5 minutes are about 10 points at the default interval. Hover
+  over a chart for the values and the time (UTC). Network and block I/O are rates between two passes.
+- **0** means the container was stopped; a restart is a drop to 0. **A gap** means unknown: the
+  collector was not running, or Docker returned no stats (also while a container is paused).
+- The scale goes from 0 to the largest value of the period; the memory limit is written next to
+  the title. With more than 240 points neighbours are averaged; "max" is still the real peak.
+- The history belongs to the container: a recreated one (`docker compose up` after a change) starts
+  with an empty history. For long-term history use [Prometheus](metrics.md).
 
 ## Events
 

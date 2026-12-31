@@ -244,3 +244,20 @@ def count_events_by_action(db_path: Path, since_nano: int) -> Optional[Dict[str,
     """Events per action since the given time; None before the collector created the table."""
     rows = _fetch_rows(db_path, EVENTS_BY_ACTION, {"since_nano": since_nano})
     return None if rows is None else {r["action"]: r["n"] for r in rows}
+
+
+# --- Metrics history (written by the collector on every pass) ---------------------
+
+SELECT_HISTORY = """
+    SELECT time_ms, running, started_at, cpu_percent, mem_usage_bytes,
+           net_rx_bytes, net_tx_bytes, block_read_bytes, block_write_bytes, pids
+    FROM metrics_history
+    WHERE container_id = :container_id AND time_ms >= :since_ms
+    ORDER BY time_ms
+"""
+
+
+def fetch_history(db_path: Path, container_id: str, since_ms: int) -> Optional[List[Dict[str, Any]]]:
+    """A container's points, oldest first; None before the collector created the table."""
+    rows = _fetch_rows(db_path, SELECT_HISTORY, {"container_id": container_id, "since_ms": since_ms})
+    return None if rows is None else [dict(r) for r in rows]

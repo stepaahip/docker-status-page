@@ -7,6 +7,9 @@ holding its latest snapshot. Every collector run writes rows with the same
 objects removed from Docker. The small `host_usage` table keeps host-wide
 values from `docker system df`.
 
+Two tables keep more than the latest state, both limited in time and rows:
+`events` and `metrics_history` (points for the charts on the container page).
+
 All statements are constants with `?` / `:name` placeholders: values are
 never formatted into the SQL text.
 """
@@ -181,6 +184,41 @@ INSERT OR IGNORE INTO events (
 ) VALUES (
     :time_nano, :time, :container_id, :container_name, :image, :compose_project,
     :action, :exit_code, :signal, :health
+)
+"""
+
+# Points for the charts on the container page: one per container and pass. Network and
+# block I/O are stored as Docker reports them, totals since the container started; the
+# dashboard computes the rates. started_at tells it when these totals began again at 0.
+METRICS_HISTORY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS metrics_history (
+    container_id       TEXT NOT NULL,
+    time_ms            INTEGER NOT NULL,  -- start of the pass, Unix time in milliseconds
+    running            INTEGER NOT NULL,  -- 0 = stopped: the charts show 0, not "unknown"
+    started_at         TEXT,
+    cpu_percent        REAL,              -- NULL = unknown
+    mem_usage_bytes    INTEGER,
+    net_rx_bytes       INTEGER,
+    net_tx_bytes       INTEGER,
+    block_read_bytes   INTEGER,
+    block_write_bytes  INTEGER,
+    pids               INTEGER,
+    PRIMARY KEY (container_id, time_ms)
+) WITHOUT ROWID
+"""
+METRICS_HISTORY_INDEX = "CREATE INDEX IF NOT EXISTS metrics_history_by_time ON metrics_history (time_ms)"
+# About 50 MB: 24 hours of 60 containers at the default interval
+MAX_HISTORY_ROWS = 200_000
+# A paused container still holds its memory, but Docker gives no stats for it: unknown, not 0
+RUNNING_STATES = ("running", "paused")
+
+INSERT_HISTORY_POINT = """
+INSERT OR REPLACE INTO metrics_history (
+    container_id, time_ms, running, started_at, cpu_percent, mem_usage_bytes,
+    net_rx_bytes, net_tx_bytes, block_read_bytes, block_write_bytes, pids
+) VALUES (
+    :id, :time_ms, :running, :started_at, :cpu_percent, :mem_usage_bytes,
+    :net_rx_bytes, :net_tx_bytes, :block_read_bytes, :block_write_bytes, :pids
 )
 """
 
@@ -379,6 +417,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(EVENTS_SCHEMA)
     for statement in EVENTS_INDEXES:
         conn.execute(statement)
+    conn.execute(METRICS_HISTORY_SCHEMA)
+    conn.execute(METRICS_HISTORY_INDEX)
     for table, columns in ADDED_TABLE_COLUMNS.items():
         existing_columns = {row["name"] for row in conn.execute(TABLE_INFO[table])}
         for column, statement in columns.items():
@@ -618,3 +658,47 @@ def prune_events(conn: sqlite3.Connection, older_than_nano: int, max_rows: int) 
 def fetch_events(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
     """All events, newest first (used by tests; the dashboard has its own queries)."""
     return [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY time_nano DESC, id DESC")]
+
+
+# --- Metrics history ------------------------------------------------------------
+
+
+def insert_history_point(conn: sqlite3.Connection, snapshot: ContainerSnapshot, time_ms: int) -> None:
+    """Add one container's values of this pass to the history (the caller commits)."""
+    row = {
+        "id": snapshot.id,
+        "time_ms": time_ms,
+        "running": int(snapshot.status in RUNNING_STATES),
+        "started_at": snapshot.started_at,
+        "cpu_percent": snapshot.cpu_percent,
+        "mem_usage_bytes": snapshot.mem_usage_bytes,
+        "net_rx_bytes": snapshot.net_rx_bytes,
+        "net_tx_bytes": snapshot.net_tx_bytes,
+        "block_read_bytes": snapshot.block_read_bytes,
+        "block_write_bytes": snapshot.block_write_bytes,
+        "pids": snapshot.pids,
+    }
+    conn.execute(INSERT_HISTORY_POINT, row)
+
+
+def prune_history(conn: sqlite3.Connection, older_than_ms: int, max_rows: int = MAX_HISTORY_ROWS) -> None:
+    """
+    Delete points older than the given time, points of removed containers and all but
+    about the newest max_rows points (the caller commits).
+    """
+    conn.execute("DELETE FROM metrics_history WHERE time_ms < ?", (older_than_ms,))
+    conn.execute("DELETE FROM metrics_history WHERE container_id NOT IN (SELECT id FROM containers)")
+    # Whole passes are deleted: all points of a pass have the same time
+    conn.execute(
+        """
+        DELETE FROM metrics_history WHERE time_ms <= (
+            SELECT time_ms FROM metrics_history ORDER BY time_ms DESC LIMIT 1 OFFSET ?
+        )
+        """,
+        (max_rows,),
+    )
+
+
+def clear_history(conn: sqlite3.Connection) -> None:
+    """Delete the whole history: it was turned off (the caller commits)."""
+    conn.execute("DELETE FROM metrics_history")

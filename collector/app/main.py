@@ -35,7 +35,7 @@ from app.collector import CollectResult, SizeMap, apply_sizes, collect_snapshots
 from app.docker_client import get_client
 from app.inventory import collect_images, collect_networks, collect_volumes, fetch_disk_usage
 from app.models import ContainerSnapshot, ImageSnapshot, NetworkSnapshot, VolumeSnapshot
-from app.settings import SettingsManager
+from app.settings import RuntimeSettings, SettingsManager
 
 logger = logging.getLogger(__name__)
 
@@ -126,12 +126,28 @@ def _save_inventory(
     db.delete_missing(conn, seen_at, "networks")
 
 
+def _save_history(
+    conn: sqlite3.Connection, results: List[CollectResult], seen_at: datetime, history_minutes: int
+) -> None:
+    """Add a point per container for the charts and drop the old ones. 0 minutes = history is off."""
+    if history_minutes == 0:
+        db.clear_history(conn)
+        return
+    time_ms = int(seen_at.timestamp() * 1000)
+    for r in results:
+        # No snapshot = values unknown: no point, so the chart shows a gap
+        if r.snapshot is not None:
+            db.insert_history_point(conn, r.snapshot, time_ms)
+    db.prune_history(conn, older_than_ms=time_ms - history_minutes * 60_000)
+
+
 def run_once(
     client: DockerClient,
     conn: sqlite3.Connection,
     max_workers: int,
     print_json: bool = False,
     collect_size: bool = False,
+    history_minutes: int = config.DEFAULT_HISTORY_MINUTES,
 ) -> PassStats:
     """
     Run one collection pass: read all containers, images, volumes and networks from
@@ -143,7 +159,8 @@ def run_once(
 
     # One timestamp for the whole pass: every container seen now gets it,
     # so rows with an older timestamp belong to removed containers.
-    run_started_at = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    run_started_at = now.isoformat()
 
     containers = client.containers.list(all=True)
 
@@ -162,6 +179,8 @@ def run_once(
     with conn:
         saved, failed, removed = _save_containers(conn, results, sizes, run_started_at, print_json)
         _save_inventory(conn, images, volumes, networks, run_started_at)
+        # After the removed containers are deleted: their history goes with them
+        _save_history(conn, results, now, history_minutes)
 
     return PassStats(
         found=len(containers),
@@ -198,7 +217,7 @@ def _safe_pass(
     conn: sqlite3.Connection,
     max_workers: int,
     print_json: bool,
-    collect_size: bool,
+    current: RuntimeSettings,
 ) -> tuple[Optional[DockerClient], bool]:
     """
     Run one pass without letting errors stop the service.
@@ -208,7 +227,7 @@ def _safe_pass(
     try:
         if client is None:
             client = _connect_docker(max_workers)
-        stats = run_once(client, conn, max_workers, print_json, collect_size)
+        stats = run_once(client, conn, max_workers, print_json, current.collect_size, current.history_minutes)
     except Exception:
         logger.exception("Collection pass failed; will retry on the next pass")
         if client is not None:
@@ -296,7 +315,7 @@ def _run_single_pass(
 ) -> int:
     """--once: one pass, then exit. Returns the exit code."""
     collect_size = settings.current.collect_size
-    client, ok = _safe_pass(None, conn, max_workers, print_json, collect_size)
+    client, ok = _safe_pass(None, conn, max_workers, print_json, settings.current)
     if ok and collect_size:
         measure_disk_usage(client, conn)
     return 0 if ok else 1
@@ -373,7 +392,7 @@ def _collect_until_stopped(
         # started. A request made during the pass stays for the next pass, so
         # the user always gets data collected after the click.
         manual = trigger.is_requested(trigger_dir)
-        client, ok = _safe_pass(client, conn, max_workers, print_json, current.collect_size)
+        client, ok = _safe_pass(client, conn, max_workers, print_json, current)
         if ok and heartbeat_file is not None:
             # The current interval for the health check (it may differ from the environment)
             heartbeat_file.write_text(str(current.interval_seconds), encoding="utf-8")
