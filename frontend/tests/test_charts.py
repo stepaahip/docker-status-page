@@ -2,7 +2,18 @@
 
 import pytest
 
-from app.charts import BOTTOM, LEFT, MAX_POINTS, RIGHT, TOP, Series, average_neighbours, draw_chart, nice_step
+from app.charts import (
+    BOTTOM,
+    LEFT,
+    MAX_POINTS,
+    RIGHT,
+    TOP,
+    Series,
+    average_neighbours,
+    draw_chart,
+    nice_step,
+    tick_labels,
+)
 from app.templating import format_percent
 
 LABELS = ("−1 min", "−30 s", "now")
@@ -30,6 +41,21 @@ def draw(*segments, **options):
 )
 def test_nice_step(largest, binary, step):
     assert nice_step(largest, binary) == step
+
+
+@pytest.mark.parametrize(
+    ("step", "steps", "binary", "labels"),
+    [
+        (0.2, 3, False, ["0%", "0.2%", "0.4%", "0.6%"]),
+        (500, 3, True, ["0 B", "500 B", "1000 B", "1500 B"]),  # not 1.46484 KiB
+        (1024, 2, True, ["0 KiB", "1 KiB", "2 KiB"]),
+        (500 * 1024**2, 2, True, ["0 MiB", "500 MiB", "1000 MiB"]),
+        (1024**3, 1, True, ["0 GiB", "1 GiB"]),
+        (1024**4, 1, True, ["0 TiB", "1 TiB"]),
+    ],
+)
+def test_tick_labels(step, steps, binary, labels):
+    assert tick_labels(step, steps, binary) == labels
 
 
 def test_line_fits_into_the_plot():

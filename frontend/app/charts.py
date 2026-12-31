@@ -78,15 +78,13 @@ def nice_step(largest: float, binary: bool) -> float:
     return next((f * unit for f in factors if f * unit >= rough), factors[-1] * unit)
 
 
-def tick_label(number: float, binary: bool) -> str:
-    """512 MiB, 1.5 GiB; 12%"""
+def tick_labels(step: float, steps: int, binary: bool) -> List[str]:
+    """0%, 10%, 20% or 0 KiB, 500 KiB, 1000 KiB: all in the unit of the step, so all are round."""
     if not binary:
-        return f"{number:g}%"
-    for unit in ("B", "KiB", "MiB", "GiB"):
-        if number < 1024:
-            return f"{number:g} {unit}"
-        number /= 1024
-    return f"{number:g} TiB"
+        return [f"{round(i * step, 6):g}%" for i in range(steps + 1)]
+    units = ("B", "KiB", "MiB", "GiB", "TiB")
+    power = min(int(math.log(step, 1024)), len(units) - 1)
+    return [f"{i * step / 1024**power:g} {units[power]}" for i in range(steps + 1)]
 
 
 def average_neighbours(segment: Segment, bucket_ms: float) -> Segment:
@@ -144,7 +142,7 @@ def draw_chart(
     max_gap: float,
     x_labels: Tuple[str, str, str],
     *,
-    smallest_top: float = 1024.0,
+    smallest_top: float = 1000.0,
     binary: bool = True,
     note: str = "",
 ) -> Chart:
@@ -197,7 +195,7 @@ def draw_chart(
         title=title,
         note=note,
         lines=[draw_line(o, t) for o, t in zip(series, thinned, strict=True)],
-        y_ticks=[(y_of(i * step), tick_label(round(i * step, 6), binary)) for i in range(steps + 1)],
+        y_ticks=[(y_of(i * step), label) for i, label in enumerate(tick_labels(step, steps, binary))],
         x_ticks=[(LEFT, x_labels[0], "start"), (middle, x_labels[1], "middle"), (RIGHT, x_labels[2], "end")],
         slots=_slots(thinned, fmt, now_ms, max_gap, x_of),
         averaged=averaged,
