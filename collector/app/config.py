@@ -24,6 +24,8 @@ DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_LOGS_MAX_MB = 50
 DEFAULT_DISK_USAGE_INTERVAL_SECONDS = 300
 DEFAULT_EVENTS_RETENTION_DAYS = 7
+DEFAULT_HISTORY_MINUTES = 60
+MAX_HISTORY_MINUTES = 24 * 60
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 # Dashboard settings that can be changed on the Settings page. The dashboard
@@ -43,15 +45,20 @@ def get_db_path() -> Path:
     return Path(override) if override else DEFAULT_DB_PATH
 
 
-def _get_positive_int(name: str, default: int, env: Env = None) -> int:
-    """Read a positive integer from the environment or fail with a clear message."""
+def _get_int(name: str, default: int, env: Env = None) -> int:
+    """Read an integer from the environment or fail with a clear message."""
     raw = (os.environ if env is None else env).get(name)
     if raw is None or raw.strip() == "":
         return default
     try:
-        value = int(raw)
+        return int(raw)
     except ValueError:
         raise ValueError(f"{name} must be an integer, got {raw!r}") from None
+
+
+def _get_positive_int(name: str, default: int, env: Env = None) -> int:
+    """The same, but the value must be 1 or more."""
+    value = _get_int(name, default, env)
     if value <= 0:
         raise ValueError(f"{name} must be greater than 0, got {value}")
     return value
@@ -160,6 +167,19 @@ def get_events_retention_days(env: Env = None) -> int:
     Independent of it, at most events.MAX_EVENTS rows are kept.
     """
     return _get_positive_int("COLLECTOR_EVENTS_RETENTION_DAYS", DEFAULT_EVENTS_RETENTION_DAYS, env)
+
+
+def get_history_minutes(env: Env = None) -> int:
+    """
+    How long the metrics history for the charts on the container page is kept
+    (COLLECTOR_HISTORY_MINUTES, default 60, at most 24 hours); 0 turns it off.
+    Independent of it, at most db.MAX_HISTORY_ROWS rows are kept.
+    """
+    name = "COLLECTOR_HISTORY_MINUTES"
+    value = _get_int(name, DEFAULT_HISTORY_MINUTES, env)
+    if not 0 <= value <= MAX_HISTORY_MINUTES:
+        raise ValueError(f"{name} must be between 0 (off) and {MAX_HISTORY_MINUTES}, got {value}")
+    return value
 
 
 def check_dashboard_setting(name: str, value: str) -> None:

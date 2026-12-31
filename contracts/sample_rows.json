@@ -26,6 +26,13 @@
             "ui": null,
             "value": "7"
           },
+          "COLLECTOR_HISTORY_MINUTES": {
+            "env": null,
+            "ignored": null,
+            "source": "default",
+            "ui": null,
+            "value": "60"
+          },
           "COLLECTOR_INTERVAL_SECONDS": {
             "env": null,
             "ignored": null,
@@ -245,6 +252,34 @@
       "last_seen_at": "2026-12-01T12:00:00+00:00",
       "command": "",
       "working_dir": ""
+    }
+  ],
+  "metrics_history": [
+    {
+      "container_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "time_ms": 1796126400000,
+      "running": 1,
+      "started_at": "2026-11-23T10:00:00Z",
+      "cpu_percent": 10.0,
+      "mem_usage_bytes": 100,
+      "net_rx_bytes": 1000,
+      "net_tx_bytes": 500,
+      "block_read_bytes": 4096,
+      "block_write_bytes": 0,
+      "pids": 3
+    },
+    {
+      "container_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "time_ms": 1796126400000,
+      "running": 0,
+      "started_at": "2026-11-23T10:00:00Z",
+      "cpu_percent": null,
+      "mem_usage_bytes": null,
+      "net_rx_bytes": null,
+      "net_tx_bytes": null,
+      "block_read_bytes": null,
+      "block_write_bytes": null,
+      "pids": null
     }
   ],
   "networks": [

@@ -22,10 +22,21 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 PROTOCOL = json.loads((CONTRACTS / "file_protocol.json").read_text())
 SETTINGS = json.loads((CONTRACTS / "settings.json").read_text())
 
-TABLES = ("app_status", "containers", "events", "host_usage", "images", "networks", "ui_settings", "volumes")
+TABLES = (
+    "app_status",
+    "containers",
+    "events",
+    "host_usage",
+    "images",
+    "metrics_history",
+    "networks",
+    "ui_settings",
+    "volumes",
+)
 # Written with the current time: fixed in the sample, so that it does not change on every run
 CLOCK_COLUMNS = ("last_seen_at", "measured_at", "size_measured_at", "updated_at")
 FIXED_TIME = "2026-12-01T12:00:00+00:00"
+FIXED_TIME_MS = 1_796_126_400_000  # the same moment, for metrics_history.time_ms
 
 WEB, WORKER, NETWORK, IMAGE = "a" * 64, "c" * 64, "b" * 64, "sha256:" + "1" * 64
 
@@ -154,6 +165,8 @@ def test_sample_rows(conn, tmp_path, monkeypatch):
         rows = [{key: readable(row[key]) for key in row.keys()} for row in cursor]
         for row in rows:
             row.update({c: FIXED_TIME for c in CLOCK_COLUMNS if row.get(c) is not None})
+            if "time_ms" in row:
+                row["time_ms"] = FIXED_TIME_MS
         assert rows, f"the sample has no {table}"
         sample[table] = rows
     check_generated("sample_rows.json", json.dumps(sample, indent=2, ensure_ascii=False) + "\n")

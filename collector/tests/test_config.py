@@ -97,6 +97,12 @@ def test_disk_usage_interval(monkeypatch):
         config.get_disk_usage_interval_seconds()
 
 
+def test_history_minutes():
+    assert config.get_history_minutes({}) == 60
+    assert config.get_history_minutes({"COLLECTOR_HISTORY_MINUTES": "0"}) == 0  # off
+    assert config.get_history_minutes({"COLLECTOR_HISTORY_MINUTES": "1440"}) == 1440
+
+
 def test_build_info_defaults_to_dev(monkeypatch):
     for name in ("APP_VERSION", "GIT_COMMIT", "BUILD_DATE"):
         monkeypatch.delenv(name, raising=False)
