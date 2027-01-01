@@ -8,6 +8,14 @@ A release is a git tag `vX.Y.Z` on `main`; its section below becomes the GitHub 
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-31
+
+Short metrics history with charts, and internal quality work. Upgrade: download the new
+`docker-compose.yml` (it adds the resource limits and the new setting, so changing only the image
+tags is not enough) and run `docker compose up -d`. The collector adds its new table on start;
+existing data is kept. The new optional settings, `COLLECTOR_HISTORY_MINUTES` and
+`COLLECTOR_MEMORY_LIMIT`, are listed in `.env.example`.
+
 ### Added
 
 - **Metrics history** on the container page: charts of CPU, memory, network and block I/O for the
@@ -226,6 +234,7 @@ First public release.
 - Trivy findings are uploaded to the repository's Security tab (code scanning, SARIF).
 - `SECURITY.md` with the security model and known limitations; private vulnerability reporting.
 
-[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/stepaahip/docker-status-page/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.5.0
 [1.4.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.4.0
 [1.3.0]: https://github.com/stepaahip/docker-status-page/releases/tag/v1.3.0

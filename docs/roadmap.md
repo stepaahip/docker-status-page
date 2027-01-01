@@ -45,7 +45,7 @@ Each item is discussed before it starts. The history of what is already done is 
 - [x] Release candidate checks (`scripts/rc-checks.sh`), gitleaks and Hadolint in CI, browser
   security headers.
 
-## Release 1.5
+## Release 1.5 (2026-12-31)
 
 - [x] Internal quality: contract tests between the services, type checks with mypy, memory and
   process limits, checker images updated by Dependabot.
